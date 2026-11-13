@@ -39,7 +39,13 @@ python3 src/tinvest_mcp.py call invest_get_orderbook '{"instrumentId":"SBER_TQBR
 
 GRACE — основной процесс: `grace-init`, дальше `grace-spec` → `grace-plan` → `grace-execute`, проверки через `grace-verification`. Из mattpocock взято только то, чего в GRACE нет: исследование, PR, прототип, ревью дифа, глоссарий с ADR, передача контекста, опросник эксперту. Разбор совместимости и правила разграничения — [docs/skills-config.md](docs/skills-config.md).
 
-Опциональная CLI (lint, status, навигация по графу): `bun add -g @osovv/grace-cli`, затем `grace lint --path . --assertions current`.
+CLI установлена: `grace` 4.2.1 (`bun add -g @osovv/grace-cli`). Нужна обязательно — 11 из 15 скиллов вызывают её команды, а гейты `grace lint --assertions baseline|target|final` и есть детерминированная часть методологии. На каждой машине команды ставится отдельно; версия CLI должна совпадать с версией набора скиллов.
+
+```bash
+grace status --path .                                  # состояние проекта
+grace lint --path . --assertions current               # проверка перед изменениями
+grace module show <M-ID> --path . --with verification  # модуль и его доказательства
+```
 
 Обновить набор mattpocock с переносом правок: `python3 scripts/install_mp_skills.py`.
 
