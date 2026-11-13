@@ -84,7 +84,9 @@ GROUPS = [
  ("Только песочница", ["invest_open_sandbox_account","invest_deposit_sandbox_account","invest_close_sandbox_account"]),
 ]
 
-tools = {t["name"]: t for t in json.load(open("mcp-tools-sandbox.json"))}
+import os
+BASE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "reference", "mcp")
+tools = {t["name"]: t for t in json.load(open(os.path.join(BASE, "mcp-tools-sandbox.json")))}
 
 L = ["# T-Invest MCP — фактический список инструментов\n",
 "Получено вызовом `tools/list` к `https://sandbox-invest-public-api.tbank.ru/mcp`.",
@@ -122,5 +124,5 @@ L.append("- `responseView` по умолчанию режет ответ: `inves
 L.append("- `invest_list_broker_accounts` — deprecated, используйте `invest_list_accounts`.")
 L.append("- Стримов в MCP нет: рыночные данные только снимками, подписки — через REST/gRPC-стримы T-Invest API.\n")
 
-open("MCP-tools-sandbox.md", "w", encoding="utf-8").write("\n".join(L) + "\n")
+open(os.path.join(BASE, "MCP-tools-sandbox.md"), "w", encoding="utf-8").write("\n".join(L) + "\n")
 print("ok, инструментов в таблицах:", len(seen))

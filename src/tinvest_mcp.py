@@ -29,7 +29,9 @@ PROTOCOL_VERSION = "2025-06-18"
 
 # Бандл = системные CA + Russian Trusted Root CA (Минцифры).
 # Без него *.tbank.ru в WSL отдаёт self signed certificate in certificate chain.
-CA_BUNDLE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "certs", "ca-bundle.pem")
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_ROOT = os.path.dirname(_HERE) if os.path.basename(_HERE) == "src" else _HERE
+CA_BUNDLE = os.path.join(_ROOT, "certs", "ca-bundle.pem")
 
 
 class MCPClient:
