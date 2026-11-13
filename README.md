@@ -35,9 +35,9 @@ python3 src/tinvest_mcp.py call invest_get_orderbook '{"instrumentId":"SBER_TQBR
 
 ## GRACE
 
-В `.dsh/skills/` 27 скиллов: 15 из [osovv/grace-marketplace](https://github.com/osovv/grace-marketplace) и 12 выборочно из [mattpocock/skills](https://github.com/mattpocock/skills).
+В `.dsh/skills/` 25 скиллов: 15 из [osovv/grace-marketplace](https://github.com/osovv/grace-marketplace) и 10 выборочно из [mattpocock/skills](https://github.com/mattpocock/skills). Все вызываются моделью, ручных нет.
 
-GRACE — основной процесс: `grace-init`, дальше `grace-spec` → `grace-plan` → `grace-execute`, проверки через `grace-verification`. Из mattpocock взято только то, чего в GRACE нет: исследование, PR, прототип, ревью дифа, глоссарий с ADR, диагностика, передача контекста. Разбор совместимости и правила разграничения — [docs/skills-config.md](docs/skills-config.md).
+GRACE — основной процесс: `grace-init`, дальше `grace-spec` → `grace-plan` → `grace-execute`, проверки через `grace-verification`. Из mattpocock взято только то, чего в GRACE нет: исследование, PR, прототип, ревью дифа, глоссарий с ADR, передача контекста, опросник эксперту. Разбор совместимости и правила разграничения — [docs/skills-config.md](docs/skills-config.md).
 
 Опциональная CLI (lint, status, навигация по графу): `bun add -g @osovv/grace-cli`, затем `grace lint --path . --assertions current`.
 

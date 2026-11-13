@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Установка выбранных скиллов mattpocock/skills с адаптацией под GRACE.
 
-Копирует 12 скиллов из upstream в .dsh/skills и накладывает правки из
+Копирует 10 скиллов из upstream в .dsh/skills и накладывает правки из
 docs/skills-config.md (раздел 5). Повторный запуск обновляет набор целиком.
+tdd и diagnosing-bugs не ставятся: они дублируют гейты GRACE.
 
 usage: python3 scripts/install_mp_skills.py [--dry-run]
 """
@@ -26,8 +27,6 @@ SKILLS = [
     ("skills/engineering/code-review", "code-review"),
     ("skills/engineering/codebase-design", "codebase-design"),
     ("skills/engineering/domain-modeling", "domain-modeling"),
-    ("skills/engineering/tdd", "tdd"),
-    ("skills/engineering/diagnosing-bugs", "diagnosing-bugs"),
     ("skills/productivity/handoff", "handoff"),
     ("skills/productivity/to-questionnaire", "to-questionnaire"),
     ("skills/productivity/wait-what", "wait-what"),
@@ -46,15 +45,16 @@ PATCHES = {
         ("leave a context pointer to that branch on the implementation issue. Capture the answer too (the verdict and the question it settled) in the issue or a commit.",
          "leave a pointer to that branch in the GRACE change bundle (`design-context.xml`) или в сообщении коммита. Capture the answer too (the verdict and the question it settled)."),
     ],
-    "tdd/SKILL.md": [
-        ('description: Test-driven development. Use when the user wants to build features or fix bugs test-first, mentions "red-green-refactor", or wants integration tests.',
-         'description: Test-driven development. Use when the user wants to build features or fix bugs test-first, mentions "red-green-refactor", or wants integration tests.\ndisable-model-invocation: true'),
-        ("It belongs to the review stage (see the `code-review` skill), not the red → green implementation cycle.",
-         "It belongs to the review stage (see the `code-review` skill), not the red → green implementation cycle. В GRACE-проекте тесты становятся доказательством только когда зарегистрированы как `V-M-*` в `.grace/verification`; сам цикл red → green ведёт `grace-execute`."),
+    "handoff/SKILL.md": [
+        ("disable-model-invocation: true\n", ""),
     ],
-    "diagnosing-bugs/SKILL.md": [
-        ('reports something broken/throwing/failing/slow.',
-         'reports something broken/throwing/failing/slow.\ndisable-model-invocation: true'),
+    "to-questionnaire/SKILL.md": [
+        ("disable-model-invocation: true\n", ""),
+        ("Write it to `to-questionnaire-<slug>.md` in the current directory (slug from the topic) and report the path.",
+         "Write it to `docs/questions/to-questionnaire-<slug>.md` (slug from the topic; create the directory if it does not exist) and report the path."),
+    ],
+    "wait-what/SKILL.md": [
+        ("disable-model-invocation: true\n", ""),
     ],
 }
 
