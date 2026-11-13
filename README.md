@@ -33,6 +33,12 @@ python3 src/tinvest_mcp.py call invest_get_orderbook '{"instrumentId":"SBER_TQBR
 
 Требуется `certs/ca-bundle.pem` (системные CA + Russian Trusted Root CA). Файл вне git: на новой машине собрать заново из `certs/russian_trusted_root_ca.cer`.
 
+## GRACE
+
+В `.dsh/skills/` установлены 15 скиллов методологии GRACE 4 (contract-first разработка с `.grace`-артефактами) из [osovv/grace-marketplace](https://github.com/osovv/grace-marketplace). Старт нового проекта — `grace-init`, дальше `grace-spec` → `grace-plan` → `grace-execute`.
+
+Опциональная CLI (lint, status, навигация по графу): `bun add -g @osovv/grace-cli`, затем `grace lint --path . --assertions current`.
+
 ## Статус
 
 - [x] Заявка SIGNAL IN отправлена
