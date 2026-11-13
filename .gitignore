@@ -1,0 +1,19 @@
+# секреты и локальные сертификаты
+.env
+*.env
+certs/
+*.cer
+*.pem
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# служебное
+*.log
+.DS_Store
+*.sqlite
+*.db
+node_modules/

@@ -1,0 +1,90 @@
+Coding Agents | T-Bank Dev Portal
+Skip to main content
+Подключение Сценарии API Поддержка AI Kit Готовые интеграции
+Выберите пространство
+T-Invest MCP
+Подключение к агентам
+Coding Agents
+Hermes Agent
+Подключение к платформам оркестрации
+Подключение к агентам
+Coding Agents
+On this page
+Coding Agents
+Самый быстрый способ начать работу с T-Invest MCP — подключить его напрямую в настройках ИИ-агента для разработки
+(Coding Agent), поддерживающего протокол MCP. Токен API нужно предварительно выпустить — см.
+Шаг 1. Выпустите токен API .
+Настройте MCP-клиент
+Добавьте MCP-сервер Т-Инвестиций в конфигурацию вашего ИИ-приложения. Замените <token>
+на токен API, полученный
+ранее.
+Qwen Code В терминале выполните команду:
+qwen mcp add --scope user --transport http t-invest https://invest-public-api.tbank.ru/mcp --header "Authorization: Bearer <token>"
+Или добавьте конфигурацию вручную в файл ~/.qwen/settings.json
+:
+{
+"mcpServers": {
+"t-invest": {
+"url": "https://invest-public-api.tbank.ru/mcp",
+"transport": "http",
+"headers": {
+"Authorization": "Bearer <token>"
+}
+VS Code (Copilot / агентный режим) Откройте Command Palette ( Ctrl+Shift+P
+), выберите MCP: Add Server и укажите конфигурацию, либо добавьте в файл .vscode/mcp.json
+в вашем проекте:
+{
+"servers": {
+"t-invest": {
+"url": "https://invest-public-api.tbank.ru/mcp",
+"type": "http",
+"headers": {
+"Authorization": "Bearer <token>"
+}
+Claude Code В терминале выполните команду:
+claude mcp add --scope user --transport http t-invest https://invest-public-api.tbank.ru/mcp --header "Authorization: Bearer <token>"
+Claude Desktop В Claude Desktop откройте Настройки(Settings) → Разработчик(Developer) → Редактировать конфигурацию(Edit Config). В открывшемся файле claude_desktop_config.json
+добавьте настройки MCP-сервера mcpServers на одном уровне с параметром preferences:
+"mcpServers": {
+"t-invest": {
+"command": "npx",
+"args": [
+"mcp-remote",
+"https://invest-public-api.tbank.ru/mcp",
+"--header",
+"Authorization: Bearer <token>"
+]
+}
+ChatGPT Desktop Откройте Настройки(Settings).
+В разделе Интеграции(Integrations) выберите Плагины(Plugins).
+В правом верхнем углу нажмите Добавить MCP-сервер(Add MCP server).
+В открывшемся окне укажите любое имя MCP-сервера, например t-invest
+.
+В поле url укажите https://invest-public-api.tbank.ru/mcp
+.
+В Заголовках(Headers) добавьте: в поле ключа укажите Authorization, а в поле значения — Bearer <token>
+.
+Сохраните настройки.
+Примеры конфигурации для других агентов и систем автоматизации будут добавлены позже.
+Если при подключении к T-Invest MCP по адресу invest-public-api.tbank.ru
+возникают ошибки SSL или сертификата, воспользуйтесь инструкцией по установке сертификатов .
+Проверьте подключение
+Перезапустите ИИ-клиент. При вызове команды /mcp
+и переходе в t-invest
+mcp-server в интерфейсе появится список инструментов Т-Инвестиций.
+Задайте первый вопрос:
+«Каков баланс моего брокерского счета?»
+Примеры ответов ИИ-агента Qwen Code с подключенным T-Invest MCP:
+Показать примеры
+Пример ответа на запрос о портфеле
+Пример ответа на запрос о цене инструмента
+Назад
+T-Invest MCP
+Вперед
+Hermes Agent
+Настройте MCP-клиент
+Проверьте подключение
+openapi@tbank.ru
+API Сценарии Подключение
+Все сервисы T-API
+АО «ТБанк» использует файлы «cookie» с целью персонализации сервисов и повышения удобства пользования веб-сайтом. «Cookie» представляют собой небольшие файлы, содержащие информацию о предыдущих посещениях веб-сайта. Если вы не хотите использовать файлы «cookie», измените настройки браузера.

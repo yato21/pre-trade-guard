@@ -1,0 +1,16 @@
+dir	repo	stars	last_commit	license	lang	note
+A	openpitkit/pit	4	2026-11-01	Apache-2.0	Rust+Py	pre-trade risk engine, policies, verdict w/ rejects
+A	vnpy/vnpy_riskmanager	24	2026-10-05	MIT	Python	rule engine: 5 pre-trade rules + settings UI
+A/C	quantconnect/Lean	22343	2026-10-30	Apache-2.0	C#	BuyingPowerModel margin math, fee model
+A/B/E	SarmadSufyan/Smart-Order-Routing-ApnaExchange	2	2026-10-26	MIT	Python/React	7 pre-trade checks, risk engine + React risk page
+B	nkaz001/hftbacktest	5034	2025-12-23	MIT	Rust+Py	latency/queue-position fill simulation
+B	bmoscon/orderbook	321	2026-10-31	GPL-3.0	Py/C	fast L2/L3 book structure (GPL: idea only)
+B	joshuapjacob/almgren-chriss-optimal-execution	49	2022-02-02	MIT	PyNB	optimal execution trajectory solver
+C	dcajasn/Riskfolio-Lib	4581	2026-10-30	BSD-3-Clause	Py	26 convex risk measures, constraints
+C	skfolio/skfolio	2578	2026-10-29	BSD-3-Clause	Py	sklearn-style, group/weight constraints, stress
+C	robertmartin8/PyPortfolioOpt	6140	2026-07-07	MIT	Py	sector constraints, DiscreteAllocation, efficient_risk
+C	ranaroussi/quantstats	7777	2026-09-27	Apache-2.0	Py	risk metrics + tearsheets
+D	stefan-jansen/machine-learning-for-trading	21673	2026-10-29	MIT	PyNB	MFE/MAE + label methods scripts
+D	mchiuminatto/triple_barrier	14	2026-09-29	MIT	Py	vectorized triple-barrier labeler
+E	simonro/edge-trader-for-schwab	57	2026-10-29	MIT	Py+HTML	order ticket sized from $ risk, confirm flow
+E	tradingview/lightweight-charts	17748	2026-10-22	Apache-2.0	TS	price chart for slippage band

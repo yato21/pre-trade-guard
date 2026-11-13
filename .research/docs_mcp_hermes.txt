@@ -1,0 +1,228 @@
+Hermes Agent | T-Bank Dev Portal
+Skip to main content
+Подключение Сценарии API Поддержка AI Kit Готовые интеграции
+Выберите пространство
+T-Invest MCP
+Подключение к агентам
+Coding Agents
+Hermes Agent
+Подключение к платформам оркестрации
+Подключение к агентам
+Hermes Agent
+On this page
+Hermes Agent
+Hermes Agent — агент-шлюз (gateway) с открытым исходным кодом от Nous Research ,
+который связывает LLM-провайдера с MCP-серверами, включая T-Invest MCP, а также с мессенджерами и другими
+платформами. Агент умеет вести долгоживущие сессии, хранить память между диалогами, работать по расписанию (cron)
+и предоставляет веб-панель для управления настройками, моделями и подключёнными MCP-серверами.
+Исходный код и подробная документация по всем возможностям доступны в официальных источниках:
+Репозиторий на GitHub: github.com/NousResearch/hermes-agent
+Официальная документация: hermes-agent.nousresearch.com/docs
+Раздел про развёртывание в Docker: hermes-agent.nousresearch.com/docs/user-guide/docker
+Hermes Agent можно развернуть в Docker Compose, настроить доступ через веб-панель, а также интеграцию
+с мессенджерами, например с Telegram, для взаимодействия с агентом.
+В этом разделе рассмотрим развёртывание Hermes Agent в Docker Compose, подключение к LLM-провайдеру
+Google AI Studio и к T-Invest MCP, а также настройку взаимодействия с агентом через Telegram.
+Что понадобится
+Установленный Docker и плагин Docker Compose в окружении.
+Токен LLM-провайдера — в примере используется бесплатный тариф Google AI Studio.
+Токен T-Invest MCP API — как получить, см. в разделе Подключение .
+Токен Telegram-бота и ваш Telegram ID — для взаимодействия с агентом через мессенджер.
+Шаг 0. Получите необходимые токены
+Перед развёртыванием подготовьте все токены, которые понадобятся на следующих шагах.
+Токен Google AI Studio
+Для примера в качестве LLM провайдера будем использовать Google AI Studio, так как он предоставляет бесплатный тариф
+без указания платежных данных, что отлично подойдет для тестов.
+Перейдите на страницу aistudio.google.com/apikey и войдите с помощью
+Google-аккаунта.
+Нажмите Create API key . Если ключ выпускается впервые, Google предложит создать новый проект Google Cloud —
+согласитесь, это не требует привязки платёжных данных для бесплатного тарифа.
+Скопируйте полученный ключ — он понадобится для переменной окружения GOOGLE_API_KEY
+на шаге 5.
+Вместо Google AI Studio можно использовать любого другого LLM-провайдера — потребуется изменить секцию model
+в конфигурации Hermes Agent на шаге 4.
+Бесплатный тариф Google AI Studio имеет ограничения по количеству запросов в минуту и в сутки. Для постоянной
+эксплуатации агента рассмотрите платный тариф или другого провайдера.
+Токен Telegram-бота
+Откройте Telegram и найдите официального бота @BotFather .
+Отправьте команду /newbot
+.
+Укажите отображаемое имя бота (любое) и его username — username обязательно должен заканчиваться на bot
+,
+например my_invest_agent_bot
+.
+BotFather пришлёт токен вида 123456789:AAExampleTokenValueHere
+. Скопируйте его — это значение переменной
+TELEGRAM_BOT_TOKEN
+на шаге 5.
+Токен бота даёт полный контроль над ботом. Не публикуйте его и не передавайте третьим лицам.
+Ваш Telegram ID
+Чтобы бот отвечал только вам (или ограниченному кругу пользователей), понадобится числовой идентификатор
+вашего Telegram-аккаунта:
+Найдите в Telegram бота @userinfobot .
+Отправьте ему любое сообщение или нажмите Start .
+Бот пришлёт в ответ информацию об аккаунте, включая поле Id
+— это и есть ваш Telegram ID.
+Полученное значение понадобится для переменной TELEGRAM_ALLOWED_USERS
+на шаге 5. Если планируете дать доступ
+нескольким пользователям, перечислите их ID через запятую.
+Шаг 1. Загрузка сертификатов Минцифры
+Для подключения к T-Invest MCP в окружении должны быть установлены сертификаты Минцифры России. Поскольку Hermes
+Agent разворачивается в Docker-контейнере, сертификаты достаточно установить внутри контейнера — устанавливать их
+в систему не требуется.
+Скачайте сертификаты для Linux — понадобятся два файла:
+Russian_Trusted_Root_CA.cer
+и Russian_Trusted_Sub_CA.cer
+.
+Создайте директорию ~/hermes/certs
+и скопируйте туда оба файла без переименования.
+Шаг 2. Разверните Hermes Agent в Docker Compose
+Создайте файл ~/hermes/docker-compose.yaml
+:
+services :
+ca-bundle :
+image : debian : trixie - slim
+container_name : hermes - ca - bundle
+volumes :
+- ./certs/Russian_Trusted_Root_CA.cer : /usr/local/share/ca - certificates/Russian_Trusted_Root_CA.crt : ro
+- ./certs/Russian_Trusted_Sub_CA.cer : /usr/local/share/ca - certificates/Russian_Trusted_Sub_CA.crt : ro
+- ca - certs : /etc/ssl/certs
+command : >
+bash -c "apt-get update &&
+apt-get install -y ca-certificates &&
+update-ca-certificates"
+gateway :
+image : nousresearch/hermes - agent
+container_name : hermes
+restart : unless - stopped
+ports :
+- "9119:9119"
+depends_on :
+ca-bundle :
+condition : service_completed_successfully
+volumes :
+- ./data : /opt/data
+- ca - certs : /etc/ssl/certs : ro
+environment :
+- HERMES_UID=$ { HERMES_UID : -10000 }
+- HERMES_GID=$ { HERMES_GID : -10000 }
+- HERMES_DASHBOARD=1
+- HERMES_HOST=0.0.0.0
+command : [ "gateway" , "run" ]
+volumes :
+ca - certs :
+Контейнер hermes-ca-bundle
+монтирует скачанные сертификаты в /usr/local/share/ca-certificates
+под тем же именем,
+но с расширением .crt
+— update-ca-certificates
+добавляет в доверенные только файлы с этим расширением. Затем
+контейнер создаёт Docker volume с сертификатами, который монтируется в контейнер hermes
+.
+Шаг 3. Запустите Hermes Agent
+Выполните команду из директории ~/hermes
+:
+docker compose up -d
+В текущей директории появится директория data/
+, в которой понадобятся файлы config.yaml
+и .env
+.
+Шаг 4. Настройте config.yaml
+Откройте файл data/config.yaml
+любым удобным редактором. В нём уже заданы некоторые настройки по умолчанию,
+но нас интересуют следующие секции:
+model :
+default : gemini - 3.5 - flash - lite
+provider : gemini
+base_url : https : //generativelanguage.googleapis.com/v1beta
+api_mode : chat_completions
+...
+dashboard :
+host : 0.0.0.0
+port : 9119
+basic_auth :
+username : admin
+password : $ { ADMIN_PASSWORD }
+...
+mcp_servers :
+t-invest :
+url : https : //invest - public - api.tbank.ru/mcp
+headers :
+Authorization : Bearer $ { INVEST_TOKEN }
+timeout : 180
+enabled : true
+...
+platforms :
+telegram :
+enabled : true
+...
+Разберём каждую секцию подробнее:
+model
+— настройка модели, которую Hermes Agent использует для ответов. В примере используется модель
+gemini-3.5-flash-lite
+— её можно официально попробовать бесплатно, выпустив ключ в Google AI Studio (см. шаг 0).
+Вы можете указать любую другую LLM-модель и провайдера.
+dashboard
+— настройка веб-панели Hermes Agent, доступной по адресу http://localhost:9119
+(при локальном
+запуске). Для доступа к панели обязательно нужно выбрать способ авторизации — в примере используется basic_auth
+как наиболее простой вариант.
+mcp_servers
+— подключение к T-Invest MCP. Токен нужно выпустить в личном кабинете Т-Инвестиций;
+рекомендуется указать минимально необходимый уровень доступа и счёт, к которому будет иметь доступ Hermes Agent.
+platforms.telegram
+— подключение к Telegram. Включим опцию сразу, чтобы не возвращаться к редактированию
+файла позже.
+При развёртывании Hermes Agent на удалённом сервере, доступном из интернета, убедитесь, что порт 9119
+(веб-панель) закрыт извне и доступен только локально.
+Шаг 5. Настройте переменные окружения
+Откройте файл data/.env
+— он тоже предварительно заполнен значениями по умолчанию. Добавьте в него следующие
+переменные, используя токены и ID, полученные на шаге 0:
+TELEGRAM_BOT_TOKEN=...
+TELEGRAM_ALLOWED_USERS=...
+INVEST_TOKEN=...
+GOOGLE_API_KEY=...
+ADMIN_PASSWORD=...
+Переменная
+Описание
+TELEGRAM_BOT_TOKEN
+Токен Telegram-бота, полученный от BotFather .
+TELEGRAM_ALLOWED_USERS
+Список ID пользователей Telegram, которым разрешено писать боту.
+INVEST_TOKEN
+Токен, полученный в личном кабинете Т-Инвестиций.
+GOOGLE_API_KEY
+API-ключ, полученный в Google AI Studio, для доступа к LLM-моделям.
+ADMIN_PASSWORD
+Пароль для доступа к веб-панели Hermes Agent.
+Не публикуйте файл data/.env
+и не храните его в системе контроля версий — он содержит токены доступа к
+брокерскому счёту и учётные данные веб-панели.
+После заполнения config.yaml
+и .env
+перезапустите Hermes Agent:
+docker compose restart
+Шаг 6. Проверка работы агента
+После успешного запуска контейнера hermes можно написать сообщение Telegram-боту для проверки работоспособности.
+Например, спросим состав портфеля:
+Hermes хранит контекст диалога, поэтому при дальнейших вопросах не будет вызывать тулы для получения данных, которые у него уже есть:
+В Web UI Hermes можно посмотреть подробную историю диалогов в Telegram:
+Назад
+Coding Agents
+Вперед
+n8n
+Что понадобится
+Шаг 0. Получите необходимые токены Токен Google AI Studio
+Токен Telegram-бота
+Ваш Telegram ID
+Шаг 1. Загрузка сертификатов Минцифры
+Шаг 2. Разверните Hermes Agent в Docker Compose
+Шаг 3. Запустите Hermes Agent
+Шаг 4. Настройте config.yaml
+Шаг 5. Настройте переменные окружения
+Шаг 6. Проверка работы агента
+openapi@tbank.ru
+API Сценарии Подключение
+Все сервисы T-API
+АО «ТБанк» использует файлы «cookie» с целью персонализации сервисов и повышения удобства пользования веб-сайтом. «Cookie» представляют собой небольшие файлы, содержащие информацию о предыдущих посещениях веб-сайта. Если вы не хотите использовать файлы «cookie», измените настройки браузера.
