@@ -6,10 +6,15 @@
 
 ## Структура
 
+
 ```
 docs/
   application.md         постановка: идея, сценарий, API-совместимость, риски
   hackathon-and-api.md   программа, MCP, грабли, лимиты API
+  skills-config.md       какие скиллы стоят и почему
+  setup.md               сертификаты, токен, клиент MCP, CLI
+  adr/                   решения и их основания
+  research/              выгрузки по первичным источникам
 src/
   tinvest_mcp.py         CLI к T-Invest MCP: list / call / info
 scripts/
@@ -19,6 +24,7 @@ reference/
   mcp/                   список 68 инструментов, документация, лимиты, токены
   github/pretrade/       обзор open-source библиотек под MVP
 certs/                   бандл сертификатов (вне git)
+GLOSSARY.md              термины домена
 ```
 
 ## Быстрый старт
