@@ -1,0 +1,19 @@
+<GraceRequirements graceVersion="4.0">
+  <ProjectName>Pre-trade guard</ProjectName>
+  <Annotation>Проверка заявки до отправки на биржу: последствия сделки в цифрах и варианты исполнения</Annotation>
+  <Keywords>pre-trade risk, order execution, slippage, implementation shortfall, margin, T-Invest MCP, retail brokerage, AI agent</Keywords>
+  <Goals>
+    <Goal>Показать клиенту цену заявки до сделки — проскальзывание, концентрацию, запас под ГО, затраты и события, право на сделку — и дать проверенное альтернативное исполнение</Goal>
+  </Goals>
+  <Users>
+    <User>Активный розничный клиент брокера; новичок с плечом или концентрированным портфелем</User>
+  </Users>
+  <Constraints>
+    <Constraint>Расчёт ГО, комиссий, долей и НКД — только детерминированные формулы, не модель</Constraint>
+    <Constraint>Продукт не даёт инвестиционных рекомендаций: 39-ФЗ ст. 6.1/6.2, Указание ЦБ 5809-У</Constraint>
+    <Constraint>Информация о квалификационных инструментах не показывается неквалифицированным инвесторам даже с оговоркой «не оферта»: письмо ЦБ ИН-02-59/92</Constraint>
+    <Constraint>Истории стакана и ленты сделок API не отдаёт: признаки стакана только из живого сбора</Constraint>
+    <Constraint>Сделки только в песочнице, реальные деньги не используются</Constraint>
+    <Constraint>Бюджет проверки: p95 не более 1500 мс без LLM в критическом пути</Constraint>
+  </Constraints>
+</GraceRequirements>

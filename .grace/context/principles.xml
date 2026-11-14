@@ -1,0 +1,9 @@
+<GracePrinciples graceVersion="4.0">
+  <Principle>Contract-first changes: clarify scope and verification before implementation.</Principle>
+  <Principle>Keep semantic anchors stable and grep-friendly.</Principle>
+  <Principle>Use assertions, scopes, and tests as fresh completion evidence.</Principle>
+  <Principle>Числа считает код, текст пишет модель: LLM не вычисляет ГО, комиссии, доли и НКД.</Principle>
+  <Principle>Любая цифра на экране воспроизводима из источника и формулы.</Principle>
+  <Principle>Никаких рекомендаций: только последствия и варианты исполнения.</Principle>
+  <Principle>Сначала данные, потом модель: без собранного стакана ML-слой не заявляется.</Principle>
+</GracePrinciples>

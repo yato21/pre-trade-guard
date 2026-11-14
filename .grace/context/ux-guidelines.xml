@@ -1,0 +1,9 @@
+<GraceUXGuidelines graceVersion="4.0">
+  <Applicability>applicable</Applicability>
+  <Audience>Розничный клиент брокера</Audience>
+  <Guideline>Флаг объясняет последствие в рублях и базисных пунктах, а не даёт совет</Guideline>
+  <Guideline>Цвет не единственный носитель смысла: рядом число и подпись</Guideline>
+  <Guideline>Сделку не блокировать: клиент всегда может отправить заявку как есть</Guideline>
+  <Guideline>Запрещены формулировки «рекомендуем», «лучше купить», «стоит подождать»</Guideline>
+  <Guideline>Каждая цифра сопровождается источником и временем снимка</Guideline>
+</GraceUXGuidelines>

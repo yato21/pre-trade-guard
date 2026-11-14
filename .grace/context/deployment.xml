@@ -1,0 +1,5 @@
+<GraceDeployment graceVersion="4.0">
+  <Applicability>applicable</Applicability>
+  <Target>Локальный docker-compose на ноутбуке, демо 05.12, без продакшн-развёртывания</Target>
+  <Notes>Postgres и Redis в compose; секреты через .env; откат — перезапуск compose; внешние вызовы только к песочнице T-Invest.</Notes>
+</GraceDeployment>
