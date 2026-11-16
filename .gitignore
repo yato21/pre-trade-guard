@@ -1,9 +1,9 @@
 # секреты и локальные сертификаты
 .env
 *.env
-certs/
-*.cer
-*.pem
+
+
+
 
 # python
 __pycache__/
