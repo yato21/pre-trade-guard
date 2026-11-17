@@ -272,5 +272,5 @@ async def test_missing_sector_and_calendar_degrade_to_warnings() -> None:
 async def test_missing_portfolio_is_an_error() -> None:
     client = FakeClient(default_handlers(), fail=frozenset({"invest_get_portfolio"}))
 
-    with pytest.raises(AccountError):
+    with pytest.raises(MCPUnavailable):
         await build(client)

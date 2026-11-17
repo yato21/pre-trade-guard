@@ -331,7 +331,7 @@ class MarketSnapshot:
     book: OrderBookView
     candles_1m: tuple[Candle, ...]
     candles_daily: tuple[Candle, ...]
-    daily: DailyStats
+    daily: DailyStats | None
     trading: TradingStatus
     warnings: tuple[str, ...] = field(default_factory=tuple)
     sources: tuple[Mapping[str, Any], ...] = field(default_factory=tuple)
@@ -379,23 +379,30 @@ async def build_snapshot(
     )
     book = normalize_orderbook(book_raw, depth=depth, price_currency=instrument.price_currency)
 
-    candles_1m_raw = await _call(
-        client,
-        "invest_get_candles",
-        {**base, "interval": "1min", "minutes": 1500},
-        sources,
-    )
-    candles_daily_raw = await _call(
-        client,
-        "invest_get_candles",
-        {**base, "interval": "day", "days": 60},
-        sources,
-    )
-    candles_1m = tuple(parse_candles(candles_1m_raw, interval="1min"))
-    candles_daily = tuple(parse_candles(candles_daily_raw, interval="day")[:60])
-    if not candles_1m:
+    try:
+        candles_1m_raw = await _call(
+            client,
+            "invest_get_candles",
+            {**base, "interval": "1min", "minutes": 1500},
+            sources,
+        )
+        candles_1m = tuple(parse_candles(candles_1m_raw, interval="1min"))
+    except (MCPError, MarketError):
+        candles_1m = ()
         warnings.append("Нет минутных свечей: вероятность исполнения не построена.")
-    daily = daily_stats(candles_daily)
+    try:
+        candles_daily_raw = await _call(
+            client,
+            "invest_get_candles",
+            {**base, "interval": "day", "days": 60},
+            sources,
+        )
+        candles_daily = tuple(parse_candles(candles_daily_raw, interval="day")[:60])
+        daily = daily_stats(candles_daily)
+    except (MCPError, MarketError):
+        candles_daily = ()
+        daily = None
+        warnings.append("Нет дневных свечей: проскальзывание остатка не оценено.")
 
     try:
         status_raw = await _call(client, "invest_get_trading_statuses", base, sources)

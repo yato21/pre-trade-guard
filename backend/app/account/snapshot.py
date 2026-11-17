@@ -45,6 +45,7 @@ from decimal import Decimal
 from typing import Any, Iterable, Mapping, Sequence
 
 from app.market.snapshot import MarketError, UnsupportedInstrumentClass, parse_quotation
+from app.mcp.client import MCPError
 
 ZERO = Decimal(0)
 
@@ -441,6 +442,10 @@ async def _call(
 ) -> dict[str, Any]:
     try:
         result = await client.call_tool(tool, dict(arguments))
+    except MCPError:
+        if required:
+            raise
+        return {}
     except MarketError:
         raise
     except Exception as error:  # noqa: BLE001 - деградация MCP превращается в пустой ответ или отказ

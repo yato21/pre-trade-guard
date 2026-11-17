@@ -1,0 +1,206 @@
+# START_MODULE_CONTRACT
+#   PURPOSE: Подобрать альтернативную лимитную цену по сетке тиков с вероятностью исполнения.
+#   SCOPE: P(fill, p, tau) по минутным свечам, drift(k) из таблицы спеки, E[C](k), p* и deltaVsAsIsBps.
+#           Проход по стакану и IS — в M-WALK-THE-BOOK и M-IS-DECOMPOSITION.
+#   DEPENDS: M-MARKET-SNAPSHOT, M-WALK-THE-BOOK
+#   LINKS: M-EXECUTION-ALTERNATIVES, V-M-EXECUTION-ALTERNATIVES
+# END_MODULE_CONTRACT
+#
+# START_MODULE_MAP
+#   Alternative - альтернативная цена с вероятностью исполнения и ожидаемыми издержками
+#   FillEstimate - вероятность исполнения и число окон
+#   fill_probability - доля неперекрывающихся окон, где цена достижима
+#   drift - неблагоприятный дрейф в б.п. с линейной интерполяцией таблицы
+#   grid_prices - цены сетки от лучшей цены своей стороны в сторону улучшения
+#   expected_cost_bps - E[C](k) в базисных пунктах
+#   build_alternative - подобрать p* и вернуть альтернативу или None
+#   DRIFT_POINTS - таблица дрейфа из спеки
+#   DRIFT_SLOPE - наклон за пределами десяти тиков
+#   MAX_GRID_K - верхняя граница сетки
+#   WARNING_UPPER_BOUND - оговорка про верхнюю границу вероятности
+#   Side - сторона заявки buy или sell
+#   BPS - множитель базисных пунктов
+#   ZERO - нулевая величина
+# END_MODULE_MAP
+"""Альтернативное лимитное исполнение.
+
+Вероятность исполнения — доля неперекрывающихся окон tau, в которых цена заявки была достижима.
+Позиция в очереди не моделируется, поэтому вероятность — верхняя граница, что попадает в warnings.
+Расчёт детерминирован: тот же снимок и те же свечи дают тот же p*.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import Literal, Sequence
+
+from app.market.snapshot import Candle, OrderBookView, windows
+
+BPS = Decimal(10000)
+ZERO = Decimal(0)
+MAX_GRID_K = 10
+DRIFT_SLOPE = Decimal("0.42")
+DRIFT_POINTS: tuple[tuple[int, Decimal], ...] = (
+    (0, Decimal("0.04")),
+    (1, Decimal("0.46")),
+    (3, Decimal("1.53")),
+    (5, Decimal("2.26")),
+    (10, Decimal("4.21")),
+)
+WARNING_UPPER_BOUND = "Вероятность исполнения — верхняя граница: позиция в очереди не моделируется."
+
+Side = Literal["buy", "sell"]
+
+
+@dataclass(frozen=True)
+class FillEstimate:
+    probability: Decimal
+    windows: int
+
+
+@dataclass(frozen=True)
+class Alternative:
+    price: Decimal
+    expected_fill_probability: Decimal
+    expected_cost_bps: Decimal
+    delta_vs_as_is_bps: Decimal
+    horizon_minutes: int
+    grid_size: int
+    estimated: bool = True
+
+
+# START_CONTRACT: fill_probability
+#   PURPOSE: Посчитать долю окон tau, в которых цена заявки была достижима.
+#   INPUTS: { candles: Sequence[Candle] - минутные свечи, side: buy | sell,
+#             price: Decimal - цена лимитной заявки, minutes: int - длина окна }
+#   OUTPUTS: { FillEstimate - вероятность и число окон }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: fill_probability
+def fill_probability(candles: Sequence[Candle], side: Side, price: Decimal, minutes: int) -> FillEstimate:
+    if not candles:
+        return FillEstimate(probability=ZERO, windows=0)
+    if side not in ("buy", "sell"):
+        raise ValueError(f"Неизвестная сторона заявки: {side}")
+
+    split = windows(candles, minutes)
+    if not split:
+        return FillEstimate(probability=ZERO, windows=0)
+
+    hit = 0
+    for window in split:
+        if side == "buy":
+            if min(candle.low for candle in window) <= price:
+                hit += 1
+        else:
+            if max(candle.high for candle in window) >= price:
+                hit += 1
+    return FillEstimate(probability=Decimal(hit) / Decimal(len(split)), windows=len(split))
+
+
+# START_CONTRACT: drift
+#   PURPOSE: Вернуть неблагоприятный дрейф в б.п. для шага сетки k с интерполяцией и наклоном.
+#   INPUTS: { k: Decimal - шаг сетки в тиках }
+#   OUTPUTS: { Decimal - дрейф в базисных пунктах }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: drift
+def drift(k: Decimal) -> Decimal:
+    if k < ZERO:
+        raise ValueError(f"Шаг сетки не может быть отрицательным: {k}")
+    points = DRIFT_POINTS
+    if k >= Decimal(points[-1][0]):
+        base_k, base_value = points[-1]
+        return base_value + (k - Decimal(base_k)) * DRIFT_SLOPE
+    for (left_k, left_value), (right_k, right_value) in zip(points, points[1:]):
+        if Decimal(left_k) <= k <= Decimal(right_k):
+            span = Decimal(right_k - left_k)
+            ratio = (k - Decimal(left_k)) / span
+            return left_value + (right_value - left_value) * ratio
+    return points[0][1]
+
+
+# START_CONTRACT: grid_prices
+#   PURPOSE: Построить сетку цен от лучшей цены своей стороны в сторону улучшения с учётом лимитов.
+#   INPUTS: { book: OrderBookView - стакан, side: buy | sell, tick: Decimal - шаг цены }
+#   OUTPUTS: { list[Decimal] - цены сетки от k = 0 }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: grid_prices
+def grid_prices(book: OrderBookView, side: Side, tick: Decimal) -> list[Decimal]:
+    if tick <= ZERO:
+        raise ValueError(f"Шаг цены должен быть положительным, получено {tick}")
+    prices: list[Decimal] = []
+    for step in range(MAX_GRID_K + 1):
+        price = book.best_bid - step * tick if side == "buy" else book.best_ask + step * tick
+        if side == "buy" and book.limit_down is not None and price < book.limit_down:
+            break
+        if side == "sell" and book.limit_up is not None and price > book.limit_up:
+            break
+        prices.append(price)
+    return prices
+
+
+# START_CONTRACT: expected_cost_bps
+#   PURPOSE: Посчитать E[C](k) в б.п. как вероятность, умноженную на цену относительно середины плюс дрейф.
+#   INPUTS: { probability: Decimal - вероятность исполнения, price: Decimal - цена сетки,
+#             mid: Decimal - середина стакана, k: Decimal - шаг сетки, side: buy | sell }
+#   OUTPUTS: { Decimal - ожидаемые издержки в б.п. }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: expected_cost_bps
+def expected_cost_bps(probability: Decimal, price: Decimal, mid: Decimal, k: Decimal, side: Side) -> Decimal:
+    if mid <= ZERO:
+        raise ValueError(f"Середина стакана должна быть положительной, получено {mid}")
+    sign = Decimal(1) if side == "buy" else Decimal(-1)
+    price_bps = sign * BPS * (price - mid) / mid
+    return probability * (price_bps + drift(k))
+
+
+# START_CONTRACT: build_alternative
+#   PURPOSE: Пройти сетку, посчитать E[C] для каждой цены и вернуть лучшую альтернативу.
+#   INPUTS: { book: OrderBookView - стакан, candles: Sequence[Candle] - минутные свечи,
+#             side: buy | sell, tick: Decimal - шаг цены, horizon_minutes: int - окно tau,
+#             as_is_slippage_bps: Decimal - проскальзывание исполнения как есть }
+#   OUTPUTS: { Alternative | None - лучшая альтернатива или None, если свечей нет }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: build_alternative
+def build_alternative(
+    book: OrderBookView,
+    candles: Sequence[Candle],
+    *,
+    side: Side,
+    tick: Decimal,
+    horizon_minutes: int,
+    as_is_slippage_bps: Decimal,
+) -> Alternative | None:
+    if not candles or horizon_minutes < 1:
+        return None
+
+    prices = grid_prices(book, side, tick)
+    if not prices:
+        return None
+
+    best_price: Decimal | None = None
+    best_cost: Decimal | None = None
+    best_probability = ZERO
+
+    for step, price in enumerate(prices):
+        estimate = fill_probability(candles, side, price, horizon_minutes)
+        if estimate.windows == 0:
+            return None
+        cost = expected_cost_bps(estimate.probability, price, book.mid, Decimal(step), side)
+        if best_cost is None or cost < best_cost:
+            best_cost = cost
+            best_price = price
+            best_probability = estimate.probability
+
+    if best_price is None or best_cost is None:
+        return None
+
+    return Alternative(
+        price=best_price,
+        expected_fill_probability=best_probability,
+        expected_cost_bps=best_cost,
+        delta_vs_as_is_bps=as_is_slippage_bps - best_cost,
+        horizon_minutes=horizon_minutes,
+        grid_size=len(prices),
+        estimated=True,
+    )

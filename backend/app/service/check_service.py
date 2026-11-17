@@ -1,0 +1,410 @@
+# START_MODULE_CONTRACT
+#   PURPOSE: Оркестрировать /check: профиль и квалификация, параллельные снимки, расчёты, сборка ответа.
+#   SCOPE: Порядок вызовов, общий таймаут, деградации в warnings, сборка CheckResponse.
+#           Формулы живут в M-WALK-THE-BOOK, M-IS-DECOMPOSITION, M-EXECUTION-ALTERNATIVES, M-PRETRADE-CHECKS.
+#   DEPENDS: M-MCP-CLIENT, M-MARKET-SNAPSHOT, M-ACCOUNT-SNAPSHOT, M-WALK-THE-BOOK, M-IS-DECOMPOSITION,
+#            M-EXECUTION-ALTERNATIVES, M-PRETRADE-CHECKS
+#   LINKS: M-CHECK-SERVICE, V-M-CHECK-SERVICE
+# END_MODULE_CONTRACT
+#
+# START_MODULE_MAP
+#   CheckService - сервис проверки заявки с внедряемыми клиентом, порогами и часами
+#   CheckService.check - собрать ответ контракта или бросить ApiError
+#   require_qualification - квалификационный шлюз до остальных рыночных данных
+#   to_response - собрать CheckResponse из снимков и расчётов
+#   DEFAULT_TOTAL_TIMEOUT_SECONDS - общий таймаут сбора снимков
+#   KIND_TO_CLASS - соответствие типа инструмента MCP классу квалификации
+# END_MODULE_MAP
+"""Оркестрация /check.
+
+Профиль пользователя запрашивается первым: клиент без квалификации получает отказ до того,
+как сервис начнёт тянуть стакан и свечи. Снимки собираются параллельно под общим таймаутом;
+частичная деградация превращается в warnings и отсутствие альтернативы, а не в 500.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import time
+import uuid
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+from typing import Any, Awaitable, Callable, Mapping, Sequence
+
+from app.account.snapshot import (
+    AccountError,
+    AccountSnapshot,
+    build_account_snapshot,
+    days_until,
+    parse_profile,
+)
+from app.api.schemas import (
+    Alternative as AlternativeModel,
+    AsIsExecution,
+    BookView,
+    CheckRequest,
+    CheckResponse,
+    Execution,
+    Flag as FlagModel,
+    InstrumentInfo,
+    IsExecution,
+    OrderEcho,
+    SourceRecord,
+    format_bps,
+    format_money,
+)
+from app.checks.flags import (
+    FlagData,
+    build_flags,
+    concentration_flag,
+    costs_flag,
+    eligibility_flag,
+    margin_flag,
+    slippage_flag,
+)
+from app.checks.thresholds import Thresholds
+from app.execution.alternatives import WARNING_UPPER_BOUND, Alternative, build_alternative
+from app.execution.book import ExecutionError, WalkResult, walk_the_book
+from app.execution.is_cost import IsBreakdown, decompose_is
+from app.market.snapshot import (
+    MarketError,
+    MarketSnapshot,
+    UnsupportedInstrumentClass,
+    build_snapshot,
+    parse_instrument,
+)
+from app.mcp.client import MCPClient, MCPError, MCPTimeout, MCPUnavailable
+from app.service.errors import (
+    AccountMissing,
+    InternalFailure,
+    InstrumentMissing,
+    McpDown,
+    McpTimedOut,
+    QualificationRestricted,
+    UnsupportedClass,
+)
+
+DEFAULT_TOTAL_TIMEOUT_SECONDS = 8.0
+KIND_TO_CLASS = {
+    "INSTRUMENT_TYPE_SHARE": "share",
+    "INSTRUMENT_TYPE_BOND": "bond",
+    "INSTRUMENT_TYPE_ETF": "share",
+}
+
+
+# START_CONTRACT: require_qualification
+#   PURPOSE: Отказать клиенту без квалификации до запроса стакана, свечей и счёта.
+#   INPUTS: { profile: Profile - профиль пользователя, instrument_kind: str - тип инструмента }
+#   OUTPUTS: { None - проверка пройдена }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: require_qualification
+def require_qualification(profile: Any, instrument_kind: str) -> None:
+    instrument_class = KIND_TO_CLASS.get(instrument_kind, "share")
+    allowed = profile.may_trade(instrument_class)
+    if allowed is False:
+        raise QualificationRestricted()
+
+
+@dataclass
+class CheckService:
+    client: MCPClient
+    thresholds: Thresholds | None = None
+    total_timeout_seconds: float = DEFAULT_TOTAL_TIMEOUT_SECONDS
+    clock: Callable[[], float] = time.perf_counter
+    id_factory: Callable[[], uuid.UUID] = uuid.uuid4
+    today: date | None = None
+
+    # START_CONTRACT: CheckService.check
+    #   PURPOSE: Собрать ответ /check, соблюдая порядок квалификации и общий таймаут снимков.
+    #   INPUTS: { request: CheckRequest - заявка }
+    #   OUTPUTS: { CheckResponse - ответ контракта }
+    #   SIDE_EFFECTS: [сетевые вызовы MCP]
+    # END_CONTRACT: CheckService.check
+    async def check(self, request: CheckRequest) -> CheckResponse:
+        started = self.clock()
+        thresholds = self.thresholds or Thresholds.from_env()
+        sources: list[Mapping[str, Any]] = []
+        warnings: list[str] = []
+
+        try:
+            profile_raw = await self._call("invest_get_user_info", {}, sources)
+            profile = parse_profile(profile_raw)
+            instrument, instrument_sources = await self._load_instrument(request, sources)
+            require_qualification(profile, instrument.instrument_kind)
+            del instrument_sources
+
+            instrument_key = {
+                "ticker": instrument.ticker or request.instrument.ticker or "",
+                "class_code": instrument.class_code or request.instrument.class_code or "",
+                "instrument_uid": instrument.instrument_uid or request.instrument.instrument_uid or "",
+            }
+
+            market, account = await asyncio.wait_for(
+                asyncio.gather(
+                    build_snapshot(
+                        self.client,
+                        ticker=instrument_key["ticker"] or None,
+                        class_code=instrument_key["class_code"] or None,
+                        instrument_uid=instrument_key["instrument_uid"] or None,
+                        depth=request.depth,
+                    ),
+                    build_account_snapshot(
+                        self.client,
+                        account_id=request.account_id,
+                        ticker=instrument_key["ticker"],
+                        class_code=instrument_key["class_code"],
+                        instrument_uid=instrument_key["instrument_uid"],
+                        direction=request.direction,
+                        quantity=request.quantity,
+                        price=Decimal(request.price or "0"),
+                        risk_level_code="",
+                    ),
+                ),
+                timeout=self.total_timeout_seconds,
+            )
+        except QualificationRestricted:
+            raise
+        except MCPTimeout as error:
+            raise McpTimedOut(f"MCP не ответил вовремя: {error}") from error
+        except MCPUnavailable as error:
+            raise McpDown(f"MCP недоступен: {error}") from error
+        except UnsupportedInstrumentClass as error:
+            raise UnsupportedClass(str(error)) from error
+        except (MarketError, AccountError, ExecutionError) as error:
+            raise InternalFailure(f"Расчёт невозможен: {error}") from error
+        except MCPError as error:
+            raise McpDown(f"Ошибка MCP: {error}") from error
+        except asyncio.TimeoutError as error:
+            raise McpTimedOut("Сбор снимков не уложился в общий таймаут") from error
+
+        sources.extend(market.sources)
+        sources.extend(account.sources)
+        warnings.extend(market.warnings)
+        warnings.extend(account.warnings)
+
+        response = to_response(
+            request=request,
+            market=market,
+            account=account,
+            thresholds=thresholds,
+            sources=sources,
+            warnings=warnings,
+            request_id=self.id_factory(),
+            latency_ms=int((self.clock() - started) * 1000),
+            today=self.today or date.today(),
+        )
+        return response
+
+    async def _load_instrument(
+        self, request: CheckRequest, sources: list[Mapping[str, Any]]
+    ) -> tuple[Any, list[Mapping[str, Any]]]:
+        base: dict[str, Any] = {
+            "instrumentUid": request.instrument.instrument_uid,
+            "ticker": request.instrument.ticker,
+            "classCode": request.instrument.class_code,
+        }
+        raw = await self._call("invest_get_share", base, sources)
+        if not raw or not raw.get("ticker"):
+            raw = await self._call("invest_get_bond", base, sources)
+        if not raw:
+            raise InstrumentMissing("Инструмент не найден по переданной идентификации")
+        return parse_instrument(raw), sources
+
+    async def _call(
+        self, tool: str, arguments: Mapping[str, Any], sources: list[Mapping[str, Any]]
+    ) -> dict[str, Any]:
+        result = await self.client.call_tool(tool, dict(arguments))
+        sources.append({"tool": result.tool, "at": result.at, "cached": result.cached})
+        return result.data
+
+
+# START_CONTRACT: to_response
+#   PURPOSE: Собрать CheckResponse: расчёты, пять флагов, источники и предупреждения.
+#   INPUTS: { request, market, account, thresholds, sources, warnings, request_id, latency_ms, today }
+#   OUTPUTS: { CheckResponse - ответ контракта }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: to_response
+def to_response(
+    *,
+    request: CheckRequest,
+    market: MarketSnapshot,
+    account: AccountSnapshot,
+    thresholds: Thresholds,
+    sources: Sequence[Mapping[str, Any]],
+    warnings: Sequence[str],
+    request_id: uuid.UUID,
+    latency_ms: int,
+    today: date,
+) -> CheckResponse:
+    quantity = Decimal(request.quantity)
+    side = request.direction
+    book = market.book
+    tick = market.instrument.tick_size
+
+    sigma_d = market.daily.sigma_d if market.daily is not None else None
+    volume_d = market.daily.volume_d if market.daily is not None else None
+    walk = walk_the_book(
+        book, side, quantity, sigma_d, volume_d, allow_unknown_extrapolation=market.daily is None
+    )
+    first_price = book.best_ask if side == "buy" else book.best_bid
+    breakdown = decompose_is(
+        mid=book.mid,
+        first_price=first_price,
+        walk=walk,
+        quantity=quantity,
+        fee=account.order_price.commission,
+        side=side,
+    )
+    alternative = build_alternative(
+        book,
+        market.candles_1m,
+        side=side,
+        tick=tick,
+        horizon_minutes=request.horizon_minutes,
+        as_is_slippage_bps=walk.slippage_bps,
+    )
+
+    all_warnings = list(warnings)
+    if alternative is None:
+        all_warnings.append("Альтернатива не построена: нет свечей или торги закрыты.")
+    else:
+        all_warnings.append(WARNING_UPPER_BOUND)
+    all_warnings.append("Доля сектора не рассчитана: сектор других позиций портфеля не получен.")
+
+    share_after, sector_after = _concentration(quantity, market, account)
+    margin_rub, sufficiency, margin_reason = _margin(quantity, market, account, side)
+    event_days = days_until(
+        [event.payment_date for event in account.dividends] + [event.at for event in account.bond_events],
+        today,
+        thresholds.event_horizon_days,
+    )
+
+    flags = build_flags(
+        [
+            slippage_flag(walk.slippage_bps, sources, thresholds),
+            concentration_flag(share_after, sector_after, sources, thresholds, estimated=True),
+            margin_flag(sufficiency, margin_rub, sources, thresholds, estimated=account.risk_rate_estimated, reason=margin_reason),
+            costs_flag(breakdown.fees_bps, walk.slippage_bps, event_days, sources, thresholds),
+            eligibility_flag(
+                status=market.trading.status,
+                order_type=request.order_type,
+                limit_orders=market.trading.limit_orders,
+                market_orders=market.trading.market_orders,
+                bestprice_orders=market.trading.bestprice_orders,
+                api_trade_available=market.instrument.api_trade_available,
+                sources=sources,
+                thresholds=thresholds,
+            ),
+        ]
+    )
+
+    return CheckResponse(
+        contractVersion=1,
+        requestId=str(request_id),
+        latencyMs=latency_ms,
+        snapshotAt=book.orderbook_ts.isoformat(),
+        instrument=InstrumentInfo(
+            ticker=market.instrument.ticker,
+            classCode=market.instrument.class_code,
+            instrumentUid=market.instrument.instrument_uid,
+            lotSize=market.instrument.lot_size,
+            tickSize=format_money(market.instrument.tick_size),
+            priceCurrency=market.instrument.price_currency,
+        ),
+        order=OrderEcho(
+            direction=side,
+            quantity=request.quantity,
+            orderType=request.order_type,
+            price=request.price,
+        ),
+        book=BookView(
+            bestBid=format_money(book.best_bid),
+            bestAsk=format_money(book.best_ask),
+            mid=format_money(book.mid),
+            spreadBps=format_bps(book.spread_bps),
+            bidLevels=book.bid_levels,
+            askLevels=book.ask_levels,
+            limitUp=format_money(book.limit_up) if book.limit_up is not None else None,
+            limitDown=format_money(book.limit_down) if book.limit_down is not None else None,
+            estimated=False,
+        ),
+        execution=Execution(
+            asIs=AsIsExecution(
+                vwap=format_money(walk.vwap),
+                slippageBps=format_bps(walk.slippage_bps),
+                worstPrice=format_money(walk.worst_price),
+                filledLots=int(walk.filled_lots),
+                coverage=float(round(walk.coverage, 4)),
+                impactExtraBps=format_bps(walk.impact_extra_bps),
+                impactExtraRangeBps=[format_bps(value) for value in walk.impact_extra_range_bps]
+                if walk.impact_extra_range_bps
+                else None,
+                estimated=walk.estimated,
+            ),
+            is_=IsExecution(
+                totalBps=format_bps(breakdown.total_bps),
+                delayBps=format_bps(breakdown.delay_bps),
+                impactBps=format_bps(breakdown.impact_bps),
+                opportunityBps=format_bps(breakdown.opportunity_bps),
+                feesBps=format_bps(breakdown.fees_bps),
+                timingBps=format_bps(breakdown.timing_bps),
+                totalRub=format_money(breakdown.total_rub),
+            ),
+        ),
+        alternative=_alternative_model(alternative),
+        flags=[
+            FlagModel(
+                id=flag.id,
+                severity=flag.severity,
+                values=flag.values,
+                message=flag.message,
+                sources=[SourceRecord(**dict(entry)) for entry in flag.sources],
+                estimated=flag.estimated,
+            )
+            for flag in flags
+        ],
+        sources=[SourceRecord(**dict(entry)) for entry in sources],
+        warnings=all_warnings,
+    )
+
+
+def _concentration(
+    quantity: Decimal, market: MarketSnapshot, account: AccountSnapshot
+) -> tuple[Decimal | None, Decimal | None]:
+    liquid = account.margin.liquid_portfolio
+    if liquid <= 0:
+        return None, None
+    position = account.portfolio.position_for(market.instrument.instrument_uid)
+    existing = position.value if position is not None else Decimal(0)
+    trade_value = quantity * market.instrument.lot_size * market.book.mid
+    share_after = (existing + trade_value) / liquid * Decimal(100)
+    return share_after, None
+
+
+def _margin(
+    quantity: Decimal, market: MarketSnapshot, account: AccountSnapshot, side: str
+) -> tuple[Decimal | None, Decimal | None, str | None]:
+    rate = account.risk_rate
+    if rate is None:
+        return None, None, "no_rate"
+    notional = quantity * market.instrument.lot_size * market.book.mid
+    margin_rub = notional * (rate.long_rate if side == "buy" else rate.short_rate)
+    sufficiency = account.margin.sufficiency_after(margin_rub)
+    if sufficiency is None:
+        return margin_rub, None, "no_leverage"
+    return margin_rub, sufficiency, None
+
+
+def _alternative_model(alternative: Alternative | None) -> AlternativeModel | None:
+    if alternative is None:
+        return None
+    return AlternativeModel(
+        price=format_money(alternative.price),
+        expectedFillProbability=float(round(alternative.expected_fill_probability, 4)),
+        expectedCostBps=format_bps(alternative.expected_cost_bps),
+        deltaVsAsIsBps=format_bps(alternative.delta_vs_as_is_bps),
+        horizonMinutes=alternative.horizon_minutes,
+        gridSize=alternative.grid_size,
+        estimated=alternative.estimated,
+    )

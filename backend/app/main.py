@@ -23,9 +23,13 @@ import time
 from typing import Any
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 
+from app.api.routes import api_error_handler, router as api_router, validation_error_handler
 from app.config import Settings
 from app.logging_setup import configure_logging, get_logger
+from app.mcp.client import MCPClient
+from app.service.errors import ApiError
 
 log = get_logger("http")
 
@@ -48,6 +52,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return app.state.settings
 
     app.state.resolve_settings = resolve_settings
+    app.state.client = None
+    app.state.check_service = None
+
+    def resolve_client() -> MCPClient:
+        """Одна MCP-сессия на процесс: клиент создаётся при первом /check и живёт до остановки."""
+        if app.state.client is None:
+            app.state.client = MCPClient(resolve_settings())
+        return app.state.client
+
+    app.state.resolve_client = resolve_client
+
+    async def close_client() -> None:
+        client = app.state.client
+        if client is not None:
+            await client.close()
+            app.state.client = None
+
+    app.add_event_handler("shutdown", close_client)
+    app.include_router(api_router)
+    app.add_exception_handler(ApiError, api_error_handler)
+    app.add_exception_handler(RequestValidationError, validation_error_handler)
 
     @app.middleware("http")
     async def latency_middleware(request: Request, call_next: Any):

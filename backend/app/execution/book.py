@@ -96,6 +96,7 @@ def walk_the_book(
     sigma_d: Decimal | None = None,
     volume_d: Decimal | None = None,
     delta: Decimal = LEVEL_DELTA,
+    allow_unknown_extrapolation: bool = False,
 ) -> WalkResult:
     if quantity <= ZERO:
         raise ExecutionError(f"Объём заявки должен быть положительным, получено {quantity}")
@@ -135,7 +136,18 @@ def walk_the_book(
     coverage = filled / quantity
     if remaining > ZERO:
         if sigma_d is None or volume_d is None:
-            raise ExecutionError("Для остатка за видимым объёмом нужны sigma_d и V_d")
+            if not allow_unknown_extrapolation:
+                raise ExecutionError("Для остатка за видимым объёмом нужны sigma_d и V_d")
+            return WalkResult(
+                vwap=vwap,
+                filled_lots=filled,
+                coverage=coverage,
+                slippage_bps=slippage,
+                worst_price=worst_price,
+                impact_extra_bps=ZERO,
+                impact_extra_range_bps=None,
+                estimated=True,
+            )
         impact = extrapolated_impact(remaining, sigma_d, volume_d, delta)
         impact_range = (impact * (1 - RANGE_FACTOR), impact * (1 + RANGE_FACTOR))
         estimated = True
