@@ -17,3 +17,11 @@ venv/
 *.sqlite
 *.db
 node_modules/
+
+# фронтенд и служебные артефакты C-002
+frontend/dist/
+frontend/coverage/
+backend/artifacts/orders-idempotency.json
+
+# сборка TypeScript
+*.tsbuildinfo

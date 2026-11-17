@@ -1,13 +1,15 @@
 # START_MODULE_CONTRACT
-#   PURPOSE: HTTP-слой: POST /check, разбор модели запроса, маппинг ошибок и проверка ответа схемой.
-#   SCOPE: Роут, обработчики исключений, проверка схемы перед отправкой. Расчёты — в M-CHECK-SERVICE.
-#   DEPENDS: M-CHECK-SERVICE, M-CHECK-API
-#   LINKS: M-CHECK-API, V-M-CHECK-API
+#   PURPOSE: HTTP-слой: POST /check и POST /orders, разбор моделей, маппинг ошибок, проверка ответов схемой.
+#   SCOPE: Роуты, обработчики исключений, проверка схем перед отправкой. Расчёты — M-CHECK-SERVICE, отправка — M-ORDER-SEND.
+#   DEPENDS: M-CHECK-SERVICE, M-ORDER-SEND, M-CHECK-API
+#   LINKS: M-CHECK-API, M-ORDER-SEND, V-M-CHECK-API, V-M-ORDER-SEND
 # END_MODULE_CONTRACT
 #
 # START_MODULE_MAP
 #   router - маршруты API
 #   check - POST /check
+#   create_order - POST /orders
+#   list_accounts - GET /accounts
 #   api_error_handler - ApiError в конверт ошибки с кодом и статусом
 #   validation_error_handler - ValidationError в INVALID_REQUEST 422
 # END_MODULE_MAP
@@ -25,8 +27,9 @@ from fastapi import APIRouter, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from app.api.contract_schema import ContractViolation, validate_or_raise
+from app.api.contract_schema import ContractViolation, load_schema, validate_or_raise
 from app.api.schemas import CheckRequest, CheckResponse
+from app.orders.send import ORDER_SCHEMA, OrderRequest, OrderResponse, OrderSender
 from app.service.check_service import CheckService
 from app.service.errors import ApiError, InternalFailure
 
@@ -52,6 +55,54 @@ async def check(request: CheckRequest, http_request: Request) -> CheckResponse:
     except ContractViolation as error:
         raise InternalFailure(f"Ответ не соответствует схеме контракта: {error}") from error
     return response
+
+
+# START_CONTRACT: create_order
+#   PURPOSE: Проверить и отправить заявку, вернув orderId и статус после валидации схемой.
+#   INPUTS: { request: OrderRequest - заявка, http_request: Request - запрос с app.state }
+#   OUTPUTS: { OrderResponse - ответ контракта }
+#   SIDE_EFFECTS: [сетевые вызовы MCP, создание заявки в песочнице]
+# END_CONTRACT: create_order
+@router.post("/orders", response_model=OrderResponse)
+async def create_order(request: OrderRequest, http_request: Request) -> OrderResponse:
+    sender: OrderSender | None = getattr(http_request.app.state, "order_sender", None)
+    if sender is None:
+        service: CheckService = getattr(http_request.app.state, "check_service", None)
+        if service is None:
+            service = CheckService(client=http_request.app.state.resolve_client())
+        sender = OrderSender(service)
+        http_request.app.state.order_sender = sender
+
+    response = await sender.send(request)
+
+    try:
+        validate_or_raise(response.model_dump(by_alias=True, mode="json"), load_schema(ORDER_SCHEMA))
+    except ContractViolation as error:
+        raise InternalFailure(f"Ответ не соответствует схеме отправки: {error}") from error
+    return response
+
+
+# START_CONTRACT: list_accounts
+#   PURPOSE: Отдать счета песочницы для выбора в форме, не раскрывая токен браузеру.
+#   INPUTS: { http_request: Request - запрос с app.state }
+#   OUTPUTS: { list[dict[str, str]] - id, name, type, status }
+#   SIDE_EFFECTS: [сетевой вызов MCP]
+# END_CONTRACT: list_accounts
+@router.get("/accounts")
+async def list_accounts(http_request: Request) -> list[dict[str, str]]:
+    client = http_request.app.state.resolve_client()
+    result = await client.call_tool("invest_list_accounts", {})
+    accounts = result.data.get("accounts") or []
+    return [
+        {
+            "id": str(item.get("id") or ""),
+            "name": str(item.get("name") or item.get("type") or "Счёт"),
+            "type": str(item.get("type") or ""),
+            "status": str(item.get("status") or ""),
+        }
+        for item in accounts
+        if item.get("id")
+    ]
 
 
 # START_CONTRACT: api_error_handler

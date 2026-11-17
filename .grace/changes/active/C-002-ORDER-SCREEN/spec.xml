@@ -1,4 +1,4 @@
-<GraceChangeSpec graceVersion="4.0" status="draft">
+<GraceChangeSpec graceVersion="4.0" status="approved">
   <C-002-ORDER-SCREEN>
     <Summary>
       Экран проверки заявки и отправка в песочницу: React-форма (актив, счёт, направление, тип, количество лотов,

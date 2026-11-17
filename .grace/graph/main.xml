@@ -49,9 +49,22 @@
       <M-MCP-CLIENT />
     </M-CHECK-SERVICE>
     <M-CHECK-API>
-      <Summary>HTTP-слой POST /check: модели запроса и ответа, коды ошибок, проверка ответа схемой</Summary>
+      <Summary>HTTP-слой POST /check, GET /accounts и POST /orders: модели, коды ошибок, проверка схем</Summary>
       <Path>backend/app/api/routes.py</Path>
       <M-CHECK-SERVICE />
+      <M-ORDER-SEND />
     </M-CHECK-API>
+    <M-ORDER-SEND>
+      <Summary>Отправка проверенной заявки в песочницу: повторная проверка цены, идемпотентность, маппинг MCP</Summary>
+      <Path>backend/app/orders/send.py</Path>
+      <M-CHECK-SERVICE />
+      <M-MCP-CLIENT />
+    </M-ORDER-SEND>
+    <M-CHECK-UI>
+      <Summary>Экран проверки: форма заявки, карточка пяти флагов и двухшаговый поток проверка → отправка</Summary>
+      <Path>frontend/src</Path>
+      <M-CHECK-API />
+      <M-ORDER-SEND />
+    </M-CHECK-UI>
   </GD-MAIN>
 </GraceGraphDocument>

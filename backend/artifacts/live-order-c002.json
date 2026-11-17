@@ -1,0 +1,32 @@
+{
+  "mode": "live",
+  "generatedAt": "2026-11-17T13:56:04Z",
+  "accountTail": "035d",
+  "idempotencyKey": "c002-live-0001",
+  "instrument": "RNFT_TQBR",
+  "check": {
+    "slippageBps": 5.73,
+    "totalBps": 10.72,
+    "flags": [
+      "info",
+      "ok",
+      "ok",
+      "info",
+      "ok"
+    ],
+    "snapshotAt": "2026-11-17T13:56:02.950864+00:00"
+  },
+  "order": {
+    "orderId": "56cee777-a3bd-470f-83be-3fc7c4404f45",
+    "status": "EXECUTION_REPORT_STATUS_NEW",
+    "quantity": 1,
+    "price": "87.25",
+    "executedLots": 0,
+    "executedPrice": null
+  },
+  "brokerOrders": [
+    "56cee777-a3bd-470f-83be-3fc7c4404f45"
+  ],
+  "brokerOrderCount": 1,
+  "problems": []
+}

@@ -43,11 +43,12 @@ def test_settings_repr_hides_token() -> None:
     assert settings.base_url.startswith("https://sandbox-invest-public-api")
 
 
-def test_settings_read_env_file_without_overriding_environment(tmp_path: Path) -> None:
+def test_settings_read_env_file_without_overriding_environment(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.delenv("SANDBOX_TOKEN", raising=False)
     env_file = tmp_path / ".env"
     env_file.write_text('SANDBOX_TOKEN=from-file\nTINVEST_MCP_TIMEOUT="7.5"\n# комментарий\n', encoding="utf-8")
 
-    settings = Settings.from_env(env_file=env_file)
+    settings = Settings.from_env({}, env_file=env_file)
     overridden = Settings.from_env({"SANDBOX_TOKEN": "from-env"}, env_file=env_file)
 
     assert settings.token == "from-file"

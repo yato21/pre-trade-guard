@@ -12,6 +12,8 @@
         <M-PRETRADE-CHECKS />
         <M-CHECK-SERVICE />
         <M-CHECK-API />
+        <M-ORDER-SEND />
+        <M-CHECK-UI />
       </Owns>
     </GD-MAIN>
   </GraphDocuments>

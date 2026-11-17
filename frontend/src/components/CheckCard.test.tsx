@@ -1,0 +1,257 @@
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { checkFixture } from "../test/fixtures/check";
+
+import CheckCard, { type CheckCardProps } from "./CheckCard";
+
+function renderCard(overrides: Partial<CheckCardProps> = {}) {
+  const onApplyAlternative = vi.fn();
+  const view = render(
+    <CheckCard
+      check={checkFixture}
+      onApplyAlternative={onApplyAlternative}
+      {...overrides}
+    />,
+  );
+  return { ...view, onApplyAlternative };
+}
+
+afterEach(cleanup);
+
+describe("CheckCard", () => {
+  it("показывает тикер, параметры заявки и локальное время снимка", () => {
+    const { container } = renderCard();
+
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Последствия заявки" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("RNFT")).toBeInTheDocument();
+    expect(screen.getByText("TQBR")).toBeInTheDocument();
+    expect(screen.getByText("Покупка")).toBeInTheDocument();
+    expect(screen.getByText("500 лотов")).toBeInTheDocument();
+    expect(screen.getByText("Лимитная")).toBeInTheDocument();
+
+    const snapshot = container.querySelector("time");
+    expect(snapshot).not.toBeNull();
+    expect(snapshot).toHaveAttribute("datetime", checkFixture.snapshotAt);
+    expect(snapshot?.textContent ?? "").toMatch(/\d{2}\.\d{2}\.\d{4}/);
+    expect(screen.getByText(/Снимок:/)).toBeInTheDocument();
+  });
+
+  it("показывает исполнение из ответа /check", () => {
+    renderCard();
+
+    const region = screen.getByRole("region", { name: "Исполнение" });
+    expect(
+      within(region)
+        .getAllByRole("term")
+        .map((term) => term.textContent),
+    ).toEqual([
+      "VWAP",
+      "Проскальзывание",
+      "Худшая цена",
+      "Покрытие стакана",
+      "Заполнено лотов",
+    ]);
+    expect(within(region).getByText("87.9")).toBeInTheDocument();
+    expect(within(region).getByText("31.39")).toBeInTheDocument();
+    expect(within(region).getByText("88")).toBeInTheDocument();
+    expect(within(region).getByText("100.0%")).toBeInTheDocument();
+    expect(within(region).getByText("500")).toBeInTheDocument();
+  });
+
+  it("показывает разложение IS и итог в рублях", () => {
+    renderCard();
+
+    const region = screen.getByRole("region", { name: "Разложение IS" });
+    expect(
+      within(region)
+        .getAllByRole("term")
+        .map((term) => term.textContent),
+    ).toEqual([
+      "Задержка",
+      "Влияние",
+      "Неисполненная часть",
+      "Комиссии",
+      "Итог",
+    ]);
+    expect(within(region).getByText("2.85")).toBeInTheDocument();
+    expect(within(region).getByText("28.53")).toBeInTheDocument();
+    expect(within(region).getByText("0")).toBeInTheDocument();
+    expect(within(region).getByText("2.82")).toBeInTheDocument();
+    expect(within(region).getByText("34.2")).toBeInTheDocument();
+    expect(within(region).getByText("1498.65")).toBeInTheDocument();
+  });
+
+  it("рисует пять флагов в порядке спеки и различает severity словом и значком", () => {
+    renderCard({
+      check: {
+        ...checkFixture,
+        flags: [...checkFixture.flags].reverse(),
+      },
+    });
+
+    const region = screen.getByRole("region", { name: "Проверки" });
+    expect(
+      within(region)
+        .getAllByRole("heading", { level: 4 })
+        .map((heading) => heading.textContent),
+    ).toEqual([
+      "Проскальзывание",
+      "Концентрация",
+      "Запас под ГО",
+      "Затраты и события",
+      "Право на сделку",
+    ]);
+
+    const flags = within(region).getAllByRole("article");
+    expect(flags).toHaveLength(5);
+    expect(within(flags[0]).getByText("внимание")).toBeInTheDocument();
+    expect(within(flags[0]).getByText("!")).toBeInTheDocument();
+    expect(within(flags[1]).getByText("к сведению")).toBeInTheDocument();
+    expect(within(flags[1]).getByText("i")).toBeInTheDocument();
+    expect(within(flags[2]).getByText("ок")).toBeInTheDocument();
+    expect(within(flags[2]).getByText("✓")).toBeInTheDocument();
+    expect(within(flags[3]).getByText("ок")).toBeInTheDocument();
+    expect(within(flags[4]).getByText("к сведению")).toBeInTheDocument();
+
+    expect(within(region).getAllByText("внимание")).toHaveLength(1);
+    expect(within(region).getAllByText("к сведению")).toHaveLength(2);
+    expect(within(region).getAllByText("ок")).toHaveLength(2);
+  });
+
+  it("показывает message, values и метку оценки каждого флага", () => {
+    renderCard();
+
+    const region = screen.getByRole("region", { name: "Проверки" });
+    const slippage = within(region)
+      .getByRole("heading", { name: "Проскальзывание" })
+      .closest("article");
+    expect(slippage).not.toBeNull();
+    expect(
+      within(slippage as HTMLElement).getByText(
+        /Проскальзывание 31\.39 б\.п\./,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(slippage as HTMLElement).getByText("slippageBps"),
+    ).toBeInTheDocument();
+    expect(
+      within(slippage as HTMLElement).getByText("31.39"),
+    ).toBeInTheDocument();
+
+    const concentration = within(region)
+      .getByRole("heading", { name: "Концентрация" })
+      .closest("article");
+    expect(concentration).not.toBeNull();
+    expect(
+      within(concentration as HTMLElement).getByText("оценка"),
+    ).toBeInTheDocument();
+  });
+
+  it("показывает альтернативу и вызывает onApplyAlternative с её ценой", async () => {
+    const user = userEvent.setup();
+    const { onApplyAlternative } = renderCard();
+
+    const region = screen.getByRole("region", { name: "Альтернатива" });
+    expect(
+      within(region)
+        .getAllByRole("term")
+        .map((term) => term.textContent),
+    ).toEqual([
+      "Цена",
+      "Вероятность исполнения",
+      "Ожидаемая стоимость",
+      "Разница с текущим исполнением",
+    ]);
+    expect(within(region).getByText("87.6")).toBeInTheDocument();
+    expect(within(region).getByText("62%")).toBeInTheDocument();
+    expect(within(region).getByText("12.4")).toBeInTheDocument();
+    expect(within(region).getByText("18.99")).toBeInTheDocument();
+
+    await user.click(
+      within(region).getByRole("button", { name: "Применить" }),
+    );
+
+    expect(onApplyAlternative).toHaveBeenCalledTimes(1);
+    expect(onApplyAlternative).toHaveBeenCalledWith("87.6");
+  });
+
+  it("без альтернативы показывает сообщение, не рисует кнопку и не выводит нули", () => {
+    renderCard({
+      check: {
+        ...checkFixture,
+        alternative: null,
+      },
+    });
+
+    const region = screen.getByRole("region", { name: "Альтернатива" });
+    expect(
+      within(region).getByText("Альтернатива не построена"),
+    ).toBeInTheDocument();
+    expect(
+      within(region).queryByRole("button", { name: "Применить" }),
+    ).not.toBeInTheDocument();
+    expect(region).not.toHaveTextContent(/\d/);
+  });
+
+  it("показывает предупреждения списком", () => {
+    renderCard();
+
+    const region = screen.getByRole("region", { name: "Предупреждения" });
+    const items = within(region).getAllByRole("listitem");
+    expect(items).toHaveLength(checkFixture.warnings.length);
+    checkFixture.warnings.forEach((warning, index) => {
+      expect(items[index]).toHaveTextContent(warning);
+    });
+  });
+
+  it("показывает бейдж оценки в шапке", () => {
+    const { container } = renderCard();
+
+    const header = container.querySelector(".check-card__header");
+    expect(header).not.toBeNull();
+    expect(
+      within(header as HTMLElement).getByText("оценка"),
+    ).toBeInTheDocument();
+  });
+
+  it("без флагов показывает сообщение вместо пустого блока", () => {
+    renderCard({
+      check: {
+        ...checkFixture,
+        flags: [],
+      },
+    });
+
+    const region = screen.getByRole("region", { name: "Проверки" });
+    expect(
+      within(region).getByText("Проверки не вернулись"),
+    ).toBeInTheDocument();
+    expect(within(region).queryAllByRole("article")).toHaveLength(0);
+  });
+
+  it("блокирует кнопку «Применить», пока идёт применение", () => {
+    renderCard({ applying: true });
+
+    expect(screen.getByRole("button", { name: "Применить" })).toBeDisabled();
+  });
+
+  it("держит порядок блоков карточки", () => {
+    renderCard();
+
+    expect(
+      screen
+        .getAllByRole("heading", { level: 3 })
+        .map((heading) => heading.textContent),
+    ).toEqual([
+      "Исполнение",
+      "Разложение IS",
+      "Проверки",
+      "Альтернатива",
+      "Предупреждения",
+    ]);
+  });
+});

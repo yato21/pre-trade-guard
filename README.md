@@ -18,11 +18,14 @@ docs/
   adr/                   решения и их основания
   research/              выгрузки по первичным источникам
 backend/
-  app/                   сервис /check: конфиг, логирование, MCP-клиент, снимки, проверки, HTTP
-  contract/              JSON Schema и примеры запроса и ответа
-  tests/                 pytest: контракт, снимки, расчёты, сервис, API, двадцать фикстур
-  artifacts/             замеры латентности и живой смоук
+  app/                   сервис /check и /orders: конфиг, MCP-клиент, снимки, проверки, HTTP, отправка
+  contract/              JSON Schema запроса и ответа /check и /orders
+  tests/                 pytest: контракт, снимки, расчёты, сервис, API, отправка, фикстуры
+  artifacts/             замеры латентности, живой смоук и живая заявка
   pyproject.toml         Python 3.13, FastAPI, pydantic, httpx, structlog, pytest
+frontend/
+  src/                   React-экран: форма, карточка флагов, поток проверка → отправка
+  package.json           React 19, Vite, TypeScript, vitest, Testing Library
 src/
   tinvest_mcp.py         CLI к T-Invest MCP: list / call / info
 scripts/
@@ -38,13 +41,18 @@ GLOSSARY.md              термины домена
 ## Быстрый старт
 
 ```bash
-cd backend && python3 -m pytest -q                     # 128 тестов без живого API
+cd backend && python3 -m pytest -q                     # 155 тестов без живого API
+cd frontend && npm ci && npx vitest run                # 47 тестов экрана
 cd backend && python3 -m app.tools.bench_latency --requests 25 --fixtures-mode
-cd backend && python3 -m app.tools.live_smoke --fixtures tests/fixtures
 ```
 
-Приложение: `cd backend && uvicorn app.main:app --reload`; `POST /check` принимает заявку и отдаёт
-последствия сделки в цифрах.
+Приложение: `cd backend && uvicorn app.main:app --reload`; `POST /check` отдаёт последствия сделки
+в цифрах, `POST /orders` отправляет проверенную заявку в песочницу.
+
+Экран: `cd frontend && npm run dev` (Vite проксирует `/check`, `/orders` и `/accounts` на
+`127.0.0.1:8000`). Демо-бумага RNFT; количество задаётся в лотах, рубли показаны подписью.
+
+Живая заявка и доказательства C-002: [docs/verification/C-002-evidence.md](docs/verification/C-002-evidence.md).
 
 Токен песочницы лежит в `.env` в корне: инструменты и приложение читают его сами, экспорт не нужен.
 Для CLI `src/tinvest_mcp.py`, который ждёт `TINVEST_TOKEN`:

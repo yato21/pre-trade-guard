@@ -1,0 +1,48 @@
+import type { Account, CheckRequest, CheckResponse, OrderRequest, OrderResponse } from "./types";
+
+export class ApiError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+    readonly status: number,
+    readonly details?: Record<string, unknown> | null,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+async function request<T>(path: string, init: RequestInit): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      ...init,
+      headers: { "Content-Type": "application/json", ...(init.headers ?? {}) },
+    });
+  } catch (error) {
+    throw new ApiError("NETWORK", "Сервер проверки недоступен.", 0);
+  }
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) {
+    const envelope = (payload as { error?: { code?: string; message?: string; details?: Record<string, unknown> } } | null)?.error;
+    throw new ApiError(
+      envelope?.code ?? "INTERNAL",
+      envelope?.message ?? `Сервер ответил ${response.status}.`,
+      response.status,
+      envelope?.details ?? null,
+    );
+  }
+  return payload as T;
+}
+
+export function postCheck(body: CheckRequest): Promise<CheckResponse> {
+  return request<CheckResponse>("/check", { method: "POST", body: JSON.stringify(body) });
+}
+
+export function postOrder(body: OrderRequest): Promise<OrderResponse> {
+  return request<OrderResponse>("/orders", { method: "POST", body: JSON.stringify(body) });
+}
+
+export function listAccounts(): Promise<Account[]> {
+  return request<Account[]>("/accounts", { method: "GET" });
+}

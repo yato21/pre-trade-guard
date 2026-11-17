@@ -1,0 +1,124 @@
+export type Direction = "buy" | "sell";
+export type OrderType = "limit" | "market" | "bestprice";
+export type Severity = "ok" | "info" | "warning";
+
+export interface InstrumentRef {
+  ticker?: string;
+  classCode?: string;
+  instrumentUid?: string;
+}
+
+export interface CheckRequest {
+  accountId: string;
+  instrument: InstrumentRef;
+  direction: Direction;
+  quantity: number;
+  orderType: OrderType;
+  price?: string;
+  depth?: number;
+  horizonMinutes?: number;
+}
+
+export interface InstrumentInfo {
+  ticker: string;
+  classCode: string;
+  instrumentUid: string;
+  lotSize: number;
+  tickSize: string;
+  priceCurrency: string;
+}
+
+export interface BookView {
+  bestBid: string;
+  bestAsk: string;
+  mid: string;
+  spreadBps: number;
+  bidLevels: number;
+  askLevels: number;
+  limitUp?: string | null;
+  limitDown?: string | null;
+  estimated: boolean;
+}
+
+export interface AsIsExecution {
+  vwap: string;
+  slippageBps: number;
+  worstPrice: string;
+  filledLots: number;
+  coverage: number;
+  impactExtraBps: number;
+  impactExtraRangeBps?: [number, number] | null;
+  estimated: boolean;
+}
+
+export interface IsExecution {
+  totalBps: number;
+  delayBps: number;
+  impactBps: number;
+  opportunityBps: number;
+  feesBps: number;
+  timingBps: number;
+  totalRub: string;
+}
+
+export interface Alternative {
+  price: string;
+  expectedFillProbability: number;
+  expectedCostBps: number;
+  deltaVsAsIsBps: number;
+  horizonMinutes: number;
+  gridSize: number;
+  estimated: boolean;
+}
+
+export interface Flag {
+  id: "slippage" | "concentration" | "margin" | "costs" | "eligibility";
+  severity: Severity;
+  values: Record<string, string | number>;
+  message: string;
+  sources: { tool: string; at: string; cached: boolean }[];
+  estimated: boolean;
+}
+
+export interface CheckResponse {
+  contractVersion: number;
+  requestId: string;
+  latencyMs: number;
+  snapshotAt: string;
+  instrument: InstrumentInfo;
+  order: { direction: Direction; quantity: number; orderType: OrderType; price?: string | null };
+  book: BookView;
+  execution: { asIs: AsIsExecution; is: IsExecution };
+  alternative?: Alternative | null;
+  flags: Flag[];
+  sources: { tool: string; at: string; cached: boolean }[];
+  warnings: string[];
+}
+
+export interface OrderRequest extends CheckRequest {
+  idempotencyKey: string;
+  confirmMarginTrade?: boolean;
+}
+
+export interface OrderResponse {
+  contractVersion: number;
+  orderId: string;
+  status: string;
+  instrument: { ticker: string; classCode: string; instrumentUid?: string };
+  direction: Direction;
+  quantity: number;
+  orderType: OrderType;
+  price?: string | null;
+  executedLots?: number | null;
+  executedPrice?: string | null;
+  commission?: string | null;
+  createdAt: string;
+  warnings: string[];
+}
+
+export interface Account {
+  id: string;
+  name: string;
+  type: string;
+  status: string;
+}

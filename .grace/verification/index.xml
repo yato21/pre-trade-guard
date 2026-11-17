@@ -12,6 +12,8 @@
         <V-M-PRETRADE-CHECKS />
         <V-M-CHECK-SERVICE />
         <V-M-CHECK-API />
+        <V-M-ORDER-SEND />
+        <V-M-CHECK-UI />
       </Owns>
     </VD-MAIN>
   </VerificationDocuments>

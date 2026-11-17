@@ -325,7 +325,10 @@ class MCPClient:
 
         result = envelope.get("result", {})
         if result.get("isError"):
-            raise MCPError(f"Инструмент {tool} вернул isError")
+            reason = " ".join(
+                str(item.get("text", "")) for item in result.get("content") or [] if item.get("type") == "text"
+            ).strip()
+            raise MCPError(f"Инструмент {tool} вернул isError: {reason[:300] or 'без описания'}")
 
         content = result.get("content") or []
         for item in content:

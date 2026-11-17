@@ -88,5 +88,31 @@
         <File>backend/tests/test_api.py</File>
       </TestFiles>
     </V-M-CHECK-API>
+    <V-M-ORDER-SEND>
+      <Priority>critical</Priority>
+      <Command>cd backend &amp;&amp; pytest -q tests/test_order_service.py tests/test_orders_api.py tests/test_live_order.py</Command>
+      <Scenario>Аргументы invest_create_order совпадают с контрактом: instrumentId, енумы, лоты, price {"value"}</Scenario>
+      <Scenario>Повтор с тем же idempotencyKey возвращает тот же orderId и не создаёт вторую заявку</Scenario>
+      <Scenario>Цена вне коридора стакана или не кратная тику даёт 422, отказ брокера — 409</Scenario>
+      <Scenario>Живой прогон RNFT фиксирует orderId и видимость заявки в invest_get_orders</Scenario>
+      <TestFiles>
+        <File>backend/tests/test_order_service.py</File>
+        <File>backend/tests/test_orders_api.py</File>
+        <File>backend/tests/test_live_order.py</File>
+      </TestFiles>
+    </V-M-ORDER-SEND>
+    <V-M-CHECK-UI>
+      <Priority>critical</Priority>
+      <Command>cd frontend &amp;&amp; npx vitest run</Command>
+      <Scenario>Карточка рендерит пять флагов, IS и альтернативу числами из фикстуры /check</Scenario>
+      <Scenario>Изменение формы после проверки блокирует отправку, «Применить» пересчитывает карточку</Scenario>
+      <Scenario>Состояния checking, error и sent показывают skeleton, код ошибки и orderId</Scenario>
+      <TestFiles>
+        <File>frontend/src/App.test.tsx</File>
+        <File>frontend/src/components/CheckCard.test.tsx</File>
+        <File>frontend/src/components/OrderForm.test.tsx</File>
+        <File>frontend/src/flow/useCheckFlow.test.ts</File>
+      </TestFiles>
+    </V-M-CHECK-UI>
   </VD-MAIN>
 </GraceVerificationDocument>

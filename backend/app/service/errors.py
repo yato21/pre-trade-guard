@@ -14,6 +14,8 @@
 #   QualificationRestricted - QUALIFICATION_RESTRICTED 403 без чисел по бумаге
 #   McpTimedOut - MCP_TIMEOUT 504
 #   McpDown - MCP_UNAVAILABLE 503
+#   PriceOutOfBounds - PRICE_OUT_OF_BOUNDS 422
+#   OrderRejected - ORDER_REJECTED 409
 #   InternalFailure - INTERNAL 500
 #   STATUS_BY_CODE - HTTP-статусы кодов контракта
 # END_MODULE_MAP
@@ -33,6 +35,8 @@ STATUS_BY_CODE = {
     "INSTRUMENT_NOT_FOUND": 404,
     "ACCOUNT_NOT_FOUND": 404,
     "QUALIFICATION_RESTRICTED": 403,
+    "PRICE_OUT_OF_BOUNDS": 422,
+    "ORDER_REJECTED": 409,
     "MCP_TIMEOUT": 504,
     "MCP_UNAVAILABLE": 503,
     "INTERNAL": 500,
@@ -84,6 +88,14 @@ class McpTimedOut(ApiError):
 
 class McpDown(ApiError):
     code = "MCP_UNAVAILABLE"
+
+
+class PriceOutOfBounds(ApiError):
+    code = "PRICE_OUT_OF_BOUNDS"
+
+
+class OrderRejected(ApiError):
+    code = "ORDER_REJECTED"
 
 
 class InternalFailure(ApiError):
