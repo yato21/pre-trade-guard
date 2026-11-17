@@ -7,9 +7,8 @@
 # END_MODULE_CONTRACT
 #
 # START_MODULE_MAP
-#   BPS - множитель базисных пунктов
-#   ZERO - нулевая величина
 #   IsBreakdown - компоненты IS и итог в базисных пунктах и рублях
+#   Side - сторона заявки buy или sell
 #   decompose_is - разложить издержки заявки на компоненты
 #   total_cost_rub - итоговые издержки в рублях
 # END_MODULE_MAP
