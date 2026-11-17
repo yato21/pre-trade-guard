@@ -1,0 +1,119 @@
+<GraceChangeSpec graceVersion="4.0" status="applied">
+  <C-004-COLLECTOR>
+    <Summary>
+      Отдельный процесс-сборщик стакана T-Invest: по расписанию опрашивает invest_get_orderbook
+      для фиксированного списка инструментов, нормализует ответ и складывает снимки и уровни в SQLite.
+      Процесс работает на сервере под systemd, не входит в /check и не требует LLM.
+    </Summary>
+
+    <Problem>
+      Для модели C-004 нужна история стакана, но T-Invest не отдаёт исторические снимки: есть только
+      текущий orderbook. Данные, не собранные в реальном времени, восстановить нельзя. Нужен постоянный
+      процесс, который переживает перезапуски, не теряет интервал из-за cron и складывает сырые снимки
+      в пригодное для анализа хранилище. Запускать его на ноутбуке нельзя: сон и смена сети дают дыры.
+    </Problem>
+
+    <Goals>
+      <Goal>
+        Собирать снимки invest_get_orderbook по списку инструментов с настраиваемым интервалом
+        (по умолчанию 5 секунд, глубина 50) и хранить exchange timestamp, received timestamp,
+        лучшие цены, limitUp/limitDown, уровни bid/ask и исходный JSON.
+      </Goal>
+      <Goal>
+        Дедуплицировать снимки по instrument + exchange timestamp, чтобы повторный опрос не раздувал БД;
+        писать снимок и уровни одной транзакцией; использовать SQLite WAL и стандартную библиотеку.
+      </Goal>
+      <Goal>
+        Работать как долгоживущий процесс: один MCP-клиент, последовательные вызовы, пауза между циклами,
+        переподключение и backoff при ошибках, корректное завершение по SIGTERM/SIGINT, heartbeat в логах.
+      </Goal>
+      <Goal>
+        Дать серверный запуск: systemd unit, пример env-файла, команда `python -m app.collector`,
+        отдельный путь БД и инструкция проверки без запуска второго сервера.
+      </Goal>
+      <Goal>
+        Покрыть хранилище и цикл тестами с fake MCP и управляемыми часами; не делать живых заявок
+        и не менять контракт /check//orders.
+      </Goal>
+    </Goals>
+
+    <Constraints>
+      <Constraint>
+        Стек не меняется: Python 3.13, стандартный sqlite3, существующий MCPClient, structlog.
+        Новые зависимости не добавляются.
+      </Constraint>
+      <Constraint>
+        Сборщик — отдельный процесс в backend/app/collector; API /check и /orders его не импортируют,
+        а его сбой не влияет на p95 API.
+      </Constraint>
+      <Constraint>
+        Секрет остаётся только в окружении/systemd EnvironmentFile и не попадает в БД, логи, unit и git.
+      </Constraint>
+      <Constraint>
+        Хранилище append-only: снимок не перезаписывается; повтор с тем же instrument+exchange_ts
+        игнорируется. Ошибка одного инструмента или пустой стакан не убивают цикл.
+      </Constraint>
+      <Constraint>
+        По умолчанию опрос идёт непрерывно; выходные и закрытая сессия не выдумывают данные,
+        а дубли отсекаются по exchange timestamp. Интервал настраивается env.
+      </Constraint>
+      <Constraint>
+        Данные для C-004 не подменяются live-вызовом на этапе обучения: модель читает SQLite.
+      </Constraint>
+    </Constraints>
+
+    <NonGoals>
+      <NonGoal>ML-модель, признаки, калибровка и прогноз — следующее изменение после сборщика.</NonGoal>
+      <NonGoal>Веб-панель мониторинга, Prometheus и алерты.</NonGoal>
+      <NonGoal>Ретеншн и партиционирование истории; в этом изменении только WAL, индексы и документ.</NonGoal>
+      <NonGoal>Сбор свечей, сделок, портфелей и других инструментов, кроме orderbook выбранных бумаг.</NonGoal>
+      <NonGoal>Изменение публичного контракта /check или /orders.</NonGoal>
+      <NonGoal>Деплой в конкретный облачный провайдер и управление секретами облака.</NonGoal>
+    </NonGoals>
+
+    <AcceptanceCriteria>
+      <Criterion>
+        `python -m app.collector --once` с валидным окружением делает один проход по инструментам и
+        завершает процесс; без --once процесс работает до SIGTERM и пишет heartbeat.
+      </Criterion>
+      <Criterion>
+        В SQLite появляются snapshots с instrument, exchange_ts, received_at, best_bid, best_ask,
+        limit_up, limit_down, raw_json и levels с side/price/quantity; повтор того же exchange_ts
+        не создаёт второй snapshot и второй набор уровней.
+      </Criterion>
+      <Criterion>
+        Пауза между циклами не меньше настроенного интервала; ошибка MCP или MarketError логируется,
+        цикл продолжается; после остановки клиент закрыт, БД закрыта, WAL checkpoint выполнен.
+      </Criterion>
+      <Criterion>
+        systemd unit использует EnvironmentFile, WorkingDirectory и StateDirectory; пример env содержит
+        только имена переменных и безопасные значения по умолчанию, без токена.
+      </Criterion>
+      <Criterion>
+        Тесты с fake MCP покрывают успешный снимок, дедупликацию, ошибку одного инструмента и запись
+        уровней; `pytest -q`, сборка фронтенда и `grace lint --assertions current` зелёные.
+      </Criterion>
+    </AcceptanceCriteria>
+
+    <AffectedAreas>
+      <M-ORDERBOOK-STORE />
+      <M-ORDERBOOK-COLLECTOR />
+    </AffectedAreas>
+
+    <VerificationIntent>
+      <ExpectedCommand>cd backend &amp;&amp; pytest -q tests/test_collector_store.py tests/test_collector_service.py</ExpectedCommand>
+      <ExpectedCommand>cd backend &amp;&amp; pytest -q</ExpectedCommand>
+      <ExpectedCommand>grace lint --path . --assertions current</ExpectedCommand>
+      <ExpectedEvidence>SQLite-схема и дедупликация, один проход без сети, server unit без секрета,
+        отсутствие влияния на API и зелёные полные гейты.</ExpectedEvidence>
+    </VerificationIntent>
+
+    <Assumptions>
+      <Assumption>Пользователь запускает сборщик на Linux-сервере с systemd и Python 3.13.</Assumption>
+      <Assumption>Токен и ca-bundle уже доступны на сервере так же, как для backend; unit не хранит секрет.</Assumption>
+      <Assumption>Пять секунд — достаточный стартовый интервал; значение меняется env без правки кода.</Assumption>
+      <Assumption>Список инструментов задаётся идентификаторами TICKER_CLASSCODE; сборщик не занимается
+        поиском инструментов и квалификацией клиента.</Assumption>
+    </Assumptions>
+  </C-004-COLLECTOR>
+</GraceChangeSpec>

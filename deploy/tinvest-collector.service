@@ -1,0 +1,31 @@
+[Unit]
+Description=T-Invest order book collector
+Documentation=file:/opt/tinvest/docs/collector.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tinvest
+Group=tinvest
+WorkingDirectory=/opt/tinvest/backend
+EnvironmentFile=/etc/tinvest-collector.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/tinvest/.venv/bin/python -m app.collector
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+KillSignal=SIGTERM
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/tinvest-collector
+StateDirectory=tinvest-collector
+StateDirectoryMode=0750
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

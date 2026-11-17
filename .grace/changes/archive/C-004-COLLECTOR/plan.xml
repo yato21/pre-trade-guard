@@ -1,0 +1,200 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-004-COLLECTOR>
+    <IntentSummary>
+      Добавить отдельный серверный сборщик стакана: SQLite-хранилище снимков и уровней, async-цикл
+      опроса MCP с дедупликацией и устойчивостью к ошибкам, CLI `python -m app.collector`, systemd unit
+      и инструкция запуска. API и ML не меняются.
+    </IntentSummary>
+
+    <BaselineAssertions>
+      <MustExist>
+        <Value>.grace/changes/active/C-004-COLLECTOR/spec.xml</Value>
+        <Value>.grace/changes/active/C-004-COLLECTOR/design-context.xml</Value>
+        <Value>backend/app/config.py</Value>
+        <Value>backend/app/mcp/client.py</Value>
+        <Value>backend/app/market/snapshot.py</Value>
+      </MustExist>
+      <MustContain>
+        <File>backend/app/mcp/client.py</File>
+        <Text>class MCPClient</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/market/snapshot.py</File>
+        <Text>normalize_orderbook</Text>
+      </MustContain>
+    </BaselineAssertions>
+
+    <TargetAssertions>
+      <MustVerify>
+        <Module>M-ORDERBOOK-STORE</Module>
+        <Module>M-ORDERBOOK-COLLECTOR</Module>
+      </MustVerify>
+      <MustExist>
+        <Value>backend/app/collector/__init__.py</Value>
+        <Value>backend/app/collector/store.py</Value>
+        <Value>backend/app/collector/service.py</Value>
+        <Value>backend/app/collector/__main__.py</Value>
+        <Value>backend/tests/test_collector_store.py</Value>
+        <Value>backend/tests/test_collector_service.py</Value>
+        <Value>deploy/tinvest-collector.service</Value>
+        <Value>deploy/collector.env.example</Value>
+        <Value>docs/collector.md</Value>
+      </MustExist>
+      <MustContain>
+        <File>backend/app/collector/store.py</File>
+        <Text>journal_mode=WAL</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/collector/service.py</File>
+        <Text>invest_get_orderbook</Text>
+      </MustContain>
+      <MustContain>
+        <File>deploy/tinvest-collector.service</File>
+        <Text>EnvironmentFile</Text>
+      </MustContain>
+      <MustNotContain>
+        <File>deploy/tinvest-collector.service</File>
+        <Text>SANDBOX_TOKEN</Text>
+      </MustNotContain>
+      <MustOwn>
+        <Owner>GD-MAIN</Owner>
+        <Anchor>M-ORDERBOOK-STORE</Anchor>
+      </MustOwn>
+      <MustOwn>
+        <Owner>GD-MAIN</Owner>
+        <Anchor>M-ORDERBOOK-COLLECTOR</Anchor>
+      </MustOwn>
+      <MustOwn>
+        <Owner>VD-MAIN</Owner>
+        <Anchor>V-M-ORDERBOOK-STORE</Anchor>
+      </MustOwn>
+      <MustOwn>
+        <Owner>VD-MAIN</Owner>
+        <Anchor>V-M-ORDERBOOK-COLLECTOR</Anchor>
+      </MustOwn>
+      <MustLink>
+        <From>M-ORDERBOOK-COLLECTOR</From>
+        <To>M-MCP-CLIENT</To>
+      </MustLink>
+      <MustLink>
+        <From>M-ORDERBOOK-COLLECTOR</From>
+        <To>M-MARKET-SNAPSHOT</To>
+      </MustLink>
+      <MustLink>
+        <From>M-ORDERBOOK-COLLECTOR</From>
+        <To>M-ORDERBOOK-STORE</To>
+      </MustLink>
+      <MustPassCommand>
+        <Command budgetSeconds="120">cd backend &amp;&amp; pytest -q tests/test_collector_store.py tests/test_collector_service.py</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="900">cd backend &amp;&amp; pytest -q</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="60">python3 scripts/check_no_advice.py</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+
+    <DurableScope>
+      <GraphAnchors>
+        <M-ORDERBOOK-STORE />
+        <M-ORDERBOOK-COLLECTOR />
+      </GraphAnchors>
+      <VerificationAnchors>
+        <V-M-ORDERBOOK-STORE />
+        <V-M-ORDERBOOK-COLLECTOR />
+      </VerificationAnchors>
+      <ContextArtifact>requirements.xml</ContextArtifact>
+    </DurableScope>
+
+    <ObservedWriteScope>
+      <Glob>backend/app/collector/**</Glob>
+      <Glob>backend/tests/test_collector_*.py</Glob>
+      <File>deploy/tinvest-collector.service</File>
+      <File>deploy/collector.env.example</File>
+      <File>docs/collector.md</File>
+      <File>README.md</File>
+      <File>.grace/graph/index.xml</File>
+      <File>.grace/graph/main.xml</File>
+      <File>.grace/verification/index.xml</File>
+      <File>.grace/verification/main.xml</File>
+    </ObservedWriteScope>
+
+    <ImplementationPlan>
+      <T-001>
+        <Title>SQLite-хранилище снимков стакана и уровней</Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            store.py создаёт snapshots и levels, включает WAL, foreign keys и busy timeout; пишет снимок
+            и уровни одной транзакцией; повтор instrument+exchange_ts не создаёт дубль.
+          </Criterion>
+          <Criterion>
+            Хранятся instrument, exchange timestamp, received timestamp, best bid/ask, limitUp/Down,
+            raw JSON и уровни bid/ask с Decimal-строками; методы count/last_received_at нужны для проверки.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_collector_store.py</Command>
+        </Verification>
+      </T-001>
+
+      <T-002>
+        <Title>Async-цикл опроса, конфиг, CLI и обработка ошибок</Title>
+        <DependsOn>T-001</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            service.py опрашивает invest_get_orderbook с ttl_seconds=0 по списку TICKER_CLASSCODE,
+            нормализует стакан, пишет в store и спит не меньше interval; один проход доступен как
+            poll_once, CLI --once делает один проход и закрывает клиент/БД.
+          </Criterion>
+          <Criterion>
+            Ошибка MCP/MarketError по одному инструменту логируется и не останавливает остальные;
+            SIGTERM/SIGINT останавливают цикл; в логах нет токена; настройки читаются из env с безопасными
+            значениями по умолчанию.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_collector_service.py</Command>
+        </Verification>
+      </T-002>
+
+      <T-003>
+        <Title>Серверный запуск: systemd unit, env-пример и инструкция</Title>
+        <DependsOn>T-002</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            deploy/tinvest-collector.service использует отдельного пользователя, WorkingDirectory,
+            EnvironmentFile и StateDirectory, Restart=always, без секрета в unit.
+          </Criterion>
+          <Criterion>
+            deploy/collector.env.example содержит только имена переменных и безопасные значения,
+            docs/collector.md описывает установку, проверку `--once`, просмотр БД, остановку и ограничения.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>python3 -c "from pathlib import Path; assert Path('deploy/tinvest-collector.service').is_file(); assert Path('docs/collector.md').is_file()"</Command>
+        </Verification>
+      </T-003>
+
+      <T-004>
+        <Title>Durable-граф, верификация и полный прогон</Title>
+        <DependsOn>T-001, T-002, T-003</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            M-ORDERBOOK-STORE и M-ORDERBOOK-COLLECTOR добавлены в graph/main.xml и индекс, для них есть
+            V-M-ORDERBOOK-STORE и V-M-ORDERBOOK-COLLECTOR; ссылки и команды согласованы.
+          </Criterion>
+          <Criterion>
+            Полные pytest, no-advice и grace lint зелёные; README и evidence фиксируют запуск на сервере.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q</Command>
+          <Command>python3 scripts/check_no_advice.py</Command>
+          <Command>grace lint --path . --assertions current</Command>
+        </Verification>
+      </T-004>
+    </ImplementationPlan>
+  </C-004-COLLECTOR>
+</GraceChangePlan>

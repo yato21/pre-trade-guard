@@ -4,6 +4,8 @@
       <Path>verification/main.xml</Path>
       <Owns>
         <V-M-MCP-CLIENT />
+        <V-M-ORDERBOOK-STORE />
+        <V-M-ORDERBOOK-COLLECTOR />
         <V-M-PRICE-VALIDATION />
         <V-M-MARKET-SNAPSHOT />
         <V-M-ACCOUNT-SNAPSHOT />

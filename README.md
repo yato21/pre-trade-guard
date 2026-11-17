@@ -22,6 +22,7 @@ backend/
   contract/              JSON Schema запроса и ответа /check и /orders
   tests/                 pytest: контракт, снимки, расчёты, сервис, API, отправка, фикстуры
   artifacts/             замеры латентности, живой смоук и живая заявка
+  app/collector/         сборщик стакана: SQLite, async-цикл MCP, CLI
   pyproject.toml         Python 3.13, FastAPI, pydantic, httpx, structlog, pytest
 frontend/
   src/api/               HTTP-клиент и типы контрактов /check, /orders, /accounts
@@ -31,6 +32,8 @@ frontend/
   src/components/CheckCard/  карточка последствий и её секции
   src/components/OrderForm.tsx  форма заявки
   package.json           React 19, Vite, TypeScript, vitest, Testing Library
+deploy/                  systemd unit и пример env для серверного сборщика
+docs/collector.md        запуск сборщика на сервере и проверка БД
 src/
   tinvest_mcp.py         CLI к T-Invest MCP: list / call / info
 scripts/
@@ -46,7 +49,7 @@ GLOSSARY.md              термины домена
 ## Быстрый старт
 
 ```bash
-cd backend && python3 -m pytest -q                     # 174 теста без живого API
+cd backend && python3 -m pytest -q                     # 183 теста без живого API
 cd frontend && npm ci && npx vitest run                # 60 тестов экрана
 cd backend && python3 -m app.tools.bench_latency --requests 25 --fixtures-mode
 ```
@@ -59,8 +62,19 @@ cd backend && python3 -m app.tools.bench_latency --requests 25 --fixtures-mode
 карточки, а при отсутствии немедленного исполнения карточка показывает это прямо, без фиктивного
 VWAP. Рублёвая «оценка» в форме убрана: без размера лота она вводила бы в заблуждение.
 
+Сборщик стакана запускается отдельно от API и на сервере:
+
+```bash
+cd backend && python3 -m app.collector --once          # один проход, нужен SANDBOX_TOKEN
+# постоянный цикл: python3 -m app.collector
+```
+
+Его данные нужны следующему изменению C-004 для модели, а не экрану проверки. Серверная установка,
+systemd, путь SQLite и ограничения — [docs/collector.md](docs/collector.md).
+
 Живая заявка и доказательства C-002: [docs/verification/C-002-evidence.md](docs/verification/C-002-evidence.md).
 Аудит и hardening C-003: [docs/verification/C-003-evidence.md](docs/verification/C-003-evidence.md).
+Сборщик стакана C-004: [docs/collector.md](docs/collector.md) и [deploy/tinvest-collector.service](deploy/tinvest-collector.service).
 
 Токен песочницы лежит в `.env` в корне: инструменты и приложение читают его сами, экспорт не нужен.
 Для CLI `src/tinvest_mcp.py`, который ждёт `TINVEST_TOKEN`:
@@ -98,7 +112,8 @@ grace module show <M-ID> --path . --with verification  # модуль и его 
 - [x] Каркас: MCP-шлюз с кэшем
 - [x] Пять флагов: проскальзывание, концентрация, ГО, затраты и события, право на сделку
 - [x] Расчёты: walk-the-book, implementation shortfall, альтернативная лимитная цена
+- [x] Сборщик стакана C-004: отдельный процесс, SQLite, systemd
 - [ ] ML на этом шаге нет: всё считается по формулам спеки, оценки помечены `estimated`
-- [ ] Экран проверки заявки
+- [x] Экран проверки заявки
 - [ ] Скоринг риска на свечах
 - [ ] Демо-сценарии и репетиция

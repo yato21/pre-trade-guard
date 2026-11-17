@@ -11,6 +11,26 @@
         <File>backend/tests/test_mcp_client.py</File>
       </TestFiles>
     </V-M-MCP-CLIENT>
+    <V-M-ORDERBOOK-STORE>
+      <Priority>critical</Priority>
+      <Command>cd backend &amp;&amp; pytest -q tests/test_collector_store.py</Command>
+      <Scenario>Снимок и уровни пишутся одной транзакцией; WAL, foreign keys и индексы создаются</Scenario>
+      <Scenario>Повтор instrument+exchange_ts не создаёт второй снимок и второй набор уровней</Scenario>
+      <Scenario>Decimal-цены и лимиты сохраняются как строки, последний received_at доступен для проверки</Scenario>
+      <TestFiles>
+        <File>backend/tests/test_collector_store.py</File>
+      </TestFiles>
+    </V-M-ORDERBOOK-STORE>
+    <V-M-ORDERBOOK-COLLECTOR>
+      <Priority>critical</Priority>
+      <Command>cd backend &amp;&amp; pytest -q tests/test_collector_service.py</Command>
+      <Scenario>Один проход опрашивает invest_get_orderbook с ttl=0 и пишет снимок</Scenario>
+      <Scenario>Ошибка одной бумаги не останавливает остальные; пустой стакан логируется как ошибка</Scenario>
+      <Scenario>Цикл ждёт между проходами и завершается по stop event; конфиг валидирует интервал, глубину и список</Scenario>
+      <TestFiles>
+        <File>backend/tests/test_collector_service.py</File>
+      </TestFiles>
+    </V-M-ORDERBOOK-COLLECTOR>
     <V-M-MARKET-SNAPSHOT>
       <Priority>critical</Priority>
       <Command>cd backend &amp;&amp; pytest -q tests/test_market_snapshot.py</Command>
