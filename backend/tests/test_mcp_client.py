@@ -1,0 +1,214 @@
+"""T-002: MCP-клиент — разбор JSON и SSE, одна инициализация, кэш, журнал источников, ошибки."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import tempfile
+from pathlib import Path
+from typing import Any, Awaitable, Callable
+
+import httpx
+import pytest
+
+from app.config import Settings
+from app.mcp.client import MCPClient, MCPError, MCPTimeout, MCPUnavailable
+
+Handler = Callable[[httpx.Request], Awaitable[httpx.Response]]
+
+# Заглушка бандла: require_ca_bundle проверяет только существование файла.
+DUMMY_CA = Path(tempfile.gettempdir()) / "pretrade-test-ca.pem"
+DUMMY_CA.write_text("-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----\n", encoding="utf-8")
+
+
+def rpc_result(payload: dict[str, Any], *, sse: bool = False) -> httpx.Response:
+    body = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {"content": [{"type": "text", "text": json.dumps(payload)}]},
+    }
+    if sse:
+        text = "event: message\ndata: " + json.dumps(body) + "\n\n"
+        return httpx.Response(200, text=text, headers={"content-type": "text/event-stream"})
+    return httpx.Response(200, json=body)
+
+
+class Recorder:
+    """Транспорт-заглушка: пишет запросы и отдаёт ответы по методу JSON-RPC."""
+
+    def __init__(self, handler: Handler) -> None:
+        self.handler = handler
+        self.requests: list[dict[str, Any]] = []
+
+    async def __call__(self, request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content) if request.content else {}
+        self.requests.append(body)
+        return await self.handler(request)
+
+    def methods(self) -> list[str]:
+        return [entry.get("method", "") for entry in self.requests]
+
+
+def make_client(transport: Handler, *, ttl: dict[str, float] | None = None) -> tuple[MCPClient, Recorder]:
+    recorder = Recorder(transport)
+    settings = Settings(
+        token="secret-token",
+        base_url="https://sandbox.example/mcp",
+        ca_bundle=DUMMY_CA,
+    )
+    client = MCPClient(
+        settings,
+        transport=httpx.MockTransport(recorder),
+        ttl_by_tool=ttl,
+        sleep=lambda _seconds: asyncio.sleep(0),
+    )
+    return client, recorder
+
+
+async def default_handler(request: httpx.Request) -> httpx.Response:
+    body = json.loads(request.content)
+    if body["method"] == "initialize":
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": body["id"], "result": {"capabilities": {}}})
+    if body["method"] == "notifications/initialized":
+        return httpx.Response(202, json={})
+    return rpc_result({"money": "100.50", "lots": 3})
+
+
+async def test_call_tool_parses_json_response() -> None:
+    client, recorder = make_client(default_handler)
+
+    result = await client.call_tool("invest_get_orderbook", {"instrumentId": "SBER_TQBR"})
+
+    assert result.data == {"money": "100.50", "lots": 3}
+    assert result.cached is False
+    assert result.tool == "invest_get_orderbook"
+    assert len(client.sources) == 1
+    assert client.sources[0]["tool"] == "invest_get_orderbook"
+    assert client.sources[0]["cached"] is False
+    assert recorder.methods().count("initialize") == 1
+
+
+async def test_call_tool_parses_sse_response() -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        if body["method"] == "tools/call":
+            return rpc_result({"bestBid": "300.10"}, sse=True)
+        return await default_handler(request)
+
+    client, _ = make_client(handler)
+
+    result = await client.call_tool("invest_get_orderbook", {"depth": 50})
+
+    assert result.data == {"bestBid": "300.10"}
+
+
+async def test_initialize_happens_once_per_process() -> None:
+    client, recorder = make_client(default_handler)
+
+    await client.call_tool("invest_get_orderbook", {"depth": 10})
+    await client.call_tool("invest_get_share", {"ticker": "SBER"})
+
+    assert recorder.methods().count("initialize") == 1
+    assert recorder.methods().count("notifications/initialized") == 1
+    assert recorder.methods().count("tools/call") == 2
+
+
+async def test_cache_hit_skips_network_and_marks_cached() -> None:
+    client, recorder = make_client(default_handler, ttl={"invest_get_orderbook": 60.0})
+
+    first = await client.call_tool("invest_get_orderbook", {"depth": 50})
+    second = await client.call_tool("invest_get_orderbook", {"depth": 50})
+
+    assert recorder.methods().count("tools/call") == 1
+    assert first.cached is False
+    assert second.cached is True
+    assert second.data == first.data
+    assert [entry["cached"] for entry in client.sources] == [False, True]
+
+
+async def test_cache_key_includes_arguments() -> None:
+    client, recorder = make_client(default_handler, ttl={"invest_get_orderbook": 60.0})
+
+    await client.call_tool("invest_get_orderbook", {"depth": 10})
+    await client.call_tool("invest_get_orderbook", {"depth": 20})
+
+    assert recorder.methods().count("tools/call") == 2
+
+
+async def test_timeout_raises_mcp_timeout_without_token() -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        if body["method"] == "tools/call":
+            raise httpx.ReadTimeout("timed out", request=request)
+        return await default_handler(request)
+
+    client, _ = make_client(handler)
+
+    with pytest.raises(MCPTimeout) as error:
+        await client.call_tool("invest_get_orderbook", {"depth": 10})
+
+    message = str(error.value)
+    assert "invest_get_orderbook" in message
+    assert "secret-token" not in message
+
+
+async def test_network_error_retried_twice_then_unavailable() -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("boom", request=request)
+
+    client, recorder = make_client(handler)
+
+    with pytest.raises(MCPUnavailable):
+        await client.call_tool("invest_get_orderbook", {"depth": 10})
+
+    assert recorder.methods().count("initialize") == 3
+
+
+async def test_network_error_recovers_on_retry() -> None:
+    attempts = {"count": 0}
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        if body["method"] == "initialize":
+            attempts["count"] += 1
+            if attempts["count"] == 1:
+                raise httpx.ConnectError("first attempt fails", request=request)
+            return httpx.Response(200, json={"jsonrpc": "2.0", "id": body["id"], "result": {"capabilities": {}}})
+        return await default_handler(request)
+
+    client, _ = make_client(handler)
+
+    result = await client.call_tool("invest_get_orderbook", {"depth": 10})
+
+    assert result.data["money"] == "100.50"
+    assert attempts["count"] == 2
+
+
+async def test_server_error_is_unavailable() -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(503, text="upstream down")
+
+    client, _ = make_client(handler)
+
+    with pytest.raises(MCPUnavailable) as error:
+        await client.call_tool("invest_get_orderbook", {"depth": 10})
+
+    assert "503" in str(error.value)
+
+
+async def test_json_rpc_error_is_mcp_error() -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        if body["method"] == "tools/call":
+            return httpx.Response(
+                200,
+                json={"jsonrpc": "2.0", "id": body["id"], "error": {"code": -32602, "message": "bad args"}},
+            )
+        return await default_handler(request)
+
+    client, _ = make_client(handler)
+
+    with pytest.raises(MCPError) as error:
+        await client.call_tool("invest_get_orderbook", {"depth": 10})
+
+    assert "bad args" in str(error.value)
