@@ -219,9 +219,11 @@ def test_profile_reports_qualification() -> None:
     assert profile.qual_status == "QUAL_STATUS_QUALIFIED"
     assert profile.may_trade("share") is True
     assert profile.may_trade("option") is False
-    assert parse_profile({}).may_trade("share") is None
+    assert parse_profile({}).may_trade("share") is False
     assert parse_profile({"qualStatus": "QUAL_STATUS_QUALIFIED"}).may_trade("share") is True
     assert parse_profile({"qualifiedForWorkWith": ["russian_shares"]}).may_trade("share") is True
+    assert parse_profile({"qualStatus": False, "qualifiedForWorkWith": ["russian_shares"]}).may_trade("share") is True
+    assert parse_profile({"qualStatus": "QUAL_STATUS_UNQUALIFIED", "qualifiedForWorkWith": ["share"]}).may_trade("share") is False
     assert parse_profile({"qualifiedForWorkWith": ["bond"]}).may_trade("share") is False
 
 

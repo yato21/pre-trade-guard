@@ -138,3 +138,18 @@ def test_invalid_arguments_are_rejected() -> None:
             fee=Decimal("0"),
             side="buy",
         )
+
+
+def test_zero_fill_does_not_report_execution_cost() -> None:
+    breakdown = decompose_is(
+        mid=MID,
+        first_price=Decimal("300.15"),
+        walk=walk(vwap="300.10", filled="0", estimated=True),
+        quantity=QUANTITY,
+        fee=Decimal("1.35"),
+        side="buy",
+    )
+
+    assert breakdown.total_bps == 0
+    assert breakdown.total_rub == 0
+    assert breakdown.fees_bps == 0

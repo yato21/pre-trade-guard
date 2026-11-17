@@ -39,6 +39,11 @@ function newKey(): string {
   return generator ? generator.call(globalThis.crypto) : `key-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
+function toFlowError(failure: unknown, fallback: string): FlowError {
+  const apiError = failure instanceof ApiError ? failure : new ApiError("INTERNAL", fallback, 0);
+  return { code: apiError.code, message: apiError.message };
+}
+
 export function useCheckFlow(api: Partial<CheckApi> = {}): UseCheckFlowResult {
   const client = useRef<CheckApi>({ listAccounts, postCheck, postOrder, ...api }).current;
   const [form, setForm] = useState<OrderFormValue>(DEFAULT_FORM);
@@ -50,6 +55,14 @@ export function useCheckFlow(api: Partial<CheckApi> = {}): UseCheckFlowResult {
   const [order, setOrder] = useState<OrderResponse | null>(null);
   const [error, setError] = useState<FlowError | null>(null);
 
+  const formRef = useRef(form);
+  const checkRef = useRef(check);
+  const checkTokenRef = useRef(0);
+  const sendKeyRef = useRef<string | null>(null);
+  const failedActionRef = useRef<"check" | "send" | null>(null);
+
+  checkRef.current = check;
+
   useEffect(() => {
     let cancelled = false;
     client
@@ -60,7 +73,11 @@ export function useCheckFlow(api: Partial<CheckApi> = {}): UseCheckFlowResult {
         }
         const labeled = items.map((item) => ({ ...item, name: accountLabel(item) }));
         setAccounts(labeled);
-        setForm((previous) => ({ ...previous, accountId: previous.accountId || labeled[0]?.id || "" }));
+        setForm((previous) => {
+          const next = { ...previous, accountId: previous.accountId || labeled[0]?.id || "" };
+          formRef.current = next;
+          return next;
+        });
       })
       .catch(() => {
         if (!cancelled) {
@@ -73,6 +90,9 @@ export function useCheckFlow(api: Partial<CheckApi> = {}): UseCheckFlowResult {
   }, [client]);
 
   const setField = useCallback((patch: Partial<OrderFormValue>) => {
+    checkTokenRef.current += 1;
+    sendKeyRef.current = null;
+    failedActionRef.current = null;
     setForm((previous) => {
       const next = { ...previous, ...patch };
       if (patch.ticker !== undefined) {
@@ -81,6 +101,7 @@ export function useCheckFlow(api: Partial<CheckApi> = {}): UseCheckFlowResult {
           next.classCode = classCode;
         }
       }
+      formRef.current = next;
       return next;
     });
     setFieldErrors((previous) => {
@@ -90,72 +111,100 @@ export function useCheckFlow(api: Partial<CheckApi> = {}): UseCheckFlowResult {
       }
       return next;
     });
-    setStatus((previous) => (previous === "checking" || previous === "sending" ? previous : previous === "idle" ? "idle" : "stale"));
+    setStatus((previous) => (previous === "sending" ? previous : previous === "idle" ? "idle" : "stale"));
     setOrder(null);
     setError(null);
   }, []);
 
   const runCheck = useCallback(
     async (source?: OrderFormValue) => {
-      const current = source ?? form;
+      const current = source ?? formRef.current;
       const errors = validateForm(current);
       setFieldErrors(errors);
       if (Object.keys(errors).length > 0) {
         return;
       }
+      const token = ++checkTokenRef.current;
+      failedActionRef.current = null;
       setStatus("checking");
       setError(null);
       try {
         const result = await client.postCheck(buildCheckRequest(current));
+        // Ответ старого запроса не должен переводить изменённую форму в checked.
+        if (token !== checkTokenRef.current) {
+          return;
+        }
+        sendKeyRef.current = newKey();
         setCheck(result);
         setStatus("checked");
       } catch (failure) {
-        const apiError = failure instanceof ApiError ? failure : new ApiError("INTERNAL", "Проверка не удалась.", 0);
-        setError({ code: apiError.code, message: apiError.message });
+        if (token !== checkTokenRef.current) {
+          return;
+        }
+        failedActionRef.current = "check";
+        setError(toFlowError(failure, "Проверка не удалась."));
         setStatus("error");
       }
     },
-    [client, form],
+    [client],
   );
 
-  const send = useCallback(async () => {
-    if (status !== "checked" || check === null) {
+  const performSend = useCallback(async () => {
+    const currentCheck = checkRef.current;
+    if (currentCheck === null) {
       return;
     }
+    const current = formRef.current;
+    const idempotencyKey = (sendKeyRef.current ??= newKey());
     setStatus("sending");
     setError(null);
     try {
-      const result = await client.postOrder({ ...buildCheckRequest(form), idempotencyKey: newKey() });
+      const result = await client.postOrder({ ...buildCheckRequest(current), idempotencyKey });
+      sendKeyRef.current = null;
+      failedActionRef.current = null;
       setOrder(result);
       setStatus("sent");
     } catch (failure) {
-      const apiError = failure instanceof ApiError ? failure : new ApiError("INTERNAL", "Отправка не удалась.", 0);
-      setError({ code: apiError.code, message: apiError.message });
+      failedActionRef.current = "send";
+      setError(toFlowError(failure, "Отправка не удалась."));
       setStatus("error");
     }
-  }, [check, client, form, status]);
+  }, [client]);
+
+  const send = useCallback(async () => {
+    if (status !== "checked" || checkRef.current === null) {
+      return;
+    }
+    await performSend();
+  }, [performSend, status]);
 
   const applyAlternative = useCallback(
     async (price: string) => {
-      const next = { ...form, orderType: "limit" as const, price };
+      if (status === "checking" || status === "sending") {
+        return;
+      }
+      const next = { ...formRef.current, orderType: "limit" as const, price };
+      formRef.current = next;
       setForm(next);
+      checkTokenRef.current += 1;
+      sendKeyRef.current = null;
+      failedActionRef.current = null;
       setStatus("stale");
       await runCheck(next);
     },
-    [form, runCheck],
+    [runCheck, status],
   );
 
   const retry = useCallback(async () => {
     if (status !== "error") {
       return;
     }
-    if (check !== null) {
-      setStatus("checked");
-      await send();
+    if (failedActionRef.current === "send" && checkRef.current !== null) {
+      await performSend();
       return;
     }
     await runCheck();
-  }, [check, runCheck, send, status]);
+  }, [performSend, runCheck, status]);
 
   return {
     form,

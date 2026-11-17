@@ -151,3 +151,27 @@ async def test_idempotency_survives_restart(tmp_path) -> None:
     assert first.order_id == second.order_id
     assert len([call for call in client.calls if call[0] == "invest_create_order"]) == 1
     assert store.exists()
+
+
+async def test_same_key_with_different_body_is_rejected() -> None:
+    client = FakeOrderClient()
+    service = sender(client)
+
+    await service.send(order())
+    with pytest.raises(OrderRejected, match="другой заявки"):
+        await service.send(order(quantity=3))
+
+    assert len([call for call in client.calls if call[0] == "invest_create_order"]) == 1
+
+
+async def test_idempotency_fingerprint_survives_restart(tmp_path) -> None:
+    client = FakeOrderClient()
+    store = tmp_path / "orders-idempotency.json"
+
+    await OrderSender(StubService(client), store_path=store).send(order())
+    restarted = OrderSender(StubService(client), store_path=store)
+
+    with pytest.raises(OrderRejected, match="другой заявки"):
+        await restarted.send(order(quantity=3))
+
+    assert len([call for call in client.calls if call[0] == "invest_create_order"]) == 1

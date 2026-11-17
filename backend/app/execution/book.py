@@ -85,7 +85,7 @@ def extrapolated_impact(remaining: Decimal, sigma_d: Decimal, volume_d: Decimal,
 #   PURPOSE: Пройти заявкой по уровням стакана и посчитать VWAP, покрытие и проскальзывание.
 #   INPUTS: { book: OrderBookView - снимок стакана, side: buy | sell - сторона заявки,
 #             quantity: Decimal - объём заявки в лотах, sigma_d: Decimal | None, volume_d: Decimal | None,
-#             delta: Decimal - показатель экстраполяции }
+#             delta: Decimal - показатель экстраполяции, limit_price: Decimal | None - предел лимита }
 #   OUTPUTS: { WalkResult - VWAP, покрытие, проскальзывание, худшая цена и оценка остатка }
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: walk_the_book
@@ -97,6 +97,7 @@ def walk_the_book(
     volume_d: Decimal | None = None,
     delta: Decimal = LEVEL_DELTA,
     allow_unknown_extrapolation: bool = False,
+    limit_price: Decimal | None = None,
 ) -> WalkResult:
     if quantity <= ZERO:
         raise ExecutionError(f"Объём заявки должен быть положительным, получено {quantity}")
@@ -104,6 +105,9 @@ def walk_the_book(
         raise ExecutionError(f"Неизвестная сторона заявки: {side}")
 
     levels = _ordered_levels(book, side)
+    mid = book.mid
+    if mid <= ZERO:
+        raise ExecutionError("Середина стакана не положительна")
     filled = ZERO
     cost = ZERO
     worst_price = ZERO
@@ -112,6 +116,11 @@ def walk_the_book(
     for level in levels:
         if remaining <= ZERO:
             break
+        if limit_price is not None:
+            if side == "buy" and level.price > limit_price:
+                break
+            if side == "sell" and level.price < limit_price:
+                break
         take = level.quantity if level.quantity < remaining else remaining
         if take <= ZERO:
             continue
@@ -121,12 +130,20 @@ def walk_the_book(
         remaining -= take
 
     if filled <= ZERO:
+        if limit_price is not None:
+            return WalkResult(
+                vwap=limit_price,
+                filled_lots=ZERO,
+                coverage=ZERO,
+                slippage_bps=ZERO,
+                worst_price=limit_price,
+                impact_extra_bps=ZERO,
+                impact_extra_range_bps=None,
+                estimated=True,
+            )
         raise ExecutionError("Видимый объём стакана нулевой: проход невозможен")
 
     vwap = cost / filled
-    mid = book.mid
-    if mid <= ZERO:
-        raise ExecutionError("Середина стакана не положительна")
 
     if side == "buy":
         slippage = BPS * (vwap - mid) / mid
@@ -134,7 +151,12 @@ def walk_the_book(
         slippage = BPS * (mid - vwap) / mid
 
     coverage = filled / quantity
-    if remaining > ZERO:
+    if remaining > ZERO and limit_price is not None:
+        # Лимит не разрешает идти за цену: остаток не экстраполируется, он остаётся в заявке.
+        impact = ZERO
+        impact_range = None
+        estimated = True
+    elif remaining > ZERO:
         if sigma_d is None or volume_d is None:
             if not allow_unknown_extrapolation:
                 raise ExecutionError("Для остатка за видимым объёмом нужны sigma_d и V_d")

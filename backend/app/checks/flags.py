@@ -17,6 +17,7 @@
 #   FLAG_ORDER - порядок флагов в ответе
 #   Severity - допустимые степени флага ok, info, warning
 #   NORMAL_STATUS - торговый статус нормальных торгов
+#   ORDER_TYPE_NAMES - русские названия типов заявок для текста
 #   BPS - множитель базисных пунктов
 # END_MODULE_MAP
 """Пять флагов.
@@ -37,6 +38,7 @@ Severity = Literal["ok", "info", "warning"]
 FLAG_ORDER: tuple[str, ...] = ("slippage", "concentration", "margin", "costs", "eligibility")
 
 NORMAL_STATUS = "SECURITY_TRADING_STATUS_NORMAL_TRADING"
+ORDER_TYPE_NAMES = {"limit": "лимитная", "market": "рыночная", "bestprice": "по лучшей цене"}
 BPS = Decimal(10000)
 
 
@@ -300,11 +302,12 @@ def eligibility_flag(
         "apiTradingAvailable": 1.0 if api_trade_available else 0.0,
     }
 
+    order_name = ORDER_TYPE_NAMES.get(order_type, order_type)
     reasons: list[str] = []
     if not status_normal:
-        reasons.append(f"торговый статус {status or 'не получен'}")
+        reasons.append("торговый статус не позволяет торговать")
     if not order_available:
-        reasons.append(f"тип заявки {order_type} недоступен")
+        reasons.append(f"{order_name} заявка недоступна")
     if not api_trade_available:
         reasons.append("инструмент недоступен через API")
 
@@ -313,7 +316,7 @@ def eligibility_flag(
         severity: Severity = "warning"
     else:
         message = (
-            f"Право на сделку: торговый статус {NORMAL_STATUS}, тип заявки {order_type} доступен."
+            f"Право на сделку: торговый статус нормальный, {order_name} заявка доступна."
         )
         severity = "ok"
 

@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 import Badge from "../../ui/Badge";
 import { DIRECTION_LABELS, ORDER_TYPE_LABELS } from "../../../domain/order";
 import type { CheckResponse } from "../../../api/types";
-import { formatLots, formatSnapshot } from "../format";
+import { currencyUnit, formatLots, formatNumber, formatSnapshot } from "../format";
 
 export interface HeaderProps {
   check: CheckResponse;
@@ -12,6 +12,13 @@ export interface HeaderProps {
 }
 
 export default function Header({ check, titleId, estimated }: HeaderProps): ReactElement {
+  const price = check.order.price === null ? null : Number(check.order.price);
+  const mid = Number(check.book.mid);
+  const distance = price !== null && Number.isFinite(price) && Number.isFinite(mid) && mid > 0
+    ? ((price - mid) / mid) * 100
+    : null;
+  const unit = currencyUnit(check.instrument.priceCurrency);
+
   return (
     <header className="check-card__header">
       <div className="check-card__identity">
@@ -32,6 +39,15 @@ export default function Header({ check, titleId, estimated }: HeaderProps): Reac
           <span aria-hidden="true">·</span>
           <span>{ORDER_TYPE_LABELS[check.order.orderType]}</span>
         </p>
+        {price !== null ? (
+          <p className="check-card__order">
+            <span>Предел</span>
+            <span className="num">{formatNumber(price)} {unit}</span>
+            {distance !== null ? (
+              <span>{distance >= 0 ? "+" : ""}{distance.toFixed(2)}% к середине</span>
+            ) : null}
+          </p>
+        ) : null}
         <p className="check-card__snapshot">
           Снимок: <time dateTime={check.snapshotAt}>{formatSnapshot(check.snapshotAt)}</time>
         </p>

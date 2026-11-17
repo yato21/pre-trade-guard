@@ -360,15 +360,19 @@ class Profile:
     qual_status: str | None
     qualified_for: tuple[str, ...]
 
-    def may_trade(self, instrument_kind: str) -> bool | None:
-        if not self.qualified_for:
-            return True if self.qual_status is not None else None
-        allowed = {
-            QUALIFIED_CATEGORIES[category]
-            for category in self.qualified_for
-            if category in QUALIFIED_CATEGORIES
-        }
-        return instrument_kind in allowed
+    def may_trade(self, instrument_kind: str) -> bool:
+        # Явный отказ API — стоп. Boolean False в песочнице не является таким отказом:
+        # разрешённые категории всё равно приходят отдельным списком.
+        if self.qual_status == "QUAL_STATUS_UNQUALIFIED":
+            return False
+        if self.qualified_for:
+            allowed = {
+                QUALIFIED_CATEGORIES[category]
+                for category in self.qualified_for
+                if category in QUALIFIED_CATEGORIES
+            }
+            return instrument_kind in allowed
+        return self.qual_status == "QUAL_STATUS_QUALIFIED"
 
 
 # START_CONTRACT: parse_profile
@@ -380,8 +384,15 @@ class Profile:
 def parse_profile(payload: Mapping[str, Any]) -> Profile:
     status = payload.get("qualStatus") or payload.get("qualifiedStatus")
     allowed = payload.get("qualifiedForWorkWith") or payload.get("qualifiedFor") or []
+    if status is True:
+        normalized_status = "QUAL_STATUS_QUALIFIED"
+    elif status is False:
+        # В песочнице T-Invest qualStatus приходит boolean false, а не строкой.
+        normalized_status = None
+    else:
+        normalized_status = str(status) if isinstance(status, str) and status else None
     return Profile(
-        qual_status=str(status) if isinstance(status, str) and status else None,
+        qual_status=normalized_status,
         qualified_for=tuple(str(item).lower() for item in allowed),
     )
 

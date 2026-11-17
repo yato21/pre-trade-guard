@@ -25,7 +25,7 @@ export const SEVERITY: Record<Severity, { label: string; icon: string }> = {
 export const FLAG_VALUE_LABELS: Record<string, string> = {
   slippageBps: "Проскальзывание, б.п.",
   shareAfter: "Доля после, %",
-  sufficiency: "Достаточность, %",
+  sufficiency: "Достаточность, ×",
   marginRub: "Запас, ₽",
   totalBps: "Итого, б.п.",
   feesBps: "Комиссии, б.п.",

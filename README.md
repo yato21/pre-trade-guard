@@ -46,8 +46,8 @@ GLOSSARY.md              термины домена
 ## Быстрый старт
 
 ```bash
-cd backend && python3 -m pytest -q                     # 155 тестов без живого API
-cd frontend && npm ci && npx vitest run                # 53 теста экрана
+cd backend && python3 -m pytest -q                     # 174 теста без живого API
+cd frontend && npm ci && npx vitest run                # 60 тестов экрана
 cd backend && python3 -m app.tools.bench_latency --requests 25 --fixtures-mode
 ```
 
@@ -55,9 +55,12 @@ cd backend && python3 -m app.tools.bench_latency --requests 25 --fixtures-mode
 в цифрах, `POST /orders` отправляет проверенную заявку в песочницу.
 
 Экран: `cd frontend && npm run dev` (Vite проксирует `/check`, `/orders` и `/accounts` на
-`127.0.0.1:8000`). Демо-бумага RNFT; количество задаётся в лотах, рубли показаны подписью.
+`127.0.0.1:8000`). Демо-бумага RNFT; количество задаётся в лотах. Цена лимита проверяется до
+карточки, а при отсутствии немедленного исполнения карточка показывает это прямо, без фиктивного
+VWAP. Рублёвая «оценка» в форме убрана: без размера лота она вводила бы в заблуждение.
 
 Живая заявка и доказательства C-002: [docs/verification/C-002-evidence.md](docs/verification/C-002-evidence.md).
+Аудит и hardening C-003: [docs/verification/C-003-evidence.md](docs/verification/C-003-evidence.md).
 
 Токен песочницы лежит в `.env` в корне: инструменты и приложение читают его сами, экспорт не нужен.
 Для CLI `src/tinvest_mcp.py`, который ждёт `TINVEST_TOKEN`:

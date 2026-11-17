@@ -306,3 +306,13 @@
     justify-content: flex-start;
   }
 }
+
+.check-card__execution-note {
+  margin: 0;
+  padding: var(--space-3);
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1.4;
+  background: var(--surface-muted, #f6f6f6);
+  border-radius: var(--radius-m, 10px);
+}

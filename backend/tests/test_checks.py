@@ -106,7 +106,7 @@ def test_eligibility_cases() -> None:
 
     assert ok.severity == "ok"
     assert unavailable.severity == "warning"
-    assert "market" in unavailable.message
+    assert "рыночная" in unavailable.message
     assert no_status.severity == "warning"
     assert no_status.estimated is True
 

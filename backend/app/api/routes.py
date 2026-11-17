@@ -12,6 +12,7 @@
 #   list_accounts - GET /accounts
 #   api_error_handler - ApiError в конверт ошибки с кодом и статусом
 #   validation_error_handler - ValidationError в INVALID_REQUEST 422
+#   unexpected_error_handler - непредвиденная ошибка в конверт INTERNAL 500
 # END_MODULE_MAP
 """HTTP-слой /check.
 
@@ -26,12 +27,14 @@ from typing import Any
 from fastapi import APIRouter, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+import structlog
 
 from app.api.contract_schema import ContractViolation, load_schema, validate_or_raise
 from app.api.schemas import CheckRequest, CheckResponse
 from app.orders.send import ORDER_SCHEMA, OrderRequest, OrderResponse, OrderSender
 from app.service.check_service import CheckService
-from app.service.errors import ApiError, InternalFailure
+from app.mcp.client import MCPError, MCPTimeout, MCPUnavailable
+from app.service.errors import ApiError, InternalFailure, McpDown, McpTimedOut
 
 router = APIRouter()
 
@@ -91,7 +94,12 @@ async def create_order(request: OrderRequest, http_request: Request) -> OrderRes
 @router.get("/accounts")
 async def list_accounts(http_request: Request) -> list[dict[str, str]]:
     client = http_request.app.state.resolve_client()
-    result = await client.call_tool("invest_list_accounts", {})
+    try:
+        result = await client.call_tool("invest_list_accounts", {})
+    except MCPTimeout as error:
+        raise McpTimedOut(f"Счета не загрузились: {error}") from error
+    except (MCPUnavailable, MCPError) as error:
+        raise McpDown(f"Счета не загрузились: {error}") from error
     accounts = result.data.get("accounts") or []
     return [
         {
@@ -120,4 +128,19 @@ async def validation_error_handler(http_request: Request, error: RequestValidati
     return JSONResponse(
         status_code=422,
         content={"error": {"code": "INVALID_REQUEST", "message": "Заявка не прошла валидацию.", "details": details}},
+    )
+
+
+async def unexpected_error_handler(http_request: Request, error: Exception) -> JSONResponse:
+    """Не отдавать голый Internal Server Error: контракт должен сохраняться и на непредвиденном сбое."""
+    structlog.get_logger("http").exception("unhandled_error", path=http_request.url.path)
+    return JSONResponse(
+        status_code=500,
+        content={
+            "error": {
+                "code": "INTERNAL",
+                "message": "Внутренняя ошибка сервиса.",
+                "details": None,
+            }
+        },
     )

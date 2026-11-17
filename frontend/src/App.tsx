@@ -3,6 +3,8 @@ import { useMemo } from "react";
 import Button from "./components/ui/Button";
 
 import CheckCard from "./components/CheckCard";
+import { formatLots } from "./components/CheckCard/format";
+import { ORDER_STATUS_LABELS } from "./domain/order";
 import OrderForm from "./components/OrderForm";
 import { useCheckFlow } from "./hooks/useCheckFlow";
 import "./App.css";
@@ -13,7 +15,7 @@ export default function App(): React.ReactElement {
 
   const sendLabel = useMemo(() => {
     const action = form.direction === "buy" ? "купить" : "продать";
-    return `Отправить в песочницу: ${action} ${form.quantity || 0} лот.`;
+    return `Отправить в песочницу: ${action} ${formatLots(Number(form.quantity) || 0)}.`;
   }, [form.direction, form.quantity]);
 
   const canSend = status === "checked";
@@ -60,8 +62,8 @@ export default function App(): React.ReactElement {
 
           {flow.error ? (
             <div className="notice notice--error" role="alert" aria-live="assertive">
-              <strong>{flow.error.code}</strong>
-              <p>{flow.error.message}</p>
+              <strong>Не удалось</strong>
+              <p>{flow.error.message || flow.error.code}</p>
               <Button variant="secondary" small onClick={() => void flow.retry()}>
                 Повторить
               </Button>
@@ -73,13 +75,17 @@ export default function App(): React.ReactElement {
               <strong>Заявка отправлена.</strong>
               <p>
                 Номер <span className="num">{flow.order.orderId}</span>, статус{" "}
-                <span className="num">{flow.order.status}</span>.
+                <span className="num">{ORDER_STATUS_LABELS[flow.order.status] ?? "не распознан"}</span>.
               </p>
             </div>
           ) : null}
 
           {flow.check ? (
-            <CheckCard check={flow.check} onApplyAlternative={(price) => void flow.applyAlternative(price)} />
+            <CheckCard
+              check={flow.check}
+              applying={status === "checking"}
+              onApplyAlternative={(price) => void flow.applyAlternative(price)}
+            />
           ) : (
             <p className="placeholder">Карточка появится после проверки заявки.</p>
           )}

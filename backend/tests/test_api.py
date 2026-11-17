@@ -26,7 +26,7 @@ def request_body(**overrides: Any) -> dict[str, Any]:
         "direction": "buy",
         "quantity": 100,
         "orderType": "limit",
-        "price": "300.10",
+        "price": "300.15",
         "depth": 50,
         "horizonMinutes": 5,
     }
@@ -156,7 +156,7 @@ def app_with(fake: FakeClient):
 
 
 async def call(app, body: dict[str, Any]) -> Any:
-    transport = ASGITransport(app=app)
+    transport = ASGITransport(app=app, raise_app_exceptions=False)
     async with AsyncClient(transport=transport, base_url="http://test") as http_client:
         return await http_client.post("/check", json=body)
 
@@ -190,6 +190,21 @@ async def test_numeric_price_returns_422(app_with) -> None:
     assert response.json()["error"]["code"] == "INVALID_REQUEST"
 
 
+async def test_price_outside_corridor_returns_422(app_with) -> None:
+    response = await call(app_with, request_body(price="1000"))
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "PRICE_OUT_OF_BOUNDS"
+    assert "верхней" in response.json()["error"]["message"]
+
+
+async def test_non_positive_and_off_tick_price_return_422(app_with) -> None:
+    for price in ("0", "300.105"):
+        response = await call(app_with, request_body(price=price))
+        assert response.status_code == 422, price
+        assert response.json()["error"]["code"] == "PRICE_OUT_OF_BOUNDS", price
+
+
 async def test_qualification_restricted_has_no_numbers() -> None:
     payloads = handlers()
     payloads["invest_get_user_info"] = {"qualStatus": "QUAL_STATUS_QUALIFIED", "qualifiedForWorkWith": ["bond"]}
@@ -203,7 +218,7 @@ async def test_qualification_restricted_has_no_numbers() -> None:
     assert body["error"]["code"] == "QUALIFICATION_RESTRICTED"
     assert set(body) == {"error"}
     text = response.text
-    assert "300.10" not in text
+    assert "300.15" not in text
     assert "bestBid" not in text
     assert "slippageBps" not in text
 
@@ -273,3 +288,46 @@ async def test_non_trading_status_is_200_with_eligibility_warning() -> None:
     assert response.status_code == 200
     eligibility = next(flag for flag in response.json()["flags"] if flag["id"] == "eligibility")
     assert eligibility["severity"] == "warning"
+
+
+async def test_empty_orderbook_returns_contract_error_not_raw_500() -> None:
+    payloads = handlers()
+    payloads["invest_get_orderbook"] = {
+        "bids": [],
+        "asks": [],
+        "orderbookTs": "2026-11-17T09:30:00Z",
+    }
+    app = create_app()
+    app.state.check_service = CheckService(client=FakeClient(payloads), clock=lambda: 0.0)
+
+    response = await call(app, request_body())
+
+    assert response.status_code in (422, 503)
+    body = response.json()
+    assert body["error"]["code"] in ("MCP_UNAVAILABLE", "INVALID_REQUEST")
+    assert "Internal Server Error" not in response.text
+
+
+async def test_missing_portfolio_returns_account_not_found() -> None:
+    payloads = handlers()
+    payloads.pop("invest_get_portfolio", None)
+    app = create_app()
+    app.state.check_service = CheckService(client=FakeClient(payloads), clock=lambda: 0.0)
+
+    response = await call(app, request_body())
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "ACCOUNT_NOT_FOUND"
+
+
+async def test_unknown_error_returns_internal_envelope(app_with, monkeypatch) -> None:
+    async def boom(*args, **kwargs):
+        raise RuntimeError("секретный сбой")
+
+    monkeypatch.setattr(app_with.state.check_service, "check", boom)
+
+    response = await call(app_with, request_body())
+
+    assert response.status_code == 500
+    assert response.json()["error"]["code"] == "INTERNAL"
+    assert "секретный сбой" not in response.text

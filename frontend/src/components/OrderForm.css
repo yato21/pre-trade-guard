@@ -9,18 +9,6 @@
   border-radius: var(--radius-l);
 }
 
-.order-form__estimate {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: 13px;
-  line-height: 1.4;
-}
-
-.order-form__estimate-value {
-  color: var(--text-primary);
-  font-weight: 600;
-}
-
 @media (max-width: 400px) {
   .order-form {
     padding: var(--space-4);

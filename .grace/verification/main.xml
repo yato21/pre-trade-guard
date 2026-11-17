@@ -25,7 +25,7 @@
       <Priority>critical</Priority>
       <Command>cd backend &amp;&amp; pytest -q tests/test_account_snapshot.py</Command>
       <Scenario>Портфель, маржа и риск-ставки разбираются; выбирается максимальная ставка лонга</Scenario>
-      <Scenario>Цена заявки складывает комиссию и НКД, профиль отдаёт право на сделку</Scenario>
+      <Scenario>Цена заявки складывает комиссию и НКД, профиль отдаёт право на сделку только при QUAL_STATUS_QUALIFIED</Scenario>
       <Scenario>Дивиденды и события облигаций дают ближайшую дату, отсутствие сектора деградирует в warning</Scenario>
       <TestFiles>
         <File>backend/tests/test_account_snapshot.py</File>
@@ -35,6 +35,7 @@
       <Priority>critical</Priority>
       <Command>cd backend &amp;&amp; pytest -q tests/test_walk_the_book.py</Command>
       <Scenario>Покупка и продажа идут по своей стороне стакана, VWAP и проскальзывание совпадают с ручным счётом</Scenario>
+      <Scenario>Лимит ограничивает уровни: нет исполнения или частичное исполнение, остаток не экстраполируется</Scenario>
       <Scenario>Недостаток объёма оценивается по дневной волатильности и помечается estimated</Scenario>
       <TestFiles>
         <File>backend/tests/test_walk_the_book.py</File>
@@ -69,10 +70,20 @@
         <File>backend/tests/test_checks.py</File>
       </TestFiles>
     </V-M-PRETRADE-CHECKS>
+    <V-M-PRICE-VALIDATION>
+      <Priority>critical</Priority>
+      <Command>cd backend &amp;&amp; pytest -q tests/test_price.py</Command>
+      <Scenario>Цена отклоняется при неположительном значении, некратности тику и выходе за коридор</Scenario>
+      <Scenario>Отсутствие границ не выдумывает ограничение, но положительность проверяется всегда</Scenario>
+      <TestFiles>
+        <File>backend/tests/test_price.py</File>
+      </TestFiles>
+    </V-M-PRICE-VALIDATION>
     <V-M-CHECK-SERVICE>
       <Priority>critical</Priority>
       <Command>cd backend &amp;&amp; pytest -q tests/test_service.py</Command>
-      <Scenario>Профиль запрашивается первым, при несовпадении квалификации нет рыночных вызовов и чисел в отказе</Scenario>
+      <Scenario>Профиль запрашивается первым, unqualified и отсутствующий профиль не дают рыночных вызовов и чисел в отказе</Scenario>
+      <Scenario>Лимит без исполнения даёт нулевой fill и warning, частичный fill не экстраполируется</Scenario>
       <Scenario>Частичная деградация даёт warnings и alternative null вместо 500</Scenario>
       <Scenario>Число записей sources совпадает с числом вызовов клиента</Scenario>
       <TestFiles>
@@ -83,7 +94,9 @@
       <Priority>critical</Priority>
       <Command>cd backend &amp;&amp; pytest -q tests/test_api.py</Command>
       <Scenario>Успешный ответ проходит схему контракта и содержит пять флагов</Scenario>
-      <Scenario>Каждый код ошибки отдаёт свой HTTP-статус, тело 403 не содержит цен и метрик</Scenario>
+      <Scenario>Каждый код ошибки отдаёт свой HTTP-статус и конверт, тело 403 не содержит цен и метрик</Scenario>
+      <Scenario>Цена вне коридора и некратная тику дают 422 PRICE_OUT_OF_BOUNDS до карточки</Scenario>
+      <Scenario>Пустой стакан и отсутствующий счёт не дают голый 500</Scenario>
       <TestFiles>
         <File>backend/tests/test_api.py</File>
       </TestFiles>
@@ -93,6 +106,7 @@
       <Command>cd backend &amp;&amp; pytest -q tests/test_order_service.py tests/test_orders_api.py tests/test_live_order.py</Command>
       <Scenario>Аргументы invest_create_order совпадают с контрактом: instrumentId, енумы, лоты, price {"value"}</Scenario>
       <Scenario>Повтор с тем же idempotencyKey возвращает тот же orderId и не создаёт вторую заявку</Scenario>
+      <Scenario>Другое тело с тем же ключом даёт 409 ORDER_REJECTED, fingerprint переживает рестарт</Scenario>
       <Scenario>Цена вне коридора стакана или не кратная тику даёт 422, отказ брокера — 409</Scenario>
       <Scenario>Живой прогон RNFT фиксирует orderId и видимость заявки в invest_get_orders</Scenario>
       <TestFiles>
@@ -106,7 +120,9 @@
       <Command>cd frontend &amp;&amp; npx vitest run</Command>
       <Scenario>Карточка рендерит пять флагов, IS и альтернативу числами из фикстуры /check</Scenario>
       <Scenario>Изменение формы после проверки блокирует отправку, «Применить» пересчитывает карточку</Scenario>
-      <Scenario>Состояния checking, error и sent показывают skeleton, код ошибки и orderId</Scenario>
+      <Scenario>Лимит без исполнения показывает «сейчас не исполнится», предел заявки и не выдаёт VWAP за факт</Scenario>
+      <Scenario>Повтор после ошибки отправки использует тот же idempotencyKey, поздний ответ не делает форму checked</Scenario>
+      <Scenario>Состояния checking, error и sent показывают skeleton, сообщение и orderId</Scenario>
       <TestFiles>
         <File>frontend/src/App.test.tsx</File>
         <File>frontend/src/components/CheckCard/CheckCard.test.tsx</File>

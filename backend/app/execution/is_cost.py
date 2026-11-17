@@ -82,6 +82,19 @@ def decompose_is(
     if side not in ("buy", "sell"):
         raise ValueError(f"Неизвестная сторона заявки: {side}")
 
+    if walk.filled_lots <= ZERO:
+        # Немедленного исполнения нет: это не сделка по цене лимита, поэтому IS нулевой,
+        # а неисполнение показывается отдельным warning в карточке.
+        return IsBreakdown(
+            delay_bps=ZERO,
+            impact_bps=ZERO,
+            opportunity_bps=ZERO,
+            fees_bps=ZERO,
+            timing_bps=ZERO,
+            total_bps=ZERO,
+            total_rub=ZERO,
+        )
+
     sign = Decimal(1) if side == "buy" else Decimal(-1)
     delay_bps = sign * BPS * (first_price - mid) / mid
     impact_bps = sign * BPS * (walk.vwap - first_price) / mid

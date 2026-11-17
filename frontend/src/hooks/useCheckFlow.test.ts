@@ -108,3 +108,87 @@ describe("useCheckFlow", () => {
     expect(result.current.status).toBe("checked");
   });
 });
+
+
+  it("retries a failed send with the same idempotency key", async () => {
+    const postOrder = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError("ORDER_REJECTED", "Брокер отклонил заявку.", 409))
+      .mockResolvedValueOnce({ orderId: "ord-2", status: "NEW" });
+    const client = api({ postOrder });
+    const { result } = renderHook(() => useCheckFlow(client));
+    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+    await act(() => result.current.runCheck());
+    await act(() => result.current.send());
+    expect(result.current.status).toBe("error");
+
+    await act(() => result.current.retry());
+
+    expect(postOrder).toHaveBeenCalledTimes(2);
+    const first = postOrder.mock.calls[0][0] as { idempotencyKey: string };
+    const second = postOrder.mock.calls[1][0] as { idempotencyKey: string };
+    expect(first.idempotencyKey).toBe(second.idempotencyKey);
+    expect(result.current.status).toBe("sent");
+  });
+
+  it("retries a failed check instead of sending a stale card", async () => {
+    const postCheck = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError("MCP_TIMEOUT", "Таймаут.", 504))
+      .mockResolvedValueOnce(check);
+    const postOrder = vi.fn().mockResolvedValue({ orderId: "ord-3", status: "NEW" });
+    const client = api({ postCheck, postOrder });
+    const { result } = renderHook(() => useCheckFlow(client));
+    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+    await act(() => result.current.runCheck());
+    await act(() => result.current.retry());
+
+    expect(postOrder).not.toHaveBeenCalled();
+    expect(postCheck).toHaveBeenCalledTimes(2);
+    expect(result.current.status).toBe("checked");
+  });
+
+  it("ignores a late check response after the form changed", async () => {
+    let resolveCheck: ((value: CheckResponse) => void) | undefined;
+    const postCheck = vi.fn().mockReturnValue(new Promise<CheckResponse>((resolve) => {
+      resolveCheck = resolve;
+    }));
+    const client = api({ postCheck });
+    const { result } = renderHook(() => useCheckFlow(client));
+    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+
+    let pending: Promise<void>;
+    await act(() => {
+      pending = result.current.runCheck();
+    });
+    act(() => result.current.setField({ quantity: 20 }));
+    await act(async () => {
+      resolveCheck?.(check);
+      await pending;
+    });
+
+    expect(result.current.status).toBe("stale");
+    expect(result.current.check).toBeNull();
+  });
+
+  it("does not start a second check while one is running", async () => {
+    let resolveCheck: ((value: CheckResponse) => void) | undefined;
+    const postCheck = vi.fn().mockReturnValue(new Promise<CheckResponse>((resolve) => {
+      resolveCheck = resolve;
+    }));
+    const client = api({ postCheck });
+    const { result } = renderHook(() => useCheckFlow(client));
+    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+
+    let pending: Promise<void>;
+    await act(() => {
+      pending = result.current.runCheck();
+    });
+    await act(() => result.current.applyAlternative("87.6"));
+
+    expect(postCheck).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      resolveCheck?.(check);
+      await pending;
+    });
+  });

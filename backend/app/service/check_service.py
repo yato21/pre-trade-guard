@@ -3,7 +3,7 @@
 #   SCOPE: Порядок вызовов, общий таймаут, деградации в warnings, сборка CheckResponse.
 #           Формулы живут в M-WALK-THE-BOOK, M-IS-DECOMPOSITION, M-EXECUTION-ALTERNATIVES, M-PRETRADE-CHECKS.
 #   DEPENDS: M-MCP-CLIENT, M-MARKET-SNAPSHOT, M-ACCOUNT-SNAPSHOT, M-WALK-THE-BOOK, M-IS-DECOMPOSITION,
-#            M-EXECUTION-ALTERNATIVES, M-PRETRADE-CHECKS
+#            M-EXECUTION-ALTERNATIVES, M-PRETRADE-CHECKS, M-PRICE-VALIDATION
 #   LINKS: M-CHECK-SERVICE, V-M-CHECK-SERVICE
 # END_MODULE_CONTRACT
 #
@@ -67,6 +67,7 @@ from app.checks.thresholds import Thresholds
 from app.execution.alternatives import WARNING_UPPER_BOUND, Alternative, build_alternative
 from app.execution.book import ExecutionError, WalkResult, walk_the_book
 from app.execution.is_cost import IsBreakdown, decompose_is
+from app.execution.price import validate_limit_price
 from app.market.snapshot import (
     MarketError,
     MarketSnapshot,
@@ -83,6 +84,7 @@ from app.service.errors import (
     McpTimedOut,
     QualificationRestricted,
     UnsupportedClass,
+    ValidationFailed,
 )
 
 DEFAULT_TOTAL_TIMEOUT_SECONDS = 8.0
@@ -101,8 +103,7 @@ KIND_TO_CLASS = {
 # END_CONTRACT: require_qualification
 def require_qualification(profile: Any, instrument_kind: str) -> None:
     instrument_class = KIND_TO_CLASS.get(instrument_kind, "share")
-    allowed = profile.may_trade(instrument_class)
-    if allowed is False:
+    if not profile.may_trade(instrument_class):
         raise QualificationRestricted()
 
 
@@ -172,30 +173,48 @@ class CheckService:
             raise McpDown(f"MCP недоступен: {error}") from error
         except UnsupportedInstrumentClass as error:
             raise UnsupportedClass(str(error)) from error
-        except (MarketError, AccountError, ExecutionError) as error:
-            raise InternalFailure(f"Расчёт невозможен: {error}") from error
+        except AccountError as error:
+            raise AccountMissing(f"Данные счёта недоступны: {error}") from error
+        except MarketError as error:
+            raise McpDown(f"Данные стакана недоступны: {error}") from error
+        except ExecutionError as error:
+            raise ValidationFailed(str(error)) from error
         except MCPError as error:
             raise McpDown(f"Ошибка MCP: {error}") from error
         except asyncio.TimeoutError as error:
             raise McpTimedOut("Сбор снимков не уложился в общий таймаут") from error
+
+        if request.order_type == "limit" and request.price is not None:
+            validate_limit_price(
+                request.price,
+                tick_size=market.instrument.tick_size,
+                limit_up=market.book.limit_up,
+                limit_down=market.book.limit_down,
+            )
 
         sources.extend(market.sources)
         sources.extend(account.sources)
         warnings.extend(market.warnings)
         warnings.extend(account.warnings)
 
-        response = to_response(
-            request=request,
-            market=market,
-            account=account,
-            thresholds=thresholds,
-            sources=sources,
-            warnings=warnings,
-            request_id=self.id_factory(),
-            latency_ms=int((self.clock() - started) * 1000),
-            today=self.today or date.today(),
-        )
-        return response
+        try:
+            return to_response(
+                request=request,
+                market=market,
+                account=account,
+                thresholds=thresholds,
+                sources=sources,
+                warnings=warnings,
+                request_id=self.id_factory(),
+                latency_ms=int((self.clock() - started) * 1000),
+                today=self.today or date.today(),
+            )
+        except ExecutionError as error:
+            raise ValidationFailed(str(error)) from error
+        except AccountError as error:
+            raise AccountMissing(f"Данные счёта недоступны: {error}") from error
+        except MarketError as error:
+            raise McpDown(f"Данные рынка недоступны: {error}") from error
 
     async def _load_instrument(
         self, request: CheckRequest, sources: list[Mapping[str, Any]]
@@ -250,8 +269,15 @@ def to_response(
 
     sigma_d = market.daily.sigma_d if market.daily is not None else None
     volume_d = market.daily.volume_d if market.daily is not None else None
+    limit_price = Decimal(request.price) if request.order_type == "limit" and request.price else None
     walk = walk_the_book(
-        book, side, quantity, sigma_d, volume_d, allow_unknown_extrapolation=market.daily is None
+        book,
+        side,
+        quantity,
+        sigma_d,
+        volume_d,
+        allow_unknown_extrapolation=market.daily is None,
+        limit_price=limit_price,
     )
     first_price = book.best_ask if side == "buy" else book.best_bid
     breakdown = decompose_is(
@@ -272,6 +298,16 @@ def to_response(
     )
 
     all_warnings = list(warnings)
+    if limit_price is not None and walk.filled_lots <= 0:
+        all_warnings.append(
+            f"Немедленного исполнения нет: лимит {format_money(limit_price)} ₽ не пересекает стакан. "
+            "Заявка останется в очереди."
+        )
+    elif limit_price is not None and walk.filled_lots < quantity:
+        all_warnings.append(
+            f"Лимит исполняется частично: {int(walk.filled_lots)} из {request.quantity} лотов. "
+            "Остаток останется в заявке."
+        )
     if alternative is None:
         all_warnings.append("Альтернатива не построена: нет свечей или торги закрыты.")
     else:

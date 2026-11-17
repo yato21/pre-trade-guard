@@ -29,7 +29,7 @@ def request_payload(**overrides: Any) -> dict[str, Any]:
         "direction": "buy",
         "quantity": 100,
         "orderType": "limit",
-        "price": "300.10",
+        "price": "300.15",
         "depth": 50,
         "horizonMinutes": 5,
     }
@@ -188,7 +188,7 @@ async def test_restricted_client_stops_before_market_data() -> None:
     assert "invest_get_orderbook" not in client.calls
     assert "invest_get_candles" not in client.calls
     assert "invest_get_portfolio" not in client.calls
-    assert "300.10" not in str(error.value)
+    assert "300.15" not in str(error.value)
     assert error.value.status == 403
 
 
@@ -237,3 +237,46 @@ async def test_margin_without_rate_is_marked_info() -> None:
     assert margin.severity == "info"
     assert margin.estimated is True
     assert "риск-ставка" in margin.message
+
+
+async def test_unqualified_status_and_missing_profile_stop_before_market() -> None:
+    for profile in (
+        {"qualStatus": "QUAL_STATUS_UNQUALIFIED", "qualifiedForWorkWith": ["share"]},
+        {},
+    ):
+        payloads = handlers()
+        payloads["invest_get_user_info"] = profile
+        client = FakeClient(payloads)
+
+        with pytest.raises(QualificationRestricted):
+            await make_service(client).check(CheckRequest.model_validate(request_payload()))
+
+        assert "invest_get_orderbook" not in client.calls
+        assert "invest_get_portfolio" not in client.calls
+
+
+async def test_limit_below_ask_reports_no_fill_instead_of_full_execution() -> None:
+    client = FakeClient(handlers())
+
+    response = await make_service(client).check(
+        CheckRequest.model_validate(request_payload(price="300.10"))
+    )
+
+    assert response.execution.as_is.filled_lots == 0
+    assert response.execution.as_is.coverage == 0
+    assert response.execution.as_is.vwap == "300.1"
+    assert response.execution.is_.total_bps == 0
+    assert any("Немедленного исполнения нет" in warning for warning in response.warnings)
+
+
+async def test_limit_caps_partial_fill_and_keeps_remainder_in_order() -> None:
+    client = FakeClient(handlers())
+
+    response = await make_service(client).check(
+        CheckRequest.model_validate(request_payload(price="300.15", quantity=300))
+    )
+
+    assert response.execution.as_is.filled_lots == 200
+    assert float(response.execution.as_is.coverage) == pytest.approx(2 / 3, abs=1e-4)
+    assert response.execution.as_is.estimated is True
+    assert any("исполняется частично" in warning for warning in response.warnings)

@@ -1,7 +1,7 @@
 # START_MODULE_CONTRACT
 #   PURPOSE: Отправка проверенной заявки в песочницу через invest_create_order с идемпотентностью.
 #   SCOPE: Контракт POST /orders, повторная проверка цены по стакану, маппинг в MCP, разбор ответа.
-#   DEPENDS: M-CHECK-SERVICE, M-MCP-CLIENT
+#   DEPENDS: M-CHECK-SERVICE, M-MCP-CLIENT, M-PRICE-VALIDATION
 #   LINKS: M-ORDER-SEND, V-M-ORDER-SEND
 # END_MODULE_CONTRACT
 #
@@ -9,8 +9,8 @@
 #   OrderRequest - заявка на отправку: поля /check плюс idempotencyKey и confirmMarginTrade
 #   OrderInstrument - эхо инструмента: тикер, класс и UID, если известен
 #   OrderResponse - ответ отправки: orderId, статус, эхо заявки и исполнение
-#   PriceOutOfBounds - цена вышла за коридор стакана или не кратна тику
 #   OrderRejected - брокер отклонил заявку
+#   validate_limit_price - общая проверка цены перед отправкой
 #   OrderSender - сервис отправки с кэшем идемпотентности и файловым журналом ключей
 #   ORDER_SCHEMA - имя JSON Schema ответа /orders
 #   DAY - время жизни заявки в торговой сессии
@@ -27,6 +27,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
 import uuid
@@ -38,10 +39,11 @@ from typing import Any, Mapping
 from pydantic import Field, model_validator
 
 from app.api.schemas import ContractModel, Direction, InstrumentRef, Money, OrderType, format_money
+from app.execution.price import validate_limit_price
 from app.market.snapshot import parse_quotation
 from app.mcp.client import MCPError, MCPThrottled, MCPTimeout, MCPUnavailable
 from app.service.check_service import CheckService
-from app.service.errors import OrderRejected, PriceOutOfBounds
+from app.service.errors import OrderRejected
 
 ORDER_SCHEMA = "orders.schema.json"
 DAY = "TIME_IN_FORCE_DAY"
@@ -195,23 +197,52 @@ class OrderSender:
         self._service = service
         self._clock = clock or (lambda: datetime.now(timezone.utc))
         self._results: dict[str, OrderResponse] = {}
+        self._fingerprints: dict[str, str] = {}
         self._locks: dict[str, asyncio.Lock] = {}
         self._guard = asyncio.Lock()
         self._store_path = store_path
         if store_path is not None and store_path.exists():
             try:
                 raw = json.loads(store_path.read_text(encoding="utf-8"))
-                self._results = {
-                    str(key): OrderResponse.model_validate(value) for key, value in raw.items() if isinstance(value, dict)
-                }
+                responses = raw.get("responses") if isinstance(raw, dict) else None
+                if isinstance(responses, dict):
+                    self._results = {
+                        str(key): OrderResponse.model_validate(value)
+                        for key, value in responses.items()
+                        if isinstance(value, dict)
+                    }
+                    fingerprints = raw.get("fingerprints")
+                    if isinstance(fingerprints, dict):
+                        self._fingerprints = {str(key): str(value) for key, value in fingerprints.items()}
+                else:
+                    # Совместимость с файлом C-002: там хранился только словарь ответов.
+                    self._results = {
+                        str(key): OrderResponse.model_validate(value)
+                        for key, value in raw.items()
+                        if isinstance(value, dict)
+                    }
             except (OSError, ValueError):
                 self._results = {}
+                self._fingerprints = {}
+
+    @staticmethod
+    def _fingerprint(request: OrderRequest) -> str:
+        payload = request.model_dump(by_alias=True, mode="json")
+        payload.pop("idempotencyKey", None)
+        canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
     def _persist(self, key: str, response: OrderResponse) -> None:
         if self._store_path is None:
             return
         self._store_path.parent.mkdir(parents=True, exist_ok=True)
-        payload = {saved_key: value.model_dump(by_alias=True, mode="json") for saved_key, value in self._results.items()}
+        payload = {
+            "responses": {
+                saved_key: value.model_dump(by_alias=True, mode="json")
+                for saved_key, value in self._results.items()
+            },
+            "fingerprints": dict(self._fingerprints),
+        }
         temporary = self._store_path.with_suffix(".tmp")
         temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         os.replace(temporary, self._store_path)
@@ -234,22 +265,22 @@ class OrderSender:
     def _validate_price(request: OrderRequest, checked: Any) -> None:
         if request.order_type != "limit" or request.price is None:
             return
-        price = Decimal(request.price)
-        tick = Decimal(checked.instrument.tick_size)
-        limit_up = checked.book.limit_up
-        limit_down = checked.book.limit_down
-        if limit_up is not None and price > Decimal(limit_up):
-            raise PriceOutOfBounds(f"Цена выше коридора стакана: {limit_up}")
-        if limit_down is not None and price < Decimal(limit_down):
-            raise PriceOutOfBounds(f"Цена ниже коридора стакана: {limit_down}")
-        if tick > 0 and (price / tick) % 1 != 0:
-            raise PriceOutOfBounds(f"Цена не кратна шагу тика {tick}")
+        validate_limit_price(
+            request.price,
+            tick_size=checked.instrument.tick_size,
+            limit_up=checked.book.limit_up,
+            limit_down=checked.book.limit_down,
+        )
 
     async def send(self, request: OrderRequest) -> OrderResponse:
         lock = await self._lock_for(request.idempotency_key)
         async with lock:
+            fingerprint = self._fingerprint(request)
             saved = self._results.get(request.idempotency_key)
             if saved is not None:
+                saved_fingerprint = self._fingerprints.get(request.idempotency_key)
+                if saved_fingerprint is not None and saved_fingerprint != fingerprint:
+                    raise OrderRejected("idempotencyKey уже использован для другой заявки")
                 return saved
             checked = await self._service.check(request.check_request())
             self._validate_price(request, checked)
@@ -268,5 +299,6 @@ class OrderSender:
             if response.status.endswith("REJECTED"):
                 raise OrderRejected("Брокер отклонил заявку")
             self._results[request.idempotency_key] = response
+            self._fingerprints[request.idempotency_key] = fingerprint
             self._persist(request.idempotency_key, response)
             return response

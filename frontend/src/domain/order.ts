@@ -51,6 +51,14 @@ export const ORDER_TYPE_LABELS = Object.fromEntries(
   ORDER_TYPE_OPTIONS.map((option) => [option.value, option.label]),
 ) as Record<OrderType, string>;
 
+export const ORDER_STATUS_LABELS: Record<string, string> = {
+  EXECUTION_REPORT_STATUS_NEW: "принята",
+  EXECUTION_REPORT_STATUS_FILL: "исполнена",
+  EXECUTION_REPORT_STATUS_PARTIALLYFILL: "исполнена частично",
+  EXECUTION_REPORT_STATUS_REJECTED: "отклонена",
+  EXECUTION_REPORT_STATUS_CANCELLED: "отменена",
+};
+
 export function classCodeFor(ticker: string): string | undefined {
   const normalized = ticker.trim().toUpperCase();
   return TICKERS.find((item) => item.ticker === normalized)?.classCode;

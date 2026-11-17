@@ -9,6 +9,10 @@
       <Path>backend/app/market/snapshot.py</Path>
       <M-MCP-CLIENT />
     </M-MARKET-SNAPSHOT>
+    <M-PRICE-VALIDATION>
+      <Summary>Проверка цены лимита: положительность, шаг тика и коридор стакана до карточки и отправки</Summary>
+      <Path>backend/app/execution/price.py</Path>
+    </M-PRICE-VALIDATION>
     <M-ACCOUNT-SNAPSHOT>
       <Summary>Снимок счёта: портфель, маржа, риск-ставки, цена заявки, дивиденды и события, профиль</Summary>
       <Path>backend/app/account/snapshot.py</Path>
@@ -16,7 +20,7 @@
       <M-MARKET-SNAPSHOT />
     </M-ACCOUNT-SNAPSHOT>
     <M-WALK-THE-BOOK>
-      <Summary>Проход заявки по стакану: VWAP, покрытие, проскальзывание и оценка остатка</Summary>
+      <Summary>Проход заявки по стакану: VWAP, покрытие, проскальзывание, предел лимита и оценка остатка</Summary>
       <Path>backend/app/execution/book.py</Path>
       <M-MARKET-SNAPSHOT />
     </M-WALK-THE-BOOK>
@@ -47,6 +51,7 @@
       <M-ACCOUNT-SNAPSHOT />
       <M-EXECUTION-ALTERNATIVES />
       <M-MCP-CLIENT />
+      <M-PRICE-VALIDATION />
     </M-CHECK-SERVICE>
     <M-CHECK-API>
       <Summary>HTTP-слой POST /check, GET /accounts и POST /orders: модели, коды ошибок, проверка схем</Summary>
@@ -55,10 +60,11 @@
       <M-ORDER-SEND />
     </M-CHECK-API>
     <M-ORDER-SEND>
-      <Summary>Отправка проверенной заявки в песочницу: повторная проверка цены, идемпотентность, маппинг MCP</Summary>
+      <Summary>Отправка проверенной заявки в песочницу: общая проверка цены, fingerprint идемпотентности, маппинг MCP</Summary>
       <Path>backend/app/orders/send.py</Path>
       <M-CHECK-SERVICE />
       <M-MCP-CLIENT />
+      <M-PRICE-VALIDATION />
     </M-ORDER-SEND>
     <M-CHECK-UI>
       <Summary>Экран проверки: форма заявки, карточка пяти флагов и двухшаговый поток проверка → отправка</Summary>

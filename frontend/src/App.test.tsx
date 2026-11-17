@@ -71,6 +71,8 @@ describe("App", () => {
     await waitFor(() => expect(postOrder).toHaveBeenCalledTimes(1));
     expect(postOrder.mock.calls[0][0].idempotencyKey).toMatch(/[0-9a-z-]{8,}/i);
     expect(await screen.findByText(/ord-1/)).toBeInTheDocument();
+    expect(screen.getByText("принята")).toBeInTheDocument();
+    expect(screen.queryByText("EXECUTION_REPORT_STATUS_NEW")).not.toBeInTheDocument();
   });
 
   it("marks the card stale when the form changes", async () => {
@@ -86,3 +88,24 @@ describe("App", () => {
     expect(screen.getByRole("button", { name: /Отправить в песочницу/ })).toBeDisabled();
   });
 });
+
+
+  it("блокирует «Применить», пока идёт пересчёт", async () => {
+    let resolveCheck: ((value: typeof checkFixture) => void) | undefined;
+    postCheck
+      .mockReset()
+      .mockResolvedValueOnce(checkFixture)
+      .mockReturnValueOnce(new Promise((resolve) => {
+        resolveCheck = resolve;
+      }));
+    render(<App />);
+    await waitFor(() => expect(listAccounts).toHaveBeenCalled());
+
+    await userEvent.click(screen.getByRole("button", { name: "Проверить" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Применить" })).toBeEnabled());
+    await userEvent.click(screen.getByRole("button", { name: "Проверить" }));
+
+    expect(screen.getByRole("button", { name: "Применить" })).toBeDisabled();
+    resolveCheck?.(checkFixture);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Применить" })).toBeEnabled());
+  });

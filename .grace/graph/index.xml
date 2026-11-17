@@ -4,6 +4,7 @@
       <Path>graph/main.xml</Path>
       <Owns>
         <M-MCP-CLIENT />
+        <M-PRICE-VALIDATION />
         <M-MARKET-SNAPSHOT />
         <M-ACCOUNT-SNAPSHOT />
         <M-WALK-THE-BOOK />

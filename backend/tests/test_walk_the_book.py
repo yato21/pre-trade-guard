@@ -124,3 +124,44 @@ def test_module_is_pure() -> None:
 
     for forbidden in ("httpx", "import time", "random", "datetime.now"):
         assert forbidden not in source, f"в расчёте прохода появилось {forbidden}"
+
+
+def test_buy_limit_below_ask_has_no_immediate_fill() -> None:
+    book = make_book([("300.05", 10)], [("300.15", 100)])
+
+    result = walk_the_book(book, "buy", Decimal(50), limit_price=Decimal("300.10"))
+
+    assert result.filled_lots == 0
+    assert result.coverage == 0
+    assert result.vwap == Decimal("300.10")
+    assert result.worst_price == Decimal("300.10")
+    assert result.slippage_bps == 0
+    assert result.impact_extra_bps == 0
+    assert result.estimated is True
+
+
+def test_buy_limit_caps_levels_and_keeps_remainder_unfilled() -> None:
+    book = make_book([("300.05", 10)], [("300.15", 10), ("300.20", 20)])
+
+    result = walk_the_book(book, "buy", Decimal(30), limit_price=Decimal("300.15"))
+
+    assert result.filled_lots == Decimal(10)
+    assert result.coverage == Decimal(10) / Decimal(30)
+    assert result.vwap == Decimal("300.15")
+    assert result.worst_price == Decimal("300.15")
+    assert result.impact_extra_bps == 0
+    assert result.estimated is True
+
+
+def test_sell_limit_above_bid_has_no_immediate_fill_and_caps_levels() -> None:
+    book = make_book([("300.05", 10), ("300.00", 10)], [("300.15", 100)])
+
+    no_fill = walk_the_book(book, "sell", Decimal(5), limit_price=Decimal("300.10"))
+    assert no_fill.filled_lots == 0
+    assert no_fill.vwap == Decimal("300.10")
+
+    partial = walk_the_book(book, "sell", Decimal(15), limit_price=Decimal("300.05"))
+    assert partial.filled_lots == Decimal(10)
+    assert partial.vwap == Decimal("300.05")
+    assert partial.worst_price == Decimal("300.05")
+    assert partial.estimated is True

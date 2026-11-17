@@ -25,7 +25,12 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 
-from app.api.routes import api_error_handler, router as api_router, validation_error_handler
+from app.api.routes import (
+    api_error_handler,
+    router as api_router,
+    unexpected_error_handler,
+    validation_error_handler,
+)
 from app.config import REPO_ROOT, Settings
 from app.logging_setup import configure_logging, get_logger
 from app.mcp.client import MCPClient
@@ -73,6 +78,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(api_router)
     app.add_exception_handler(ApiError, api_error_handler)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
+    app.add_exception_handler(Exception, unexpected_error_handler)
 
     @app.middleware("http")
     async def latency_middleware(request: Request, call_next: Any):

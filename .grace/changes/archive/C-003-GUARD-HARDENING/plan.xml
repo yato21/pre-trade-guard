@@ -1,0 +1,301 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-003-GUARD-HARDENING>
+    <IntentSummary>
+      Закрыть найденные аудитом дыры до AI-слоя: лимитная цена ограничивает walk-the-book и не выдаёт
+      неисполнение за исполнение; одна проверка цены стоит на /check и /orders; квалификация трактуется
+      строго; известные ошибки данных отдаются контрактным конвертом; ключ идемпотентности стабилен,
+      а «Повторить» повторяет упавшее действие. Последними задачами синхронизируются UI, тесты,
+      graph/verification и доказательства.
+    </IntentSummary>
+
+    <BaselineAssertions>
+      <MustExist>
+        <Value>.grace/changes/active/C-003-GUARD-HARDENING/spec.xml</Value>
+        <Value>.grace/changes/active/C-003-GUARD-HARDENING/design-context.xml</Value>
+        <Value>backend/app/execution/book.py</Value>
+        <Value>backend/app/service/check_service.py</Value>
+        <Value>backend/app/account/snapshot.py</Value>
+        <Value>backend/app/orders/send.py</Value>
+        <Value>backend/app/api/routes.py</Value>
+        <Value>frontend/src/hooks/useCheckFlow.ts</Value>
+        <Value>frontend/src/App.tsx</Value>
+      </MustExist>
+      <MustContain>
+        <File>backend/app/service/check_service.py</File>
+        <Text>walk_the_book</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/account/snapshot.py</File>
+        <Text>may_trade</Text>
+      </MustContain>
+      <MustContain>
+        <File>frontend/src/hooks/useCheckFlow.ts</File>
+        <Text>idempotencyKey</Text>
+      </MustContain>
+    </BaselineAssertions>
+
+    <TargetAssertions>
+      <MustVerify>
+        <Module>M-WALK-THE-BOOK</Module>
+        <Module>M-PRICE-VALIDATION</Module>
+        <Module>M-ACCOUNT-SNAPSHOT</Module>
+        <Module>M-CHECK-SERVICE</Module>
+        <Module>M-CHECK-API</Module>
+        <Module>M-ORDER-SEND</Module>
+        <Module>M-CHECK-UI</Module>
+      </MustVerify>
+      <MustExist>
+        <Value>backend/app/execution/price.py</Value>
+        <Value>backend/tests/test_price.py</Value>
+        <Value>backend/tests/test_walk_the_book.py</Value>
+        <Value>backend/tests/test_service.py</Value>
+        <Value>backend/tests/test_orders_api.py</Value>
+        <Value>frontend/src/hooks/useCheckFlow.test.ts</Value>
+        <Value>frontend/src/components/CheckCard/CheckCard.test.tsx</Value>
+        <Value>docs/verification/C-003-evidence.md</Value>
+      </MustExist>
+      <MustContain>
+        <File>backend/app/execution/book.py</File>
+        <Text>limit_price</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/service/check_service.py</File>
+        <Text>validate_limit_price</Text>
+      </MustContain>
+      <MustContain>
+        <File>frontend/src/hooks/useCheckFlow.ts</File>
+        <Text>retry</Text>
+      </MustContain>
+      <MustNotContain>
+        <File>frontend/src/components/OrderForm.tsx</File>
+        <Text>оценка по цене заявки</Text>
+      </MustNotContain>
+      <MustOwn>
+        <Owner>GD-MAIN</Owner>
+        <Anchor>M-PRICE-VALIDATION</Anchor>
+      </MustOwn>
+      <MustOwn>
+        <Owner>VD-MAIN</Owner>
+        <Anchor>V-M-PRICE-VALIDATION</Anchor>
+      </MustOwn>
+      <MustLink>
+        <From>M-CHECK-SERVICE</From>
+        <To>M-PRICE-VALIDATION</To>
+      </MustLink>
+      <MustLink>
+        <From>M-ORDER-SEND</From>
+        <To>M-PRICE-VALIDATION</To>
+      </MustLink>
+      <MustPassCommand>
+        <Command budgetSeconds="900">cd backend &amp;&amp; pytest -q</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="600">cd frontend &amp;&amp; npx vitest run</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="120">cd frontend &amp;&amp; npm run build</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="60">python3 scripts/check_no_advice.py</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+
+    <DurableScope>
+      <GraphAnchors>
+        <M-WALK-THE-BOOK />
+        <M-PRICE-VALIDATION />
+        <M-ACCOUNT-SNAPSHOT />
+        <M-CHECK-SERVICE />
+        <M-CHECK-API />
+        <M-ORDER-SEND />
+        <M-CHECK-UI />
+      </GraphAnchors>
+      <VerificationAnchors>
+        <V-M-WALK-THE-BOOK />
+        <V-M-PRICE-VALIDATION />
+        <V-M-ACCOUNT-SNAPSHOT />
+        <V-M-CHECK-SERVICE />
+        <V-M-CHECK-API />
+        <V-M-ORDER-SEND />
+        <V-M-CHECK-UI />
+      </VerificationAnchors>
+      <ContextArtifact>requirements.xml</ContextArtifact>
+    </DurableScope>
+
+    <ObservedWriteScope>
+      <Glob>backend/**</Glob>
+      <Glob>frontend/**</Glob>
+      <File>docs/verification/C-003-evidence.md</File>
+      <File>README.md</File>
+      <File>.grace/graph/index.xml</File>
+      <File>.grace/graph/main.xml</File>
+      <File>.grace/verification/index.xml</File>
+      <File>.grace/verification/main.xml</File>
+    </ObservedWriteScope>
+
+    <ImplementationPlan>
+      <T-001>
+        <Title>Лимит-aware walk-the-book: цена как предел, нулевое и частичное исполнение</Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            walk_the_book принимает limit_price; покупка берёт только уровни price &lt;= limit, продажа — только
+            price &gt;= limit. Для лимита без немедленного исполнения возвращает filled_lots=0, coverage=0,
+            vwap=limit, worst_price=limit, slippage_bps=0, estimated=true; для частичного — только фактически
+            заполненные уровни, остаток не экстраполируется.
+          </Criterion>
+          <Criterion>
+            decompose_is для нулевого исполнения не делит на ноль и даёт нулевые компоненты; для частичного
+            считает по заполненной части. Тесты покрывают покупку и продажу, границы 80/87.5/1000,
+            частичное покрытие и отсутствие фиктивного полного заполнения.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_walk_the_book.py tests/test_is.py</Command>
+        </Verification>
+      </T-001>
+
+      <T-002>
+        <Title>Единая проверка цены лимита и подключение к /check и /orders</Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Новый чистый модуль execution/price.py проверяет положительность, кратность тику и коридор
+            limitUp/limitDown; возвращает PriceOutOfBounds с понятным русским текстом.
+          </Criterion>
+          <Criterion>
+            /check проверяет цену сразу после снимка стакана, до расчёта карточки, и отдаёт 422
+            PRICE_OUT_OF_BOUNDS для отрицательной, нулевой, некратной тику и вышедшей за коридор цены.
+            /orders использует ту же функцию и по-прежнему проверяет цену до invest_create_order.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_price.py tests/test_api.py tests/test_orders_api.py</Command>
+        </Verification>
+      </T-002>
+
+      <T-003>
+        <Title>Строгая квалификация: только QUAL_STATUS_QUALIFIED и явная категория</Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Profile.may_trade возвращает False для отсутствующего статуса, QUAL_STATUS_UNQUALIFIED и любого
+            статуса кроме QUAL_STATUS_QUALIFIED. Пустой список категорий у квалифицированного профиля
+            разрешает все классы; непустой — только перечисленные.
+          </Criterion>
+          <Criterion>
+            /check для unqualified и отсутствующего профиля отдаёт 403 QUALIFICATION_RESTRICTED до вызова
+            invest_get_orderbook; в теле нет цены и метрик бумаги. Тесты покрывают оба случая и допустимый
+            qualified/share.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_account_snapshot.py tests/test_service.py tests/test_api.py</Command>
+        </Verification>
+      </T-003>
+
+      <T-004>
+        <Title>Контрактные ошибки данных вместо голых 500</Title>
+        <DependsOn>T-001, T-002, T-003</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Пустой/односторонний стакан, отсутствующий портфель, отсутствующая маржа и отсутствующая цена
+            заявки не приводят к голому 500: ошибка маппится в ACCOUNT_NOT_FOUND, INVALID_REQUEST или
+            MCP_UNAVAILABLE с конвертом error.code/message/details.
+          </Criterion>
+          <Criterion>
+            Количество больше доступного объёма без данных для экстраполяции не падает 500, а даёт
+            контрактный ответ с estimated/warning либо 422; непредвиденное исключение — INTERNAL 500 в
+            конверте. Тесты проверяют HTTP-статус и форму тела, а не только исключение сервиса.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_api.py tests/test_service.py</Command>
+        </Verification>
+      </T-004>
+
+      <T-005>
+        <Title>Идемпотентность: стабильный ключ, сверка тела и повторная отправка</Title>
+        <DependsOn>T-002</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            OrderSender хранит fingerprint тела вместе с ответом; тот же ключ и то же тело возвращают
+            сохранённый ответ без второго invest_create_order, другое тело с тем же ключом даёт
+            409 ORDER_REJECTED.
+          </Criterion>
+          <Criterion>
+            Фронтенд создаёт idempotencyKey один раз после успешного /check, переиспользует его при
+            повторной отправке и очищает при изменении формы или новом /check; повтор после ошибки
+            отправляет ровно одну заявку с тем же ключом.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_order_service.py tests/test_orders_api.py</Command>
+          <Command>cd frontend &amp;&amp; npx vitest run src/hooks/useCheckFlow.test.ts</Command>
+        </Verification>
+      </T-005>
+
+      <T-006>
+        <Title>Починка retry, гонки проверок и блокировка «Применить»</Title>
+        <DependsOn>T-005</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Ошибка /check и ошибка /orders различаются: retry повторяет именно упавшее действие; после
+            ошибки проверки карточка не переводится в checked и отправка не открывается. Поздний ответ
+            старого /check не помечает изменённую форму как checked.
+          </Criterion>
+          <Criterion>
+            Во время checking «Применить» disabled, повторный клик не запускает второй /check; в App
+            передаётся applying. Тесты покрывают retry после send, retry после check, поздний ответ и
+            disabled во время пересчёта.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd frontend &amp;&amp; npx vitest run src/hooks/useCheckFlow.test.ts src/App.test.tsx src/components/CheckCard/CheckCard.test.tsx</Command>
+        </Verification>
+      </T-006>
+
+      <T-007>
+        <Title>Карточка и форма: предел заявки, отсутствие фиктивного исполнения, единицы и подписи</Title>
+        <DependsOn>T-001, T-006</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            В шапке карточки видна цена лимита и расстояние до рынка; при filledLots=0 вместо VWAP и
+            худшей цены показывается «сейчас не исполнится» с объяснением, при частичном — покрытие.
+            Форма не показывает рублёвую «оценку» по цене заявки без лота.
+          </Criterion>
+          <Criterion>
+            «Достаточность» подписана как коэффициент, статус заявки и eligibility-сообщения не содержат
+            сырых enum, кнопка отправки склоняет «лот/лота/лотов», код ошибки не подаётся как основной
+            текст. Обновлены vitest-фикстуры и тесты.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd frontend &amp;&amp; npx vitest run</Command>
+        </Verification>
+      </T-007>
+
+      <T-008>
+        <Title>Durable-состояние, доказательства и полный прогон</Title>
+        <DependsOn>T-001, T-002, T-003, T-004, T-005, T-006, T-007</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            В graph/main.xml и verification/main.xml добавлены M-PRICE-VALIDATION и V-M-PRICE-VALIDATION,
+            обновлены сценарии затронутых модулей; индексы и ссылки согласованы.
+          </Criterion>
+          <Criterion>
+            docs/verification/C-003-evidence.md содержит матрицу лимитов, коды ошибок, qualification,
+            idempotency и UI-сценарий; README отражает новое поведение. Все target-команды плана зелёные,
+            grace lint current — 0 ошибок.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q</Command>
+          <Command>cd frontend &amp;&amp; npx vitest run</Command>
+          <Command>python3 scripts/check_no_advice.py</Command>
+          <Command>grace lint --path . --assertions current</Command>
+        </Verification>
+      </T-008>
+    </ImplementationPlan>
+  </C-003-GUARD-HARDENING>
+</GraceChangePlan>

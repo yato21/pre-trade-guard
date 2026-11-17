@@ -175,17 +175,11 @@ describe("OrderForm", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("показывает оценку в рублях и убирает её при очистке цены", async () => {
-    const user = userEvent.setup();
+  it("не показывает рублей по цене заявки без размера лота", () => {
     renderForm({ value: { quantity: 3, price: "125.4" } });
 
-    expect(screen.getByText("≈ 376 ₽")).toBeInTheDocument();
-    expect(screen.getByText("оценка по цене заявки")).toBeInTheDocument();
-
-    await user.clear(screen.getByRole("textbox", { name: "Цена" }));
-
-    expect(screen.queryByText("≈ 376 ₽")).not.toBeInTheDocument();
     expect(screen.queryByText("оценка по цене заявки")).not.toBeInTheDocument();
+    expect(screen.queryByText(/≈/)).not.toBeInTheDocument();
   });
 
   it("блокирует «Проверить» при пустом тикере", () => {

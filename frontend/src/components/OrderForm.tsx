@@ -34,15 +34,6 @@ function parseQuantity(raw: string): number | "" {
   return Number.isFinite(parsed) ? parsed : "";
 }
 
-function parsePrice(price: string): number | null {
-  const normalized = price.trim().replace(",", ".");
-  if (normalized === "") {
-    return null;
-  }
-  const parsed = Number(normalized);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
 export default function OrderForm({
   value,
   accounts,
@@ -60,7 +51,6 @@ export default function OrderForm({
   const orderTypeErrorId = `${baseId}-order-type-error`;
   const quantityId = `${baseId}-quantity`;
   const quantityErrorId = `${baseId}-quantity-error`;
-  const estimateId = `${baseId}-estimate`;
   const priceId = `${baseId}-price`;
   const priceHintId = `${baseId}-price-hint`;
   const priceErrorId = `${baseId}-price-error`;
@@ -70,14 +60,6 @@ export default function OrderForm({
     Number.isFinite(value.quantity) &&
     Number.isInteger(value.quantity) &&
     value.quantity >= 1;
-  const priceAmount = parsePrice(value.price);
-  const estimate =
-    value.orderType === "limit" &&
-    value.quantity !== "" &&
-    Number.isFinite(value.quantity) &&
-    priceAmount !== null
-      ? Math.round(priceAmount * value.quantity)
-      : null;
   const canCheck =
     !disabled &&
     value.ticker.trim() !== "" &&
@@ -85,10 +67,7 @@ export default function OrderForm({
     quantityIsValid &&
     (value.orderType !== "limit" || value.price.trim() !== "");
 
-  const quantityDescribedBy =
-    [errors.quantity ? quantityErrorId : "", estimate !== null ? estimateId : ""]
-      .filter((id) => id !== "")
-      .join(" ") || undefined;
+  const quantityDescribedBy = errors.quantity ? quantityErrorId : undefined;
   const priceDescribedBy =
     [priceHintId, errors.price ? priceErrorId : ""]
       .filter((id) => id !== "")
@@ -189,12 +168,6 @@ export default function OrderForm({
           aria-invalid={errors.quantity ? "true" : undefined}
           aria-describedby={quantityDescribedBy}
         />
-        {estimate !== null ? (
-          <p className="order-form__estimate" id={estimateId}>
-            <span className="order-form__estimate-value">≈ {estimate} ₽</span>{" "}
-            <span>оценка по цене заявки</span>
-          </p>
-        ) : null}
       </Field>
 
       {value.orderType === "limit" ? (

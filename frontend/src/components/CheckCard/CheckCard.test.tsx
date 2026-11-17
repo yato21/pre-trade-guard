@@ -32,6 +32,8 @@ describe("CheckCard", () => {
     expect(screen.getByText("Покупка")).toBeInTheDocument();
     expect(screen.getByText("500 лотов")).toBeInTheDocument();
     expect(screen.getByText("Лимитная")).toBeInTheDocument();
+    expect(screen.getByText("Предел")).toBeInTheDocument();
+    expect(screen.getByText("88 ₽")).toBeInTheDocument();
 
     const snapshot = container.querySelector("time");
     expect(snapshot).not.toBeNull();
@@ -255,3 +257,36 @@ describe("CheckCard", () => {
     ]);
   });
 });
+
+
+  it("не выдаёт нулевое исполнение за VWAP и худшую цену", () => {
+    renderCard({
+      check: {
+        ...checkFixture,
+        execution: {
+          ...checkFixture.execution,
+          asIs: {
+            ...checkFixture.execution.asIs,
+            vwap: "88",
+            worstPrice: "88",
+            filledLots: 0,
+            coverage: 0,
+            slippageBps: 0,
+          },
+        },
+      },
+    });
+
+    const region = screen.getByRole("region", { name: "Исполнение" });
+    expect(within(region).getByText(/Сейчас не исполнится/)).toBeInTheDocument();
+    expect(within(region).queryByText("VWAP")).not.toBeInTheDocument();
+    expect(within(region).queryByText("Худшая цена")).not.toBeInTheDocument();
+    expect(within(region).getByText("0.0%")).toBeInTheDocument();
+  });
+
+  it("показывает коэффициент достаточности вместо процентов", () => {
+    renderCard();
+
+    expect(screen.getByText("Достаточность, ×")).toBeInTheDocument();
+    expect(screen.queryByText("Достаточность, %")).not.toBeInTheDocument();
+  });
