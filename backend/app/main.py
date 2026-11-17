@@ -1,0 +1,80 @@
+# START_MODULE_CONTRACT
+#   PURPOSE: Фабрика FastAPI-приложения: JSON-логи, /health и замер времени запроса.
+#   SCOPE: Только сборка приложения и сквозная latency-запись. Расчёты и контракт /check — в других модулях.
+#   DEPENDS: none
+#   LINKS: M-CHECK-API, V-M-CHECK-API
+# END_MODULE_CONTRACT
+#
+# START_MODULE_MAP
+#   create_app - собрать приложение FastAPI
+#   app - экземпляр приложения для ASGI
+#   log - логгер http-слоя
+# END_MODULE_MAP
+"""Точка сборки приложения.
+
+`create_app()` не читает окружение: без `SANDBOX_TOKEN` приложение поднимается, /health отвечает,
+а настройки запрашиваются лениво при первом обращении к /check. Иначе проверка каркаса зависела бы
+от секретов.
+"""
+
+from __future__ import annotations
+
+import time
+from typing import Any
+
+from fastapi import FastAPI, Request
+
+from app.config import Settings
+from app.logging_setup import configure_logging, get_logger
+
+log = get_logger("http")
+
+
+# START_CONTRACT: create_app
+#   PURPOSE: Собрать приложение: JSON-логи, /health, middleware с latencyMs, ленивые настройки.
+#   INPUTS: { settings: Settings | None - готовые настройки, по умолчанию из окружения при первом запросе }
+#   OUTPUTS: { FastAPI - приложение }
+#   SIDE_EFFECTS: [настраивает structlog глобально]
+# END_CONTRACT: create_app
+def create_app(settings: Settings | None = None) -> FastAPI:
+    configure_logging()
+    app = FastAPI(title="Pre-trade guard", version="0.1.0", docs_url=None, redoc_url=None)
+    app.state.settings = settings
+
+    def resolve_settings() -> Settings:
+        """Ленивое чтение окружения: /health не должен требовать токен."""
+        if app.state.settings is None:
+            app.state.settings = Settings.from_env()
+        return app.state.settings
+
+    app.state.resolve_settings = resolve_settings
+
+    @app.middleware("http")
+    async def latency_middleware(request: Request, call_next: Any):
+        started = time.perf_counter()
+        response = await call_next(request)
+        latency_ms = round((time.perf_counter() - started) * 1000, 3)
+        response.headers["X-Latency-Ms"] = f"{latency_ms}"
+        log.info(
+            "http_request",
+            method=request.method,
+            path=request.url.path,
+            status=response.status_code,
+            latencyMs=latency_ms,
+        )
+        return response
+
+    # START_CONTRACT: health
+    #   PURPOSE: Сообщить, что процесс жив; токен и MCP не требуются.
+    #   INPUTS: {}
+    #   OUTPUTS: { dict[str, str] - status ok и версия }
+    #   SIDE_EFFECTS: [none]
+    # END_CONTRACT: health
+    @app.get("/health")
+    async def health() -> dict[str, str]:
+        return {"status": "ok", "version": app.version}
+
+    return app
+
+
+app = create_app()

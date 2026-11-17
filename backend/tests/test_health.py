@@ -1,0 +1,43 @@
+"""T-001: каркас приложения отвечает на /health без сети и без токена."""
+
+from __future__ import annotations
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+
+from app.config import ConfigError, Settings
+from app.main import create_app
+
+
+@pytest.fixture
+async def client() -> AsyncClient:
+    transport = ASGITransport(app=create_app())
+    async with AsyncClient(transport=transport, base_url="http://test") as http_client:
+        yield http_client
+
+
+async def test_health_returns_ok(client: AsyncClient) -> None:
+    response = await client.get("/health")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok", "version": "0.1.0"}
+
+
+async def test_health_sets_latency_header(client: AsyncClient) -> None:
+    response = await client.get("/health")
+
+    assert "X-Latency-Ms" in response.headers
+    assert float(response.headers["X-Latency-Ms"]) >= 0.0
+
+
+def test_settings_require_token() -> None:
+    with pytest.raises(ConfigError, match="SANDBOX_TOKEN"):
+        Settings.from_env(env={})
+
+
+def test_settings_repr_hides_token() -> None:
+    settings = Settings.from_env(env={"SANDBOX_TOKEN": "super-secret", "TINVEST_MCP_TIMEOUT": "5"})
+
+    assert "super-secret" not in repr(settings)
+    assert settings.timeout_seconds == 5.0
+    assert settings.base_url.startswith("https://sandbox-invest-public-api")

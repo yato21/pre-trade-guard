@@ -1,0 +1,97 @@
+# START_MODULE_CONTRACT
+#   PURPOSE: Настройки процесса — токен песочницы, адрес MCP, бандл сертификатов, таймауты.
+#   SCOPE: Только чтение окружения и значения по умолчанию. Сеть и файлы не трогает.
+#   DEPENDS: none
+#   LINKS: M-CHECK-API, M-MCP-CLIENT, V-M-CHECK-API
+# END_MODULE_CONTRACT
+#
+# START_MODULE_MAP
+#   Settings - неизменяемый набор настроек процесса
+#   Settings.from_env - собрать настройки из окружения с понятной ошибкой
+#   Settings.require_ca_bundle - проверить бандл сертификатов
+#   ConfigError - отсутствие или порча обязательной настройки
+#   DEFAULT_SANDBOX_URL - адрес MCP песочницы
+#   DEFAULT_TIMEOUT_SECONDS - таймаут одного вызова MCP
+#   REPO_ROOT - корень репозитория
+#   DEFAULT_CA_BUNDLE - путь к бандлу сертификатов в репозитории
+# END_MODULE_MAP
+"""Настройки процесса.
+
+Секреты приходят только из окружения: `SANDBOX_TOKEN` обязателен, в git и в логи не попадает.
+Таймаут и адрес MCP переопределяются переменными, чтобы замеры можно было повторить.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Mapping
+
+DEFAULT_SANDBOX_URL = "https://sandbox-invest-public-api.tbank.ru/mcp"
+DEFAULT_TIMEOUT_SECONDS = 20.0
+
+# backend/app/config.py -> backend/app -> backend -> корень репозитория
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_CA_BUNDLE = REPO_ROOT / "certs" / "ca-bundle.pem"
+
+
+class ConfigError(RuntimeError):
+    """Обязательная настройка отсутствует или задана неверно."""
+
+
+# START_CONTRACT: Settings
+#   PURPOSE: Неизменяемый снимок настроек; токен не печатается в repr и в логах.
+#   INPUTS: { token: str - токен песочницы, base_url: str - адрес MCP, ca_bundle: Path - бандл TLS,
+#             timeout_seconds: float - таймаут одного вызова MCP }
+#   OUTPUTS: { Settings - настройки процесса }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: Settings
+@dataclass(frozen=True)
+class Settings:
+    token: str = field(repr=False)
+    base_url: str = DEFAULT_SANDBOX_URL
+    ca_bundle: Path = DEFAULT_CA_BUNDLE
+    timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
+
+    # START_CONTRACT: Settings.from_env
+    #   PURPOSE: Собрать настройки из окружения, не подставляя молча пустой токен.
+    #   INPUTS: { env: Mapping[str, str] | None - окружение, по умолчанию os.environ }
+    #   OUTPUTS: { Settings - настройки процесса }
+    #   SIDE_EFFECTS: [none]
+    # END_CONTRACT: Settings.from_env
+    @classmethod
+    def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
+        source = os.environ if env is None else env
+        token = (source.get("SANDBOX_TOKEN") or "").strip()
+        if not token:
+            raise ConfigError(
+                "SANDBOX_TOKEN не задан. Экспортируйте токен песочницы: "
+                "set -a && . ./.env && set +a (см. .env.example)"
+            )
+
+        raw_timeout = (source.get("TINVEST_MCP_TIMEOUT") or "").strip()
+        try:
+            timeout = float(raw_timeout) if raw_timeout else DEFAULT_TIMEOUT_SECONDS
+        except ValueError as error:
+            raise ConfigError(f"TINVEST_MCP_TIMEOUT должен быть числом, получено {raw_timeout!r}") from error
+
+        return cls(
+            token=token,
+            base_url=(source.get("TINVEST_MCP_URL") or DEFAULT_SANDBOX_URL).strip(),
+            ca_bundle=Path(source.get("TINVEST_CA_BUNDLE") or DEFAULT_CA_BUNDLE).expanduser(),
+            timeout_seconds=timeout,
+        )
+
+    # START_CONTRACT: Settings.require_ca_bundle
+    #   PURPOSE: Проверить бандл сертификатов до первого сетевого вызова.
+    #   INPUTS: {}
+    #   OUTPUTS: { Path - путь к существующему бандлу }
+    #   SIDE_EFFECTS: [none]
+    # END_CONTRACT: Settings.require_ca_bundle
+    def require_ca_bundle(self) -> Path:
+        if not self.ca_bundle.is_file():
+            raise ConfigError(
+                f"Бандл сертификатов не найден: {self.ca_bundle}. Соберите certs/ca-bundle.pem"
+            )
+        return self.ca_bundle
