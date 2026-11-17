@@ -1,4 +1,4 @@
-<GraceChangePlan graceVersion="4.0" status="approved">
+<GraceChangePlan graceVersion="4.0" status="applied">
   <C-002-ORDER-SCREEN>
     <IntentSummary>
       Собрать экран проверки заявки и серверную отправку в песочницу по утверждённой спеке C-002:
