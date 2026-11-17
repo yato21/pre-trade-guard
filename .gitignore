@@ -28,3 +28,6 @@ backend/artifacts/orders-idempotency.json
 
 # временные e2e-логи
 .tmp-e2e/
+
+# локальные артефакты Chromium
+.tmp-ui/
