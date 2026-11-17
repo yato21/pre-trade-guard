@@ -1,0 +1,309 @@
+<GraceChangeSpec graceVersion="4.0" status="approved">
+  <C-001>
+    <Summary>
+      Ядро API pre-trade guard: асинхронный клиент T-Invest MCP, нормализованный рыночный и счётный снимок,
+      детерминированная оценка исполнения по стакану (walk-the-book), разложение implementation shortfall,
+      подбор альтернативного лимитного исполнения по сетке тиков и пять проверок заявки, отдаваемые одним
+      эндпоинтом POST /check по зафиксированному JSON-контракту. Без экрана, LLM, ML и журнала решений.
+    </Summary>
+
+    <Problem>
+      Клиент видит последствия заявки только после исполнения: проскальзывание, долю бумаги в портфеле,
+      расстояние до маржин-колла, издержки и ближайшие события по бумаге не показаны до нажатия «купить».
+      MCP отдаёт все нужные снимки (стакан до 50 уровней, свечи, портфель, ГО, риск-ставки, комиссии, события),
+      но ни один из них не превращён в числа по конкретной заявке. C-001 создаёт этот расчётный слой и его
+      HTTP-контракт: без него экран C-002, агент C-003 и модель C-004 строить не на чем.
+    </Problem>
+
+    <Goals>
+      <Goal>
+        POST /check принимает заявку (счёт, инструмент, направление, количество, тип, цена) и возвращает карточку:
+        пять флагов с числами в рублях и б.п., разложение IS по компонентам и альтернативное лимитное исполнение.
+      </Goal>
+      <Goal>
+        Все числа считаются детерминированными формулами из данных MCP. Модель, LLM и любые вероятностные
+        оценки в C-001 отсутствуют; единственная вероятность в ответе — эмпирическая частота исполнения лимитки,
+        посчитанная по историческим свечам.
+      </Goal>
+      <Goal>
+        Ответ воспроизводим: каждая цифра сопровождается источником (имя инструмента MCP), временем снимка
+        и признаком оценки, если значение получено экстраполяцией, а не из стакана.
+      </Goal>
+      <Goal>
+        Контракт зафиксирован в репозитории машиночитаемой схемой и фикстурами, чтобы C-002 и C-003 строились
+        на нём без переписывания. Изменение контракта — только новой спекой.
+      </Goal>
+      <Goal>
+        p95 эндпоинта не более 1500 мс на 25 последовательных запросах против песочницы в торговые часы.
+      </Goal>
+    </Goals>
+
+    <Constraints>
+      <Constraint>
+        Деньги, цены и количества — Decimal; в JSON денежные величины отдаются строкой с фиксированной точностью.
+        Float в денежной арифметике запрещён: 1 000 000 ₽ и копейки в ГО не должны «плыть».
+      </Constraint>
+      <Constraint>
+        Сделку не блокировать: severity флага принимает только ok, info, warning. HTTP-ответ 200 для всех
+        торговых ситуаций, включая неторговый статус и недоступный тип заявки.
+      </Constraint>
+      <Constraint>
+        Информация о квалификационном инструменте не отдаётся неквалифицированному клиенту ни в какой форме:
+        проверка квалификации выполняется до запроса рыночных данных, при несовпадении — 403 без чисел по бумаге.
+      </Constraint>
+      <Constraint>
+        Никаких рекомендаций: текстовые поля собираются из статических шаблонов с подстановкой чисел.
+        Формулировки «рекомендуем», «стоит», «лучше купить», «стоит подождать» запрещены на уровне теста.
+      </Constraint>
+      <Constraint>
+        Одна MCP-сессия на процесс, инициализация выполняется один раз при старте приложения. Клиент обязан
+        передавать бандл сертификатов certs/ca-bundle.pem.
+      </Constraint>
+      <Constraint>
+        Секреты только из окружения (SANDBOX_TOKEN), не логируются, .env вне git. Внешние вызовы — только
+        к песочнице sandbox-invest-public-api.tbank.ru.
+      </Constraint>
+      <Constraint>
+        Зависимости — только из technology.xml: Python 3.12, FastAPI, pydantic, httpx, structlog, pytest,
+        pytest-asyncio. Новых зависимостей C-001 не вводит; pandas, numpy, requests в ядре не используются.
+      </Constraint>
+      <Constraint>
+        Весь код C-001 живёт в backend/. Прототип src/tinvest_mcp.py не изменяется и остаётся отладочным CLI.
+      </Constraint>
+      <Constraint>
+        Пороги флагов — константы конфигурации со значениями по умолчанию из раздела Thresholds. Порог меняется
+        настройкой, а не правкой кода проверки.
+      </Constraint>
+      <Constraint>
+        Каждый внешний вызов MCP ограничен таймаутом, а рыночные снимки кэшируются в процессе с TTL из раздела
+        Thresholds: без кэша лимиты API (600 запросов/мин на рыночные данные) исчерпываются одним экраном.
+      </Constraint>
+    </Constraints>
+
+    <NonGoals>
+      <NonGoal>Экран, React-форма и вёрстка карточки — C-002.</NonGoal>
+      <NonGoal>Отправка заявки в песочницу (POST /orders) и кнопка «применить» — C-002.</NonGoal>
+      <NonGoal>LLM, агент оркестрации и текст объяснения — C-003.</NonGoal>
+      <NonGoal>Модель, калибровка вероятностей, порог по ожидаемой полезности — C-004.</NonGoal>
+      <NonGoal>Журнал решений в PostgreSQL, replay-стенд и shadow mode — C-005.</NonGoal>
+      <NonGoal>PostgreSQL, Redis и docker-compose в C-001 не поднимаются; кэш — в памяти процесса.</NonGoal>
+      <NonGoal>Стримы и подписки: MCP отдаёт только снимки, realtime-контур не строится.</NonGoal>
+      <NonGoal>История стакана и ленты сделок: API её не отдаёт, признаков стакана во времени в C-001 нет.</NonGoal>
+      <NonGoal>Фьючерсы, опционы, валюта, ЦФА, структурные ноты: цены в пунктах («pt») и своя спецификация ГО вне границ C-001.</NonGoal>
+      <NonGoal>Аутентификация пользователей, мультиаккаунтность и разграничение прав: один счёт из запроса, песочница.</NonGoal>
+      <NonGoal>Продакшн-развёртывание, мониторинг, OpenTelemetry.</NonGoal>
+      <NonGoal>Бэктест и проверка гипотез на истории — C-004.</NonGoal>
+    </NonGoals>
+
+    <Contract>
+      <Endpoint>POST /check, Content-Type application/json, ответ application/json</Endpoint>
+      <Request>
+        accountId — строка, обязательна.
+        instrument — объект: ticker и classCode, либо instrumentUid. Обязателен ровно один способ идентификации.
+        direction — buy или sell, обязателен.
+        quantity — целое число лотов, больше нуля, обязательно.
+        orderType — limit, market или bestprice, обязателен.
+        price — строка-десятичная, обязательна при orderType=limit, запрещена при market и bestprice.
+        depth — целое 1..50, по умолчанию 50.
+        horizonMinutes — целое 1..60, окно альтернативы, по умолчанию 5.
+      </Request>
+      <Response>
+        contractVersion — целое, равно 1.
+        requestId — UUID запроса, для журнала C-005.
+        latencyMs — целое, время сборки ответа без сетевой передачи.
+        snapshotAt — время снимка стакана в ISO-8601 UTC.
+        instrument — ticker, classCode, instrumentUid, lotSize, tickSize, priceCurrency.
+        order — эхо нормализованной заявки: direction, quantity, orderType, price.
+        book — bestBid, bestAsk, mid, spreadBps, bidLevels, askLevels, limitUp, limitDown, estimated.
+        execution — asIs и is. asIs: vwap, slippageBps, worstPrice, filledLots, coverage, impactExtraBps,
+        impactExtraRangeBps (пара чисел low и high, заполняется только при экстраполяции), estimated.
+        is: totalBps, delayBps, impactBps, opportunityBps, feesBps, timingBps, totalRub.
+        alternative — price, expectedFillProbability, expectedCostBps, deltaVsAsIsBps, horizonMinutes, gridSize,
+        estimated; null, если альтернатива не строится (нет свечей или торги закрыты).
+        flags — массив из пяти объектов; по одному на id: slippage, concentration, margin, costs, eligibility.
+        Каждый флаг: id, severity, values (числа с единицами), message (шаблонный текст), sources, estimated.
+        sources — массив записей tool, at, cached: журнал фактических вызовов MCP.
+        warnings — массив строк: деградации (кэш вместо снимка, экстраполяция, пустые свечи).
+      </Response>
+      <ErrorEnvelope>
+        error — объект code, message, details. Коды: INVALID_REQUEST (422), UNSUPPORTED_INSTRUMENT_CLASS (422),
+        INSTRUMENT_NOT_FOUND (404), ACCOUNT_NOT_FOUND (404), QUALIFICATION_RESTRICTED (403),
+        MCP_TIMEOUT (504), MCP_UNAVAILABLE (503), INTERNAL (500).
+      </ErrorEnvelope>
+      <NumericFormats>
+        Деньги и цены — строки с точностью до тика инструмента, не более четырёх знаков после запятой.
+        Базисные пункты — числа с округлением до двух знаков. Вероятности — числа от 0 до 1 с четырьмя знаками.
+        Количества — целые. Округление — half-up на границе сериализации, один раз; внутри расчёта округления нет.
+      </NumericFormats>
+    </Contract>
+
+    <Formulas>
+      <Formula id="mid">
+        m = (bestBid + bestAsk) / 2. Спред в б.п.: spreadBps = 1e4 * (bestAsk - bestBid) / m.
+      </Formula>
+      <Formula id="walk">
+        Для покупки по уровням i = 1..k: q_i = min(объём уровня, остаток заявки), D_k = сумма q_i,
+        VWAP_k = сумма(p_i * q_i) / D_k, coverage = D_k / Q. Проскальзывание: s_bps = 1e4 * (VWAP_k - m) / m.
+        Для продажи формулы зеркальны: s_bps = 1e4 * (m - VWAP_k) / m. Положительное значение всегда означает
+        цену хуже середины.
+      </Formula>
+      <Formula id="extrapolation">
+        Если Q больше объёма видимого стакана, остаток оценивается по степенному закону:
+        impactExtraBps = 1e4 * sigma_d * ((Q - D_k) / V_d)^delta, где sigma_d — стандартное отклонение дневных
+        доходностей за последние 60 торговых дней, V_d — средний дневной объём в тех же единицах, delta = 0,5,
+        коэффициент масштаба 1. Ответ помечается estimated=true; центральное значение идёт в impactExtraBps, границы плюс-минус 50 процентов — в impactExtraRangeBps.
+      </Formula>
+      <Formula id="is">
+        p_0 = m (середина на момент снимка), p_first — цена первого уровня, который задевает заявка.
+        delayBps = 1e4 * (p_first - p_0) / p_0; impactBps = 1e4 * (VWAP - p_first) / p_0;
+        opportunityBps = ((Q - D_k) / Q) * impactExtraBps для неисполненной части, иначе 0;
+        feesBps = 1e4 * fee / (Q * p_0), где fee берётся из invest_get_order_price;
+        totalBps = сумма компонентов; timingBps = 0 по построению в pre-trade и заполняется только в post-trade C-005;
+        totalRub = totalBps / 1e4 * Q * p_0. Для продажи знак компонентов инвертируется.
+      </Formula>
+      <Formula id="fill-probability">
+        P(fill | p, tau) по 1-мин свечам последних 1500 минут, окна длиной tau минут без перекрытия:
+        для покупки — доля окон, где минимум low не больше p; для продажи — доля окон, где максимум high не меньше p.
+        Окно tau = horizonMinutes. Позиция в очереди не моделируется, поэтому P — верхняя граница,
+        что фиксируется в warnings.
+      </Formula>
+      <Formula id="alternative">
+        Сетка k = 0..10 тиков от лучшей цены своей стороны в сторону улучшения, ограниченная limitUp и limitDown.
+        E[C](k) в б.п. = P(k) * (1e4 * (p_k - m) / m + drift(k)), где p_k = bestBid - k * tick для покупки
+        и p_k = bestAsk + k * tick для продажи; k = 0 — лимитка по лучшей цене стакана, что уже лучше середины
+        на половину спреда. drift(k) — измеренный неблагоприятный дрейф после исполнения:
+        0,04; 0,46; 1,53; 2,26; 4,21 б.п. для k = 0, 1, 3, 5, 10, линейная интерполяция между точками
+        и наклон 0,42 б.п. на тик за пределами 10. p* = argmin E[C](k).
+        deltaVsAsIsBps = s_bps(как есть) - E[C](p*). Альтернатива помечается estimated=true.
+      </Formula>
+      <Formula id="concentration">
+        Доля бумаги после сделки = (стоимость позиции после сделки) / (ликвидная стоимость портфеля после сделки).
+        Доля сектора = сумма позиций бумаг того же сектора / ликвидная стоимость портфеля после сделки.
+        Сектор берётся из invest_get_asset и invest_get_brand, при отсутствии сектора флаг помечается estimated=true.
+      </Formula>
+      <Formula id="margin">
+        Уровень достаточности после сделки = liquidPortfolio / (startingMargin + deltaMargin), где deltaMargin —
+        начальная маржа новой позиции по ставке long или short из invest_get_risk_rates для категории риска клиента.
+        Если riskLevelCode пуст, берётся наибольшая ставка long по инструменту, значение помечается estimated=true.
+        Запас в процентах = (уровень - 1) * 100. Если плечо не используется и startingMargin равен нулю,
+        флаг сообщает, что ГО не требуется, и не считает запас.
+      </Formula>
+    </Formulas>
+
+    <Thresholds>
+      <Threshold id="slippage">warning при s_bps не менее 10, info при 3..10, иначе ok.</Threshold>
+      <Threshold id="concentration">warning при доле бумаги больше 25 процентов или доле сектора больше 50 процентов; info при 15..25 и 30..50 соответственно; иначе ok.</Threshold>
+      <Threshold id="margin">warning при уровне достаточности после сделки меньше 1,5; info при 1,5..2,0; иначе ok.</Threshold>
+      <Threshold id="costs">warning, если feesBps плюс slippageBps не меньше 30 б.п. (проскальзывание уже содержит половину спреда и влияние) или если по бумаге есть событие в пределах 5 торговых дней; info при 10..30 б.п.; иначе ok.</Threshold>
+      <Threshold id="eligibility">warning при торговом статусе не NORMAL_TRADING, недоступности типа заявки или недоступности инструмента через API; иначе ok.</Threshold>
+      <Threshold id="ttl">Стакан 1 с, последние сделки 5 с, дневные свечи и риск-ставки 5 мин, статика инструмента и календарь событий 1 ч, профиль пользователя 5 мин, портфель и лимиты 5 с.</Threshold>
+    </Thresholds>
+
+    <AcceptanceCriteria>
+      <Criterion>
+        POST /check принимает заявку, валидирует поля и возвращает ответ по контракту из раздела Contract.
+        Схема ответа лежит в репозитории (backend/contract/check.schema.json) и проверяется тестом на каждом ответе.
+      </Criterion>
+      <Criterion>
+        На 20 фикстурных заявках (записанные ответы MCP в backend/tests/fixtures) все числа совпадают с эталоном,
+        посчитанным вручную: цены — до тика, б.п. — плюс-минус 0,1, рубли — плюс-минус 0,01.
+      </Criterion>
+      <Criterion>
+        В каждом ответе присутствуют ровно пять флагов с id slippage, concentration, margin, costs, eligibility;
+        у каждого есть числа с единицами, статический текст без рекомендаций и минимум один источник с временем.
+      </Criterion>
+      <Criterion>
+        Неквалифицированный клиент и квалификационный инструмент дают 403 QUALIFICATION_RESTRICTED, в теле нет ни
+        одной цены или метрики по бумаге; проверяется тестом на фикстуре профиля.
+      </Criterion>
+      <Criterion>
+        Неторговый статус и недоступный тип заявки дают HTTP 200 с флагом eligibility severity=warning: заявка
+        не блокируется, клиент видит причину.
+      </Criterion>
+      <Criterion>
+        Тонкий стакан (Q больше видимого объёма) даёт coverage меньше 1, estimated=true и диапазон по остатку
+        вместо одного числа; проверяется фикстурой.
+      </Criterion>
+      <Criterion>
+        Альтернатива детерминирована: один и тот же снимок даёт один и тот же p* на сетке тиков с P(fill), E[C]
+        и deltaVsAsIsBps; повторный прогон на фикстуре совпадает по всем полям, кроме requestId и latencyMs.
+      </Criterion>
+      <Criterion>
+        p95 эндпоинта не более 1500 мс на 25 последовательных запросах против песочницы в торговые часы; замер
+        сохраняется как артефакт, latencyMs в ответе совпадает с замером с точностью до 20 процентов.
+      </Criterion>
+      <Criterion>
+        Живой прогон на SBER в песочнице: пять заявок (лимит и маркет в обе стороны) возвращают 200, числа
+        не NaN и не нулевые там, где данные есть, sources заполнен, warnings объясняет каждую деградацию.
+      </Criterion>
+      <Criterion>
+        Денежная арифметика целиком на Decimal: цена числом (не строкой) отклоняется с 422, суммы в ответе
+        приходят строками, а тест типов подтверждает, что денежные величины в ядре — Decimal, а не float.
+      </Criterion>
+      <Criterion>
+        В текстах ответа нет запрещённых формулировок: тест обходит все строковые поля и ищет «рекомендуем»,
+        «стоит», «лучше купить», «стоит подождать».
+      </Criterion>
+      <Criterion>
+        grace lint проходит без ошибок и предупреждений, все тесты backend зелёные одной командой.
+      </Criterion>
+    </AcceptanceCriteria>
+
+    <AffectedAreas>
+      <M-MCP-CLIENT />
+      <M-MARKET-SNAPSHOT />
+      <M-ACCOUNT-SNAPSHOT />
+      <M-WALK-THE-BOOK />
+      <M-IS-DECOMPOSITION />
+      <M-EXECUTION-ALTERNATIVES />
+      <M-PRETRADE-CHECKS />
+      <M-CHECK-SERVICE />
+      <M-CHECK-API />
+    </AffectedAreas>
+
+    <VerificationIntent>
+      <ExpectedCommand>cd backend &amp;&amp; pytest -q</ExpectedCommand>
+      <ExpectedCommand>grace lint --path .</ExpectedCommand>
+      <ExpectedCommand>cd backend &amp;&amp; python -m app.tools.bench_latency --requests 25 --output artifacts/latency-c001.json</ExpectedCommand>
+      <ExpectedEvidence>
+        Отчёт pytest: зелёные тесты, включая 20 фикстурных заявок против ручного эталона, контрактную проверку
+        схемы, тесты запрещённых формулировок и Decimal-арифметики. Файл artifacts/latency-c001.json с p50 и p95
+        по 25 запросам. Лог живого прогона SBER в песочнице: пять заявок, коды ответов, messages warnings.
+        grace lint без ошибок. Выборка из ответа /check на живом стакане, приложенная к отчёту задачи.
+      </ExpectedEvidence>
+    </VerificationIntent>
+
+    <Assumptions>
+      <Assumption>
+        Токен песочницы доступен как SANDBOX_TOKEN из .env; TINVEST_TOKEN для C-001 не нужен.
+      </Assumption>
+      <Assumption>
+        httpx используется и как клиент MCP, и как клиент тестов; requests остаётся только в прототипе
+        src/tinvest_mcp.py.
+      </Assumption>
+      <Assumption>
+        Демо-инструмент не фиксируется в C-001 (открытый вопрос с дедлайном C-002). Спека инструмент-агностична;
+        живой прогон приёмки идёт на SBER, подбор тонких бумаг — задача плана, а не спеки.
+      </Assumption>
+      <Assumption>
+        В песочнице поле riskLevelCode пустое, поэтому ставка риска выбирается как наибольшая long-ставка
+        по инструменту, а флаг запаса под ГО помечается estimated=true.
+      </Assumption>
+      <Assumption>
+        Порог доли сектора 50 процентов и порог событий 5 торговых дней — стартовые значения, а не результат
+        измерения; они меняются настройкой без новой спеки.
+      </Assumption>
+      <Assumption>
+        Стакан отдаёт 50 уровней в каждую сторону (проверено живым вызовом 14.11.2026), limitUp и limitDown
+        приходят в том же ответе.
+      </Assumption>
+      <Assumption>
+        Акции и рублёвые облигации — единственные поддерживаемые классы. Фьючерсы и опционы возвращают
+        UNSUPPORTED_INSTRUMENT_CLASS: их цены в пунктах, а спецификация ГО требует отдельного контракта.
+      </Assumption>
+      <Assumption>
+        Один процесс обслуживает один счёт из запроса; авторизация не реализуется, песочница доступна локально.
+      </Assumption>
+    </Assumptions>
+  </C-001>
+</GraceChangeSpec>
