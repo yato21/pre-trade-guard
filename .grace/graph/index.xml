@@ -2,7 +2,17 @@
   <GraphDocuments>
     <GD-MAIN>
       <Path>graph/main.xml</Path>
-      <Owns></Owns>
+      <Owns>
+        <M-MCP-CLIENT />
+        <M-MARKET-SNAPSHOT />
+        <M-ACCOUNT-SNAPSHOT />
+        <M-WALK-THE-BOOK />
+        <M-IS-DECOMPOSITION />
+        <M-EXECUTION-ALTERNATIVES />
+        <M-PRETRADE-CHECKS />
+        <M-CHECK-SERVICE />
+        <M-CHECK-API />
+      </Owns>
     </GD-MAIN>
   </GraphDocuments>
 </GraceGraphIndex>

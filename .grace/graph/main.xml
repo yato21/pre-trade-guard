@@ -1,3 +1,57 @@
 <GraceGraphDocument graceVersion="4.0">
-  <GD-MAIN></GD-MAIN>
+  <GD-MAIN>
+    <M-MCP-CLIENT>
+      <Summary>Клиент T-Invest MCP: вызов инструментов, кэш TTL, таймауты, разбор JSON и SSE</Summary>
+      <Path>backend/app/mcp/client.py</Path>
+    </M-MCP-CLIENT>
+    <M-MARKET-SNAPSHOT>
+      <Summary>Снимок рынка по бумаге: стакан, свечи, дневная статистика, торговый статус, тик и лот</Summary>
+      <Path>backend/app/market/snapshot.py</Path>
+      <M-MCP-CLIENT />
+    </M-MARKET-SNAPSHOT>
+    <M-ACCOUNT-SNAPSHOT>
+      <Summary>Снимок счёта: портфель, маржа, риск-ставки, цена заявки, дивиденды и события, профиль</Summary>
+      <Path>backend/app/account/snapshot.py</Path>
+      <M-MCP-CLIENT />
+      <M-MARKET-SNAPSHOT />
+    </M-ACCOUNT-SNAPSHOT>
+    <M-WALK-THE-BOOK>
+      <Summary>Проход заявки по стакану: VWAP, покрытие, проскальзывание и оценка остатка</Summary>
+      <Path>backend/app/execution/book.py</Path>
+      <M-MARKET-SNAPSHOT />
+    </M-WALK-THE-BOOK>
+    <M-IS-DECOMPOSITION>
+      <Summary>Разложение implementation shortfall на задержку, влияние, упущенную возможность, комиссию и тайминг</Summary>
+      <Path>backend/app/execution/is_cost.py</Path>
+      <M-WALK-THE-BOOK />
+      <M-MARKET-SNAPSHOT />
+    </M-IS-DECOMPOSITION>
+    <M-EXECUTION-ALTERNATIVES>
+      <Summary>Альтернативная лимитная цена: вероятность по окнам, дрейф, сетка тиков и ожидаемые издержки</Summary>
+      <Path>backend/app/execution/alternatives.py</Path>
+      <M-MARKET-SNAPSHOT />
+      <M-WALK-THE-BOOK />
+    </M-EXECUTION-ALTERNATIVES>
+    <M-PRETRADE-CHECKS>
+      <Summary>Пять флагов проверки и пороги из конфигурации</Summary>
+      <Path>backend/app/checks/flags.py</Path>
+      <M-WALK-THE-BOOK />
+      <M-IS-DECOMPOSITION />
+      <M-ACCOUNT-SNAPSHOT />
+    </M-PRETRADE-CHECKS>
+    <M-CHECK-SERVICE>
+      <Summary>Оркестрация /check: квалификация до рынка, параллельные снимки, сборка ответа и предупреждений</Summary>
+      <Path>backend/app/service/check_service.py</Path>
+      <M-PRETRADE-CHECKS />
+      <M-MARKET-SNAPSHOT />
+      <M-ACCOUNT-SNAPSHOT />
+      <M-EXECUTION-ALTERNATIVES />
+      <M-MCP-CLIENT />
+    </M-CHECK-SERVICE>
+    <M-CHECK-API>
+      <Summary>HTTP-слой POST /check: модели запроса и ответа, коды ошибок, проверка ответа схемой</Summary>
+      <Path>backend/app/api/routes.py</Path>
+      <M-CHECK-SERVICE />
+    </M-CHECK-API>
+  </GD-MAIN>
 </GraceGraphDocument>

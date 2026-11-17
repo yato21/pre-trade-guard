@@ -1,0 +1,596 @@
+{
+  "cases": [
+    {
+      "name": "buy-A-10",
+      "scenario": "liquid",
+      "book": "A",
+      "request": {
+        "accountId": "acc-1",
+        "instrument": {
+          "ticker": "SBER",
+          "classCode": "TQBR"
+        },
+        "direction": "buy",
+        "quantity": 10,
+        "orderType": "limit",
+        "depth": 50,
+        "horizonMinutes": 5,
+        "price": "300.15"
+      },
+      "expected": {
+        "mid": "300.1",
+        "spreadBps": 3.33,
+        "vwap": "300.15",
+        "slippageBps": 1.67,
+        "coverage": 1.0,
+        "delayBps": 1.67,
+        "impactBps": 0.0,
+        "feesBps": 1.5,
+        "totalBps": 3.17,
+        "totalRub": "0.95"
+      }
+    },
+    {
+      "name": "buy-A-5",
+      "scenario": "liquid",
+      "book": "A",
+      "request": {
+        "accountId": "acc-1",
+        "instrument": {
+          "ticker": "SBER",
+          "classCode": "TQBR"
+        },
+        "direction": "buy",
+        "quantity": 5,
+        "orderType": "limit",
+        "depth": 50,
+        "horizonMinutes": 5,
+        "price": "300.15"
+      },
+      "expected": {
+        "mid": "300.1",
+        "spreadBps": 3.33,
+        "vwap": "300.15",
+        "slippageBps": 1.67,
+        "coverage": 1.0,
+        "delayBps": 1.67,
+        "impactBps": 0.0,
+        "feesBps": 3.0,
+        "totalBps": 4.67,
+        "totalRub": "0.7"
+      }
+    },
+    {
+      "name": "sell-A-10",
+      "scenario": "liquid",
+      "book": "A",
+      "request": {
+        "accountId": "acc-1",
+        "instrument": {
+          "ticker": "SBER",
+          "classCode": "TQBR"
+        },
+        "direction": "sell",
+        "quantity": 10,
+        "orderType": "limit",
+        "depth": 50,
+        "horizonMinutes": 5,
+        "price": "300.05"
+      },
+      "expected": {
+        "mid": "300.1",
+        "spreadBps": 3.33,
+        "vwap": "300.05",
+        "slippageBps": 1.67,
+        "coverage": 1.0,
+        "delayBps": 1.67,
+        "impactBps": -0.0,
+        "feesBps": 1.5,
+        "totalBps": 3.17,
+        "totalRub": "0.95"
+      }
+    },
+    {
+      "name": "sell-A-4",
+      "scenario": "liquid",
+      "book": "A",
+      "request": {
+        "accountId": "acc-1",
+        "instrument": {
+          "ticker": "SBER",
+          "classCode": "TQBR"
+        },
+        "direction": "sell",
+        "quantity": 4,
+        "orderType": "limit",
+        "depth": 50,
+        "horizonMinutes": 5,
+        "price": "300.05"
+      },
+      "expected": {
+        "mid": "300.1",
+        "spreadBps": 3.33,
+        "vwap": "300.05",
+        "slippageBps": 1.67,
+        "coverage": 1.0,
+        "delayBps": 1.67,
+        "impactBps": -0.0,
+        "feesBps": 3.75,
+        "totalBps": 5.41,
+        "totalRub": "0.65"
+      }
+    },
+    {
+      "name": "buy-B-50",
+      "scenario": "margin_limit",
+      "book": "B",
+      "request": {
+        "accountId": "acc-1",
+        "instrument": {
+          "ticker": "SBER",
+          "classCode": "TQBR"
+        },
+        "direction": "buy",
+        "quantity": 50,
+        "orderType": "limit",
+        "depth": 50,
+        "horizonMinutes": 5,
+        "price": "300.15"
+      },
+      "expected": {
+        "mid": "300.1",
+        "spreadBps": 3.33,
+        "vwap": "300.15",
+        "slippageBps": 1.67,
+        "coverage": 1.0,
+        "delayBps": 1.67,
+        "impactBps": 0.0,
+        "feesBps": 0.3,
+        "totalBps": 1.97,
+        "totalRub": "2.95"
+      }
+    },
+    {
+      "name": "buy-B-100",
+      "scenario": "liquid",
+      "book": "B",
+      "request": {
+        "accountId": "acc-1",
+        "instrument": {
+          "ticker": "SBER",
+          "classCode": "TQBR"
+        },
+        "direction": "buy",
+        "quantity": 100,
+        "orderType": "limit",
+        "depth": 50,
+        "horizonMinutes": 5,
+        "price": "300.15"
+      },
+      "expected": {
+        "mid": "300.1",
+        "spreadBps": 3.33,
+        "vwap": "300.175",
+        "slippageBps": 2.5,
+        "coverage": 1.0,
+        "delayBps": 1.67,
+        "impactBps": 0.83,
+        "feesBps": 0.15,
+        "totalBps": 2.65,
+        "totalRub": "7.95"
+      }
+    },
+    {
+      "name": "sell-B-100",
+      "scenario": "margin_limit",
+      "book": "B",
+      "request": {
+        "accountId": "acc-1",
+        "instrument": {
+          "ticker": "SBER",
+          "classCode": "TQBR"
+        },
+        "direction": "sell",
+        "quantity": 100,
+        "orderType": "limit",
+        "depth": 50,
+        "horizonMinutes": 5,
+        "price": "300.05"
+      },
+      "expected": {
+        "mid": "300.1",
+        "spreadBps": 3.33,
+        "vwap": "300.025",
+        "slippageBps": 2.5,
+        "coverage": 1.0,
+        "delayBps": 1.67,
+        "impactBps": 0.83,
+        "feesBps": 0.15,
+        "totalBps": 2.65,
+        "totalRub": "7.95"
+      }
+    },
+    {
+      "name": "sell-B-75",
+      "scenario": "liquid",
+      "book": "B",
+      "request": {
+        "accountId": "acc-1",
+        "instrument": {
+          "ticker": "SBER",
+          "classCode": "TQBR"
+        },
+        "direction": "sell",
+        "quantity": 75,
+        "orderType": "limit",
+        "depth": 50,
+        "horizonMinutes": 5,
+        "price": "300.05"
+      },
+      "expected": {
+        "mid": "300.1",
+        "spreadBps": 3.33,
+        "vwap": "300.0333",
+        "slippageBps": 2.22,
+        "coverage": 1.0,
+        "delayBps": 1.67,
+        "impactBps": 0.56,
+        "feesBps": 0.2,
+        "totalBps": 2.42,
+        "totalRub": "5.45"
+      }
+    },
+    {
+      "name": "buy-C-100",
+      "scenario": "non_trading",
+      "book": "C",
+      "request": {
+        "accountId": "acc-1",
+        "instrument": {
+          "ticker": "SBER",
+          "classCode": "TQBR"
+        },
+        "direction": "buy",
+        "quantity": 100,
+        "orderType": "limit",
+        "depth": 50,
+        "horizonMinutes": 5,
+        "price": "100.02"
+      },
+      "expected": {
+        "mid": "100.01",
+        "spreadBps": 2.0,
+        "vwap": "100.02",
+        "slippageBps": 1.0,
+        "coverage": 1.0,
+        "delayBps": 1.0,
+        "impactBps": 0.0,
+        "feesBps": 0.45,
+        "totalBps": 1.45,
+        "totalRub": "1.45"
+      }
+    },
+    {
+      "name": "sell-C-60",
+      "scenario": "non_trading",
+      "book": "C",
+      "request": {
+        "accountId": "acc-1",
+        "instrument": {
+          "ticker": "SBER",
+          "classCode": "TQBR"
+        },
+        "direction": "sell",
+        "quantity": 60,
+        "orderType": "limit",
+        "depth": 50,
+        "horizonMinutes": 5,
+        "price": "100"
+      },
+      "expected": {
+        "mid": "100.01",
+        "spreadBps": 2.0,
+        "vwap": "100",
+        "slippageBps": 1.0,
+        "coverage": 1.0,
+        "delayBps": 1.0,
+        "impactBps": -0.0,
+        "feesBps": 0.75,
+        "totalBps": 1.75,
+        "totalRub": "1.05"
+      }
+    },
+    {
+      "name": "buy-D-100",
+      "scenario": "thin",
+      "book": "D",
+      "request": {
+        "accountId": "acc-1",
+        "instrument": {
+          "ticker": "SBER",
+          "classCode": "TQBR"
+        },
+        "direction": "buy",
+        "quantity": 100,
+        "orderType": "market",
+        "depth": 50,
+        "horizonMinutes": 5
+      },
+      "expected": {
+        "mid": "50.01",
+        "spreadBps": 4.0,
+        "vwap": "50.096",
+        "slippageBps": 17.2,
+        "coverage": 1.0,
+        "delayBps": 2.0,
+        "impactBps": 15.2,
+        "feesBps": 0.9,
+        "totalBps": 18.1,
+        "totalRub": "9.05"
+      }
+    },
+    {
+      "name": "sell-D-100",
+      "scenario": "thin",
+      "book": "D",
+      "request": {
+        "accountId": "acc-1",
+        "instrument": {
+          "ticker": "SBER",
+          "classCode": "TQBR"
+        },
+        "direction": "sell",
+        "quantity": 100,
+        "orderType": "market",
+        "depth": 50,
+        "horizonMinutes": 5
+      },
+      "expected": {
+        "mid": "50.01",
+        "spreadBps": 4.0,
+        "vwap": "49.905",
+        "slippageBps": 21.0,
+        "coverage": 1.0,
+        "delayBps": 2.0,
+        "impactBps": 19.0,
+        "feesBps": 0.9,
+        "totalBps": 21.9,
+        "totalRub": "10.95"
+      }
+    },
+    {
+      "name": "buy-D-50",
+      "scenario": "thin",
+      "book": "D",
+      "request": {
+        "accountId": "acc-1",
+        "instrument": {
+          "ticker": "SBER",
+          "classCode": "TQBR"
+        },
+        "direction": "buy",
+        "quantity": 50,
+        "orderType": "market",
+        "depth": 50,
+        "horizonMinutes": 5
+      },
+      "expected": {
+        "mid": "50.01",
+        "spreadBps": 4.0,
+        "vwap": "50.092",
+        "slippageBps": 16.4,
+        "coverage": 1.0,
+        "delayBps": 2.0,
+        "impactBps": 14.4,
+        "feesBps": 1.8,
+        "totalBps": 18.2,
+        "totalRub": "4.55"
+      }
+    },
+    {
+      "name": "sell-D-95",
+      "scenario": "thin",
+      "book": "D",
+      "request": {
+        "accountId": "acc-1",
+        "instrument": {
+          "ticker": "SBER",
+          "classCode": "TQBR"
+        },
+        "direction": "sell",
+        "quantity": 95,
+        "orderType": "market",
+        "depth": 50,
+        "horizonMinutes": 5
+      },
+      "expected": {
+        "mid": "50.01",
+        "spreadBps": 4.0,
+        "vwap": "49.9053",
+        "slippageBps": 20.94,
+        "coverage": 1.0,
+        "delayBps": 2.0,
+        "impactBps": 18.94,
+        "feesBps": 0.95,
+        "totalBps": 21.89,
+        "totalRub": "10.4"
+      }
+    },
+    {
+      "name": "buy-B-25",
+      "scenario": "event_window",
+      "book": "B",
+      "request": {
+        "accountId": "acc-1",
+        "instrument": {
+          "ticker": "SBER",
+          "classCode": "TQBR"
+        },
+        "direction": "buy",
+        "quantity": 25,
+        "orderType": "bestprice",
+        "depth": 50,
+        "horizonMinutes": 5
+      },
+      "expected": {
+        "mid": "300.1",
+        "spreadBps": 3.33,
+        "vwap": "300.15",
+        "slippageBps": 1.67,
+        "coverage": 1.0,
+        "delayBps": 1.67,
+        "impactBps": 0.0,
+        "feesBps": 0.6,
+        "totalBps": 2.27,
+        "totalRub": "1.7"
+      }
+    },
+    {
+      "name": "sell-B-25",
+      "scenario": "event_window",
+      "book": "B",
+      "request": {
+        "accountId": "acc-1",
+        "instrument": {
+          "ticker": "SBER",
+          "classCode": "TQBR"
+        },
+        "direction": "sell",
+        "quantity": 25,
+        "orderType": "bestprice",
+        "depth": 50,
+        "horizonMinutes": 5
+      },
+      "expected": {
+        "mid": "300.1",
+        "spreadBps": 3.33,
+        "vwap": "300.05",
+        "slippageBps": 1.67,
+        "coverage": 1.0,
+        "delayBps": 1.67,
+        "impactBps": -0.0,
+        "feesBps": 0.6,
+        "totalBps": 2.27,
+        "totalRub": "1.7"
+      }
+    },
+    {
+      "name": "buy-A-1",
+      "scenario": "liquid",
+      "book": "A",
+      "request": {
+        "accountId": "acc-1",
+        "instrument": {
+          "ticker": "SBER",
+          "classCode": "TQBR"
+        },
+        "direction": "buy",
+        "quantity": 1,
+        "orderType": "bestprice",
+        "depth": 50,
+        "horizonMinutes": 5
+      },
+      "expected": {
+        "mid": "300.1",
+        "spreadBps": 3.33,
+        "vwap": "300.15",
+        "slippageBps": 1.67,
+        "coverage": 1.0,
+        "delayBps": 1.67,
+        "impactBps": 0.0,
+        "feesBps": 15.0,
+        "totalBps": 16.66,
+        "totalRub": "0.5"
+      }
+    },
+    {
+      "name": "sell-A-1",
+      "scenario": "liquid",
+      "book": "A",
+      "request": {
+        "accountId": "acc-1",
+        "instrument": {
+          "ticker": "SBER",
+          "classCode": "TQBR"
+        },
+        "direction": "sell",
+        "quantity": 1,
+        "orderType": "bestprice",
+        "depth": 50,
+        "horizonMinutes": 5
+      },
+      "expected": {
+        "mid": "300.1",
+        "spreadBps": 3.33,
+        "vwap": "300.05",
+        "slippageBps": 1.67,
+        "coverage": 1.0,
+        "delayBps": 1.67,
+        "impactBps": -0.0,
+        "feesBps": 15.0,
+        "totalBps": 16.66,
+        "totalRub": "0.5"
+      }
+    },
+    {
+      "name": "buy-D-10",
+      "scenario": "thin",
+      "book": "D",
+      "request": {
+        "accountId": "acc-1",
+        "instrument": {
+          "ticker": "SBER",
+          "classCode": "TQBR"
+        },
+        "direction": "buy",
+        "quantity": 10,
+        "orderType": "limit",
+        "depth": 50,
+        "horizonMinutes": 5,
+        "price": "50.02"
+      },
+      "expected": {
+        "mid": "50.01",
+        "spreadBps": 4.0,
+        "vwap": "50.06",
+        "slippageBps": 10.0,
+        "coverage": 1.0,
+        "delayBps": 2.0,
+        "impactBps": 8.0,
+        "feesBps": 9.0,
+        "totalBps": 19.0,
+        "totalRub": "0.95"
+      }
+    },
+    {
+      "name": "sell-D-10",
+      "scenario": "thin",
+      "book": "D",
+      "request": {
+        "accountId": "acc-1",
+        "instrument": {
+          "ticker": "SBER",
+          "classCode": "TQBR"
+        },
+        "direction": "sell",
+        "quantity": 10,
+        "orderType": "limit",
+        "depth": 50,
+        "horizonMinutes": 5,
+        "price": "50"
+      },
+      "expected": {
+        "mid": "50.01",
+        "spreadBps": 4.0,
+        "vwap": "49.95",
+        "slippageBps": 12.0,
+        "coverage": 1.0,
+        "delayBps": 2.0,
+        "impactBps": 10.0,
+        "feesBps": 9.0,
+        "totalBps": 21.0,
+        "totalRub": "1.05"
+      }
+    }
+  ]
+}

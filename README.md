@@ -13,10 +13,16 @@ docs/
   hackathon-and-api.md   программа, MCP, грабли, лимиты API
   skills-config.md       какие скиллы стоят и почему
   setup.md               сертификаты, токен, клиент MCP, CLI
-  roadmap-mvp.md         порядок изменений C-001…C-004 и открытые решения
+  roadmap-mvp.md         порядок изменений C-001…C-005 и открытые решения
   handoff-2026-11-14.md  состояние на конец этапа подготовки
   adr/                   решения и их основания
   research/              выгрузки по первичным источникам
+backend/
+  app/                   сервис /check: конфиг, логирование, MCP-клиент, снимки, проверки, HTTP
+  contract/              JSON Schema и примеры запроса и ответа
+  tests/                 pytest: контракт, снимки, расчёты, сервис, API, двадцать фикстур
+  artifacts/             замеры латентности и живой смоук
+  pyproject.toml         Python 3.13, FastAPI, pydantic, httpx, structlog, pytest
 src/
   tinvest_mcp.py         CLI к T-Invest MCP: list / call / info
 scripts/
@@ -30,6 +36,17 @@ GLOSSARY.md              термины домена
 ```
 
 ## Быстрый старт
+
+```bash
+cd backend && python3 -m pytest -q                     # 128 тестов без живого API
+cd backend && python3 -m app.tools.bench_latency --requests 25 --fixtures-mode
+cd backend && python3 -m app.tools.live_smoke --fixtures tests/fixtures
+```
+
+Приложение: `cd backend && uvicorn app.main:app --reload`; `POST /check` принимает заявку и отдаёт
+последствия сделки в цифрах.
+
+Для живого прогона MCP:
 
 ```bash
 set -a && . ./.env && set +a && export TINVEST_TOKEN="$SANDBOX_TOKEN"
@@ -61,8 +78,10 @@ grace module show <M-ID> --path . --with verification  # модуль и его 
 
 - [x] Заявка SIGNAL IN отправлена
 - [ ] CONTEXT LOADED 21.11
-- [ ] Каркас: MCP-шлюз с кэшем
-- [ ] Флаги: проскальзывание, концентрация, ГО, комиссии
+- [x] Каркас: MCP-шлюз с кэшем
+- [x] Пять флагов: проскальзывание, концентрация, ГО, затраты и события, право на сделку
+- [x] Расчёты: walk-the-book, implementation shortfall, альтернативная лимитная цена
+- [ ] ML на этом шаге нет: всё считается по формулам спеки, оценки помечены `estimated`
 - [ ] Экран проверки заявки
 - [ ] Скоринг риска на свечах
 - [ ] Демо-сценарии и репетиция

@@ -1,0 +1,12 @@
+{
+  "mid": "300.1",
+  "spreadBps": 3.33,
+  "vwap": "300.0333",
+  "slippageBps": 2.22,
+  "coverage": 1.0,
+  "delayBps": 1.67,
+  "impactBps": 0.56,
+  "feesBps": 0.2,
+  "totalBps": 2.42,
+  "totalRub": "5.45"
+}

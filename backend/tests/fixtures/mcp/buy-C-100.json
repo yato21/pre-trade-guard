@@ -1,0 +1,455 @@
+{
+  "invest_get_user_info": {
+    "qualStatus": "QUAL_STATUS_QUALIFIED",
+    "qualifiedForWorkWith": [
+      "share",
+      "bond"
+    ]
+  },
+  "invest_get_share": {
+    "ticker": "SBER",
+    "classCode": "TQBR",
+    "instrumentUid": "uid-1",
+    "lot": 10,
+    "minPriceIncrement": {
+      "units": "0",
+      "nano": 10000000
+    },
+    "currency": "rub",
+    "apiTradeAvailableFlag": true,
+    "instrumentKind": "INSTRUMENT_TYPE_SHARE"
+  },
+  "invest_get_orderbook": {
+    "bids": [
+      {
+        "price": {
+          "units": "100",
+          "nano": 0
+        },
+        "quantity": {
+          "units": "100",
+          "nano": 0
+        }
+      }
+    ],
+    "asks": [
+      {
+        "price": {
+          "units": "100",
+          "nano": 20000000
+        },
+        "quantity": {
+          "units": "100",
+          "nano": 0
+        }
+      }
+    ],
+    "orderbookTs": "2026-11-17T09:30:00Z"
+  },
+  "invest_get_candles": {
+    "1min": {
+      "candles": [
+        {
+          "time": "2026-11-17T09:00:00Z",
+          "open": {
+            "units": "300",
+            "nano": 0
+          },
+          "high": {
+            "units": "301",
+            "nano": 0
+          },
+          "low": {
+            "units": "299",
+            "nano": 0
+          },
+          "close": {
+            "units": "300",
+            "nano": 0
+          },
+          "volume": {
+            "units": "100",
+            "nano": 0
+          }
+        },
+        {
+          "time": "2026-11-17T09:01:00Z",
+          "open": {
+            "units": "300",
+            "nano": 0
+          },
+          "high": {
+            "units": "301",
+            "nano": 0
+          },
+          "low": {
+            "units": "299",
+            "nano": 0
+          },
+          "close": {
+            "units": "300",
+            "nano": 0
+          },
+          "volume": {
+            "units": "100",
+            "nano": 0
+          }
+        },
+        {
+          "time": "2026-11-17T09:02:00Z",
+          "open": {
+            "units": "300",
+            "nano": 0
+          },
+          "high": {
+            "units": "301",
+            "nano": 0
+          },
+          "low": {
+            "units": "299",
+            "nano": 0
+          },
+          "close": {
+            "units": "300",
+            "nano": 0
+          },
+          "volume": {
+            "units": "100",
+            "nano": 0
+          }
+        },
+        {
+          "time": "2026-11-17T09:03:00Z",
+          "open": {
+            "units": "300",
+            "nano": 0
+          },
+          "high": {
+            "units": "301",
+            "nano": 0
+          },
+          "low": {
+            "units": "299",
+            "nano": 0
+          },
+          "close": {
+            "units": "300",
+            "nano": 0
+          },
+          "volume": {
+            "units": "100",
+            "nano": 0
+          }
+        },
+        {
+          "time": "2026-11-17T09:04:00Z",
+          "open": {
+            "units": "300",
+            "nano": 0
+          },
+          "high": {
+            "units": "301",
+            "nano": 0
+          },
+          "low": {
+            "units": "299",
+            "nano": 0
+          },
+          "close": {
+            "units": "300",
+            "nano": 0
+          },
+          "volume": {
+            "units": "100",
+            "nano": 0
+          }
+        },
+        {
+          "time": "2026-11-17T09:05:00Z",
+          "open": {
+            "units": "300",
+            "nano": 0
+          },
+          "high": {
+            "units": "301",
+            "nano": 0
+          },
+          "low": {
+            "units": "299",
+            "nano": 0
+          },
+          "close": {
+            "units": "300",
+            "nano": 0
+          },
+          "volume": {
+            "units": "100",
+            "nano": 0
+          }
+        },
+        {
+          "time": "2026-11-17T09:06:00Z",
+          "open": {
+            "units": "300",
+            "nano": 0
+          },
+          "high": {
+            "units": "301",
+            "nano": 0
+          },
+          "low": {
+            "units": "299",
+            "nano": 0
+          },
+          "close": {
+            "units": "300",
+            "nano": 0
+          },
+          "volume": {
+            "units": "100",
+            "nano": 0
+          }
+        },
+        {
+          "time": "2026-11-17T09:07:00Z",
+          "open": {
+            "units": "300",
+            "nano": 0
+          },
+          "high": {
+            "units": "301",
+            "nano": 0
+          },
+          "low": {
+            "units": "299",
+            "nano": 0
+          },
+          "close": {
+            "units": "300",
+            "nano": 0
+          },
+          "volume": {
+            "units": "100",
+            "nano": 0
+          }
+        },
+        {
+          "time": "2026-11-17T09:08:00Z",
+          "open": {
+            "units": "300",
+            "nano": 0
+          },
+          "high": {
+            "units": "301",
+            "nano": 0
+          },
+          "low": {
+            "units": "299",
+            "nano": 0
+          },
+          "close": {
+            "units": "300",
+            "nano": 0
+          },
+          "volume": {
+            "units": "100",
+            "nano": 0
+          }
+        },
+        {
+          "time": "2026-11-17T09:09:00Z",
+          "open": {
+            "units": "300",
+            "nano": 0
+          },
+          "high": {
+            "units": "301",
+            "nano": 0
+          },
+          "low": {
+            "units": "299",
+            "nano": 0
+          },
+          "close": {
+            "units": "300",
+            "nano": 0
+          },
+          "volume": {
+            "units": "100",
+            "nano": 0
+          }
+        }
+      ]
+    },
+    "day": {
+      "candles": [
+        {
+          "time": "2026-11-13T00:00:00Z",
+          "open": {
+            "units": "98",
+            "nano": 0
+          },
+          "high": {
+            "units": "102",
+            "nano": 0
+          },
+          "low": {
+            "units": "97",
+            "nano": 0
+          },
+          "close": {
+            "units": "100",
+            "nano": 0
+          },
+          "volume": {
+            "units": "1000",
+            "nano": 0
+          }
+        },
+        {
+          "time": "2026-11-14T00:00:00Z",
+          "open": {
+            "units": "100",
+            "nano": 0
+          },
+          "high": {
+            "units": "112",
+            "nano": 0
+          },
+          "low": {
+            "units": "99",
+            "nano": 0
+          },
+          "close": {
+            "units": "110",
+            "nano": 0
+          },
+          "volume": {
+            "units": "2000",
+            "nano": 0
+          }
+        },
+        {
+          "time": "2026-11-17T00:00:00Z",
+          "open": {
+            "units": "110",
+            "nano": 0
+          },
+          "high": {
+            "units": "111",
+            "nano": 0
+          },
+          "low": {
+            "units": "98",
+            "nano": 0
+          },
+          "close": {
+            "units": "99",
+            "nano": 0
+          },
+          "volume": {
+            "units": "3000",
+            "nano": 0
+          }
+        }
+      ]
+    }
+  },
+  "invest_get_trading_statuses": {
+    "tradingStatus": "SECURITY_TRADING_STATUS_NOT_AVAILABLE_FOR_TRADING",
+    "limitOrderAvailableFlag": true,
+    "marketOrderAvailableFlag": false,
+    "bestpriceOrderAvailableFlag": false
+  },
+  "invest_get_portfolio": {
+    "accountId": "acc-1",
+    "totalAmountShares": {
+      "units": "3001",
+      "nano": 0
+    },
+    "totalAmountBonds": {
+      "units": "0",
+      "nano": 0
+    },
+    "totalAmountCurrencies": {
+      "units": "5000",
+      "nano": 0
+    },
+    "positions": [
+      {
+        "instrumentUid": "uid-1",
+        "ticker": "SBER",
+        "classCode": "TQBR",
+        "quantity": {
+          "units": "50",
+          "nano": 0
+        },
+        "currentPrice": {
+          "units": "300",
+          "nano": 100000000
+        },
+        "instrumentType": "share"
+      }
+    ]
+  },
+  "invest_get_broker_account_margin": {
+    "liquidPortfolio": {
+      "units": "100000",
+      "nano": 0
+    },
+    "startingMargin": {
+      "units": "25000",
+      "nano": 0
+    },
+    "minimalMargin": {
+      "units": "12000",
+      "nano": 0
+    },
+    "fundsSufficiencyLevel": {
+      "units": "4",
+      "nano": 0
+    },
+    "amountOfMissingFunds": {
+      "units": "0",
+      "nano": 0
+    }
+  },
+  "invest_get_risk_rates": {
+    "rates": [
+      {
+        "riskLevelCode": "1",
+        "longRiskRate": {
+          "units": "0",
+          "nano": 200000000
+        },
+        "shortRiskRate": {
+          "units": "0",
+          "nano": 250000000
+        },
+        "maxLots": 100
+      }
+    ]
+  },
+  "invest_get_order_price": {
+    "commission": {
+      "units": "0",
+      "nano": 450000000
+    }
+  },
+  "invest_get_asset": {
+    "asset": {
+      "ticker": "SBER"
+    }
+  },
+  "invest_get_brand": {
+    "brand": {
+      "sector": "financial"
+    }
+  },
+  "invest_get_dividends": {
+    "dividends": []
+  },
+  "invest_get_bond_events": {
+    "events": []
+  }
+}

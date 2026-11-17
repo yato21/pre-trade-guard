@@ -1,0 +1,12 @@
+{
+  "accountId": "acc-1",
+  "instrument": {
+    "ticker": "SBER",
+    "classCode": "TQBR"
+  },
+  "direction": "buy",
+  "quantity": 25,
+  "orderType": "bestprice",
+  "depth": 50,
+  "horizonMinutes": 5
+}

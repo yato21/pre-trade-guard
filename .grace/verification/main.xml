@@ -1,3 +1,92 @@
 <GraceVerificationDocument graceVersion="4.0">
-  <VD-MAIN></VD-MAIN>
+  <VD-MAIN>
+    <V-M-MCP-CLIENT>
+      <Priority>critical</Priority>
+      <Command>cd backend &amp;&amp; pytest -q tests/test_mcp_client.py</Command>
+      <Scenario>Вызов инструмента возвращает данные и пишет источник с временем и признаком кэша</Scenario>
+      <Scenario>Повторный вызов в пределах TTL берётся из кэша, истёкший TTL идёт в сеть</Scenario>
+      <Scenario>Таймаут становится MCPTimeout с именем инструмента и без токена в тексте</Scenario>
+      <Scenario>Сетевые ошибки повторяются не больше двух раз, ошибка протокола не повторяется</Scenario>
+      <TestFiles>
+        <File>backend/tests/test_mcp_client.py</File>
+      </TestFiles>
+    </V-M-MCP-CLIENT>
+    <V-M-MARKET-SNAPSHOT>
+      <Priority>critical</Priority>
+      <Command>cd backend &amp;&amp; pytest -q tests/test_market_snapshot.py</Command>
+      <Scenario>Стакан нормализуется до запрошенной глубины, середина и спред считаются по лучшим ценам</Scenario>
+      <Scenario>Свечи разбираются, окна tau не перекрываются, дневная статистика даёт волатильность и объём</Scenario>
+      <Scenario>Торговый статус и статика инструмента дают тик, лот и доступность API</Scenario>
+      <TestFiles>
+        <File>backend/tests/test_market_snapshot.py</File>
+      </TestFiles>
+    </V-M-MARKET-SNAPSHOT>
+    <V-M-ACCOUNT-SNAPSHOT>
+      <Priority>critical</Priority>
+      <Command>cd backend &amp;&amp; pytest -q tests/test_account_snapshot.py</Command>
+      <Scenario>Портфель, маржа и риск-ставки разбираются; выбирается максимальная ставка лонга</Scenario>
+      <Scenario>Цена заявки складывает комиссию и НКД, профиль отдаёт право на сделку</Scenario>
+      <Scenario>Дивиденды и события облигаций дают ближайшую дату, отсутствие сектора деградирует в warning</Scenario>
+      <TestFiles>
+        <File>backend/tests/test_account_snapshot.py</File>
+      </TestFiles>
+    </V-M-ACCOUNT-SNAPSHOT>
+    <V-M-WALK-THE-BOOK>
+      <Priority>critical</Priority>
+      <Command>cd backend &amp;&amp; pytest -q tests/test_walk_the_book.py</Command>
+      <Scenario>Покупка и продажа идут по своей стороне стакана, VWAP и проскальзывание совпадают с ручным счётом</Scenario>
+      <Scenario>Недостаток объёма оценивается по дневной волатильности и помечается estimated</Scenario>
+      <TestFiles>
+        <File>backend/tests/test_walk_the_book.py</File>
+      </TestFiles>
+    </V-M-WALK-THE-BOOK>
+    <V-M-IS-DECOMPOSITION>
+      <Priority>critical</Priority>
+      <Command>cd backend &amp;&amp; pytest -q tests/test_is.py</Command>
+      <Scenario>Сумма компонентов равна totalBps, рубли считаются от середины стакана</Scenario>
+      <Scenario>Продажа зеркальна покупке, комиссия входит отдельным слагаемым</Scenario>
+      <TestFiles>
+        <File>backend/tests/test_is.py</File>
+      </TestFiles>
+    </V-M-IS-DECOMPOSITION>
+    <V-M-EXECUTION-ALTERNATIVES>
+      <Priority>critical</Priority>
+      <Command>cd backend &amp;&amp; pytest -q tests/test_alternatives.py</Command>
+      <Scenario>Вероятность считается по неперекрывающимся окнам, пустые свечи дают ноль и отсутствие альтернативы</Scenario>
+      <Scenario>Дрейф интерполируется по таблице и продолжается с наклоном за десять тиков</Scenario>
+      <Scenario>Сетка уважает limitUp и limitDown, p* детерминирован, estimated выставлен</Scenario>
+      <TestFiles>
+        <File>backend/tests/test_alternatives.py</File>
+      </TestFiles>
+    </V-M-EXECUTION-ALTERNATIVES>
+    <V-M-PRETRADE-CHECKS>
+      <Priority>critical</Priority>
+      <Command>cd backend &amp;&amp; pytest -q tests/test_checks.py</Command>
+      <Scenario>Пороги из конфигурации дают ожидаемую severity на границах</Scenario>
+      <Scenario>Случай без плеча не делит на ноль и не выдумывает запас</Scenario>
+      <Scenario>Каждый флаг имеет числа, источники и текст без оценочных формулировок</Scenario>
+      <TestFiles>
+        <File>backend/tests/test_checks.py</File>
+      </TestFiles>
+    </V-M-PRETRADE-CHECKS>
+    <V-M-CHECK-SERVICE>
+      <Priority>critical</Priority>
+      <Command>cd backend &amp;&amp; pytest -q tests/test_service.py</Command>
+      <Scenario>Профиль запрашивается первым, при несовпадении квалификации нет рыночных вызовов и чисел в отказе</Scenario>
+      <Scenario>Частичная деградация даёт warnings и alternative null вместо 500</Scenario>
+      <Scenario>Число записей sources совпадает с числом вызовов клиента</Scenario>
+      <TestFiles>
+        <File>backend/tests/test_service.py</File>
+      </TestFiles>
+    </V-M-CHECK-SERVICE>
+    <V-M-CHECK-API>
+      <Priority>critical</Priority>
+      <Command>cd backend &amp;&amp; pytest -q tests/test_api.py</Command>
+      <Scenario>Успешный ответ проходит схему контракта и содержит пять флагов</Scenario>
+      <Scenario>Каждый код ошибки отдаёт свой HTTP-статус, тело 403 не содержит цен и метрик</Scenario>
+      <TestFiles>
+        <File>backend/tests/test_api.py</File>
+      </TestFiles>
+    </V-M-CHECK-API>
+  </VD-MAIN>
 </GraceVerificationDocument>

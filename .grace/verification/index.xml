@@ -2,7 +2,17 @@
   <VerificationDocuments>
     <VD-MAIN>
       <Path>verification/main.xml</Path>
-      <Owns></Owns>
+      <Owns>
+        <V-M-MCP-CLIENT />
+        <V-M-MARKET-SNAPSHOT />
+        <V-M-ACCOUNT-SNAPSHOT />
+        <V-M-WALK-THE-BOOK />
+        <V-M-IS-DECOMPOSITION />
+        <V-M-EXECUTION-ALTERNATIVES />
+        <V-M-PRETRADE-CHECKS />
+        <V-M-CHECK-SERVICE />
+        <V-M-CHECK-API />
+      </Owns>
     </VD-MAIN>
   </VerificationDocuments>
 </GraceVerificationIndex>
