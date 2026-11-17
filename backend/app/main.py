@@ -26,7 +26,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 
 from app.api.routes import api_error_handler, router as api_router, validation_error_handler
-from app.config import Settings
+from app.config import REPO_ROOT, Settings
 from app.logging_setup import configure_logging, get_logger
 from app.mcp.client import MCPClient
 from app.service.errors import ApiError
@@ -36,7 +36,7 @@ log = get_logger("http")
 
 # START_CONTRACT: create_app
 #   PURPOSE: Собрать приложение: JSON-логи, /health, middleware с latencyMs, ленивые настройки.
-#   INPUTS: { settings: Settings | None - готовые настройки, по умолчанию из окружения при первом запросе }
+#   INPUTS: { settings: Settings | None - готовые настройки, иначе .env и окружение при первом запросе }
 #   OUTPUTS: { FastAPI - приложение }
 #   SIDE_EFFECTS: [настраивает structlog глобально]
 # END_CONTRACT: create_app
@@ -48,7 +48,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def resolve_settings() -> Settings:
         """Ленивое чтение окружения: /health не должен требовать токен."""
         if app.state.settings is None:
-            app.state.settings = Settings.from_env()
+            app.state.settings = Settings.from_env(env_file=REPO_ROOT / ".env")
         return app.state.settings
 
     app.state.resolve_settings = resolve_settings

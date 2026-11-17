@@ -45,6 +45,20 @@ const DEFAULT_FORM: OrderFormValue = {
 
 const TICKER_CLASS_CODES: Record<string, string> = { RNFT: "TQBR", SBER: "TQBR", GAZP: "TQBR" };
 
+const ACCOUNT_LABELS: Record<string, string> = {
+  ACCOUNT_TYPE_TINKOFF: "Брокерский счёт",
+  ACCOUNT_TYPE_TINKOFF_IIS: "ИИС",
+  ACCOUNT_TYPE_TINKOFF_IIA: "ИИА",
+};
+
+export function accountLabel(account: Account): string {
+  const mapped = ACCOUNT_LABELS[account.type];
+  if (mapped) {
+    return mapped;
+  }
+  return account.name && account.name !== account.type ? account.name : "Счёт";
+}
+
 function newKey(): string {
   const generator = globalThis.crypto?.randomUUID;
   return generator ? generator.call(globalThis.crypto) : `key-${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -106,8 +120,9 @@ export function useCheckFlow(api: Partial<CheckApi> = {}): UseCheckFlowResult {
         if (cancelled) {
           return;
         }
-        setAccounts(items);
-        setForm((previous) => ({ ...previous, accountId: previous.accountId || items[0]?.id || "" }));
+        const labeled = items.map((item) => ({ ...item, name: accountLabel(item) }));
+        setAccounts(labeled);
+        setForm((previous) => ({ ...previous, accountId: previous.accountId || labeled[0]?.id || "" }));
       })
       .catch(() => {
         if (!cancelled) {

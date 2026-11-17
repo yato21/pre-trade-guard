@@ -53,7 +53,7 @@ describe("CheckCard", () => {
       "Проскальзывание",
       "Худшая цена",
       "Покрытие стакана",
-      "Заполнено лотов",
+      "Заполнено, лотов",
     ]);
     expect(within(region).getByText("87.9")).toBeInTheDocument();
     expect(within(region).getByText("31.39")).toBeInTheDocument();
@@ -136,7 +136,7 @@ describe("CheckCard", () => {
       ),
     ).toBeInTheDocument();
     expect(
-      within(slippage as HTMLElement).getByText("slippageBps"),
+      within(slippage as HTMLElement).getByText("Проскальзывание, б.п."),
     ).toBeInTheDocument();
     expect(
       within(slippage as HTMLElement).getByText("31.39"),

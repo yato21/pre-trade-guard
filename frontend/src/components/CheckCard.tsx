@@ -86,12 +86,48 @@ function formatProbability(probability: number): string {
   return `${(probability * 100).toFixed(1).replace(/\.0$/, "")}%`;
 }
 
+const FLAG_VALUE_LABELS: Record<string, string> = {
+  slippageBps: "Проскальзывание, б.п.",
+  shareAfter: "Доля после, %",
+  sufficiency: "Достаточность, %",
+  marginRub: "Запас, ₽",
+  totalBps: "Итого, б.п.",
+  feesBps: "Комиссии, б.п.",
+  impactBps: "Влияние, б.п.",
+  delayBps: "Задержка, б.п.",
+  opportunityBps: "Упущенная часть, б.п.",
+  statusNormal: "Торговый статус",
+  orderTypeAvailable: "Тип заявки доступен",
+  apiTradingAvailable: "API-торговля доступна",
+};
+
+function humanizeKey(name: string): string {
+  return FLAG_VALUE_LABELS[name] ?? name.replace(/([a-z])([A-Z])/g, "$1 $2");
+}
+
+function formatFlagValue(name: string, value: unknown): string {
+  if (typeof value === "number" && (name.endsWith("Available") || name === "statusNormal")) {
+    return value ? "да" : "нет";
+  }
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return String(value);
+  }
+  const magnitude = Math.abs(value);
+  if (magnitude === 0) {
+    return "0";
+  }
+  if (magnitude >= 1000) {
+    return new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(value);
+  }
+  return magnitude >= 1 ? value.toFixed(2) : value.toFixed(4);
+}
+
 function formatNumber(value: number): string {
   return String(value);
 }
 
 function currencyUnit(currency: string): string {
-  return currency === "RUB" ? "₽" : currency;
+  return currency.toLowerCase() === "rub" ? "₽" : currency;
 }
 
 interface MetricRowProps {
@@ -200,9 +236,8 @@ export default function CheckCard({
             value={formatCoverage(check.execution.asIs.coverage)}
           />
           <MetricRow
-            label="Заполнено лотов"
+            label="Заполнено, лотов"
             value={formatNumber(check.execution.asIs.filledLots)}
-            unit="лотов"
           />
         </dl>
       </section>
@@ -293,10 +328,10 @@ export default function CheckCard({
                     <dl className="check-card__list check-card__flag-values">
                       {Object.entries(flag.values).map(([name, value]) => (
                         <div className="check-card__row" key={name}>
-                          <dt>{name}</dt>
+                          <dt>{humanizeKey(name)}</dt>
                           <dd>
                             <span className="check-card__value num">
-                              {String(value)}
+                              {formatFlagValue(name, value)}
                             </span>
                           </dd>
                         </div>

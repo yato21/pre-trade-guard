@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "../api/client";
 import type { CheckResponse } from "../api/types";
-import { buildCheckRequest, useCheckFlow, validateForm } from "./useCheckFlow";
+import { accountLabel, buildCheckRequest, useCheckFlow, validateForm } from "./useCheckFlow";
 
 const check = { contractVersion: 1, requestId: "r", flags: [], warnings: [] } as unknown as CheckResponse;
 
@@ -106,6 +106,15 @@ describe("useCheckFlow", () => {
     failing.mockResolvedValue(check);
     await act(() => result.current.retry());
     expect(result.current.status).toBe("checked");
+  });
+});
+
+describe("account labels", () => {
+  it("replaces the broker enum with a human label", () => {
+    expect(accountLabel({ id: "a", name: "ACCOUNT_TYPE_TINKOFF", type: "ACCOUNT_TYPE_TINKOFF", status: "OPEN" })).toBe(
+      "Брокерский счёт",
+    );
+    expect(accountLabel({ id: "a", name: "Мой счёт", type: "ACCOUNT_TYPE_TINKOFF_IIS", status: "OPEN" })).toBe("ИИС");
   });
 });
 

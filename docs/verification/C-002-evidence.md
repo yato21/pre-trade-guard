@@ -15,14 +15,16 @@
 | AC-LIVE | `backend/artifacts/live-order-c002.json`, прогон ниже |
 | AC-GREP | `scripts/check_no_advice.py` — 0 совпадений |
 | AC-LATENCY | p95 карточки 40.6 мс (jsdom), серверный p95 `/check` 750 мс (живой бенч C-001) |
+| AC-E2E | Chromium 152 → Vite → FastAPI → MCP: проверка и отправка кликами, заявка `FILL` |
 | AC-A11Y | подписи полей, `role="alert"`, `aria-live`, severity словом и значком — в тестах |
 
 ## Команды
 
 ```bash
 cd backend && python3 -m pytest -q                     # 155 passed
-cd frontend && npx vitest run                          # 47 passed
+cd frontend && npx vitest run                          # 48 passed
 cd frontend && npm run build                           # tsc + vite, без ошибок
+# браузерный E2E: chromium --headless --remote-debugging-port=9223, затем CDP-скрипт из раздела ниже
 python3 scripts/check_no_advice.py                     # 0 совпадений
 python3 scripts/check_durable_c002.py                  # 2 модуля, 2 записи, 3 ссылки
 cd backend && python3 -m app.tools.live_order --output artifacts/live-order-c002.json
@@ -53,6 +55,27 @@ cd backend && python3 -m app.tools.live_order --output artifacts/live-order-c002
 равным единице: `brokerOrderCount` не изменился (1 → 1). Кэш ключей переживает перезапуск процесса
 через `backend/artifacts/orders-idempotency.json`; файл вне git.
 
+## Браузерный E2E
+
+Живой прогон не ограничился ASGI: подняты `uvicorn` и Vite, страница открыта в headless Chromium 152,
+клики сделаны через CDP. Проверка прошла с реальным MCP, отправка создала заявку и вернула статус
+`EXECUTION_REPORT_STATUS_FILL`.
+
+Шаги: загрузка формы (счёт «Брокерский счёт»), количество 1, «Проверить» → карточка с VWAP 87.35,
+проскальзыванием 2.86 б.п. и пятью флагами, «Отправить в песочницу» → `Заявка отправлена`, номер
+`e8eb42f8-9582-4397-afc4-972ab55ed66c`, статус `FILL`. Консольных ошибок нет.
+
+Что нашёл прогон и что исправлено:
+
+- `uvicorn` не читал `.env`: `/accounts` отдавал 500 `SANDBOX_TOKEN не задан`. Теперь `create_app`
+  читает `.env` из корня репозитория, переменная окружения по-прежнему приоритетнее файла.
+- В селекте счёта показывался брокерский enum `ACCOUNT_TYPE_TINKOFF`. Теперь `Брокерский счёт`.
+- Значения флагов выводились сырыми (`slippageBps: 2.86286859433152`). Теперь человекочитаемые
+  подписи и округление: «Проскальзывание, б.п. 2.86», «Достаточность, % 32 412.83».
+- «Заполнено лотов 1 лотов» → «Заполнено, лотов 1».
+
+Скриншоты: [карточка](c002-card.png), [отправленная заявка](c002-sent.png).
+
 ## Латентность
 
 | Замер | p50 | p95 | Условие |
@@ -68,5 +91,5 @@ cd backend && python3 -m app.tools.live_order --output artifacts/live-order-c002
 - Пиксельная сверка с приложением Т-Инвестиций не проведена: скриншоты недоступны из этой сети.
   Поток шагов и токены сверены с официальной справкой и стилями tbank.ru, см.
   [исследование](../research/c002-order-screen.md).
-- Рендер карточки измерен в jsdom, а не в браузере; бюджет 2000 мс покрывает разницу с запасом.
+- Рендер карточки измерен в jsdom; браузерный прогон подтвердил отсутствие ошибок, но не даёт p95.
 - Заявка в песочнице не исполнилась: проверена отправка и видимость, не факт сделки.
