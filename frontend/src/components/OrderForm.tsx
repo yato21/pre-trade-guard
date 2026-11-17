@@ -9,10 +9,9 @@ import {
   type OrderFormValue,
 } from "../domain/order";
 import Button from "./ui/Button";
-import Combobox from "./ui/Combobox";
+import Dropdown from "./ui/Dropdown";
 import Field from "./ui/Field";
 import SegmentedControl from "./ui/SegmentedControl";
-import Select from "./ui/Select";
 import TextInput from "./ui/TextInput";
 import "./OrderForm.css";
 
@@ -100,10 +99,6 @@ export default function OrderForm({
     onChange(classCode === undefined ? { ticker } : { ticker, classCode });
   }
 
-  function handleAccountChange(event: ChangeEvent<HTMLSelectElement>) {
-    onChange({ accountId: event.target.value });
-  }
-
   function handleDirectionChange(direction: OrderFormValue["direction"]) {
     if (direction === value.direction) {
       return;
@@ -133,11 +128,12 @@ export default function OrderForm({
   return (
     <form className="order-form" noValidate aria-label="Заявка">
       <Field label="Тикер" htmlFor={tickerId} error={errors.ticker} errorId={tickerErrorId}>
-        <Combobox
+        <Dropdown
           id={tickerId}
           value={value.ticker}
-          options={TICKERS.map((item) => ({ value: item.ticker, hint: item.classCode }))}
+          options={TICKERS.map((item) => ({ value: item.ticker, label: item.ticker, hint: item.classCode }))}
           onChange={handleTickerChange}
+          searchable
           disabled={disabled}
           invalid={Boolean(errors.ticker)}
           describedBy={errors.ticker ? tickerErrorId : undefined}
@@ -145,29 +141,16 @@ export default function OrderForm({
       </Field>
 
       <Field label="Счёт" htmlFor={accountId} error={errors.accountId} errorId={accountErrorId}>
-        <Select
+        <Dropdown
           id={accountId}
           value={value.accountId}
-          onChange={handleAccountChange}
+          options={accounts.map((account) => ({ value: account.id, label: account.name }))}
+          onChange={(id) => onChange({ accountId: id })}
+          placeholder={accounts.length === 0 ? "Счёт не загружен" : "Выберите счёт"}
           disabled={disabled}
-          aria-invalid={errors.accountId ? "true" : undefined}
-          aria-describedby={errors.accountId ? accountErrorId : undefined}
-        >
-          {accounts.length === 0 ? (
-            <option value="" disabled>
-              Счёт не загружен
-            </option>
-          ) : value.accountId === "" ? (
-            <option value="" disabled>
-              Выберите счёт
-            </option>
-          ) : null}
-          {accounts.map((account) => (
-            <option key={account.id} value={account.id}>
-              {account.name}
-            </option>
-          ))}
-        </Select>
+          invalid={Boolean(errors.accountId)}
+          describedBy={errors.accountId ? accountErrorId : undefined}
+        />
       </Field>
 
       <Field label="Направление" error={errors.direction} errorId={directionErrorId}>

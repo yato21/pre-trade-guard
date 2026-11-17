@@ -64,10 +64,7 @@ describe("OrderForm", () => {
     renderForm();
 
     expect(screen.getByRole("combobox", { name: "Тикер" })).toHaveValue("RNFT");
-    expect(screen.getByRole("combobox", { name: "Счёт" })).toHaveValue("acc-1");
-    expect(
-      screen.getByRole("option", { name: "Брокерский счёт" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Счёт" })).toHaveValue("Брокерский счёт");
 
     expect(screen.getByRole("button", { name: "Купить" })).toHaveAttribute(
       "aria-pressed",
@@ -108,7 +105,7 @@ describe("OrderForm", () => {
 
     const ticker = screen.getByRole("combobox", { name: "Тикер" });
     await user.click(ticker);
-    const listbox = screen.getByRole("listbox", { name: "Подсказки тикера" });
+    const listbox = screen.getByRole("listbox");
     expect(
       within(listbox)
         .getAllByRole("option")
@@ -278,14 +275,13 @@ describe("OrderForm", () => {
     expect(describedBy).toContain(hint.id);
   });
 
-  it("показывает disabled-опцию, когда счёт не загружен", () => {
+  it("показывает пустой счёт, когда счёт не загружен", () => {
     renderForm({ value: { accountId: "" }, accounts: [] });
 
-    const select = screen.getByRole("combobox", { name: "Счёт" });
-    const option = screen.getByRole("option", { name: "Счёт не загружен" });
+    const account = screen.getByRole("combobox", { name: "Счёт" });
 
-    expect(select).toHaveValue("");
-    expect(option).toBeDisabled();
+    expect(account).toHaveValue("");
+    expect(account).toHaveAttribute("placeholder", "Счёт не загружен");
     expect(screen.getByRole("button", { name: "Проверить" })).toBeDisabled();
   });
 

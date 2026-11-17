@@ -27,7 +27,7 @@ frontend/
   src/api/               HTTP-клиент и типы контрактов /check, /orders, /accounts
   src/domain/            чистые правила: тикеры, счета, валидация, подписи, флаги
   src/hooks/             оркестрация проверки и отправки
-  src/components/ui/     примитивы дизайн-системы: Button, Field, Select, Combobox
+  src/components/ui/     примитивы дизайн-системы: Button, Field, Dropdown, SegmentedControl
   src/components/CheckCard/  карточка последствий и её секции
   src/components/OrderForm.tsx  форма заявки
   package.json           React 19, Vite, TypeScript, vitest, Testing Library

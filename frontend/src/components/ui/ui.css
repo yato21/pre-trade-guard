@@ -81,11 +81,11 @@
   pointer-events: none;
 }
 
-.ui-combobox {
+.ui-dropdown {
   position: relative;
 }
 
-.ui-combobox__list {
+.ui-dropdown__list {
   position: absolute;
   z-index: 10;
   top: calc(100% + var(--space-1));
@@ -102,7 +102,7 @@
   box-shadow: var(--shadow-card);
 }
 
-.ui-combobox__option {
+.ui-dropdown__option {
   display: flex;
   justify-content: space-between;
   gap: var(--space-3);
@@ -111,15 +111,15 @@
   cursor: pointer;
 }
 
-.ui-combobox__option[aria-selected="true"] {
+.ui-dropdown__option[aria-selected="true"] {
   background: var(--surface-muted);
 }
 
-.ui-combobox__option--active {
+.ui-dropdown__option--active {
   background: var(--accent);
 }
 
-.ui-combobox__hint {
+.ui-dropdown__hint {
   color: var(--text-secondary);
   font-size: 13px;
 }

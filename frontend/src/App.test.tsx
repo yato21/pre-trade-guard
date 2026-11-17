@@ -41,7 +41,7 @@ describe("App", () => {
     render(<App />);
 
     expect(screen.getByRole("heading", { name: "Проверка заявки" })).toBeInTheDocument();
-    expect(await screen.findByLabelText("Счёт")).toHaveValue("acc-1");
+    await waitFor(() => expect(screen.getByLabelText("Счёт")).toHaveValue("Брокерский"));
     expect(screen.getByText("Карточка появится после проверки заявки.")).toBeInTheDocument();
   });
 

@@ -5,20 +5,29 @@ import { describe, expect, it, vi } from "vitest";
 
 import Badge from "./Badge";
 import Button from "./Button";
-import Combobox from "./Combobox";
+import Dropdown from "./Dropdown";
 import SegmentedControl from "./SegmentedControl";
-import Select from "./Select";
+
+const TICKERS = [
+  { value: "RNFT", label: "RNFT", hint: "TQBR" },
+  { value: "SBER", label: "SBER", hint: "TQBR" },
+  { value: "GAZP", label: "GAZP", hint: "TQBR" },
+];
 
 function TickerHarness() {
   const [value, setValue] = useState("RNFT");
+  return <Dropdown id="ticker" value={value} options={TICKERS} onChange={setValue} searchable />;
+}
+
+function AccountHarness() {
+  const [value, setValue] = useState("acc-1");
   return (
-    <Combobox
-      id="ticker"
+    <Dropdown
+      id="account"
       value={value}
       options={[
-        { value: "RNFT", hint: "TQBR" },
-        { value: "SBER", hint: "TQBR" },
-        { value: "GAZP", hint: "TQBR" },
+        { value: "acc-1", label: "Брокерский счёт" },
+        { value: "acc-2", label: "ИИС" },
       ]}
       onChange={setValue}
     />
@@ -26,7 +35,7 @@ function TickerHarness() {
 }
 
 describe("ui primitives", () => {
-  it("combobox показывает все подсказки на фокусе и фильтрует по вводу", async () => {
+  it("searchable dropdown показывает все подсказки на фокусе и фильтрует по вводу", async () => {
     const user = userEvent.setup();
     render(<TickerHarness />);
     const input = screen.getByRole("combobox");
@@ -41,7 +50,7 @@ describe("ui primitives", () => {
     expect(filtered[0]).toHaveTextContent("SBER");
   });
 
-  it("combobox выбирает подсказку стрелками и Enter", async () => {
+  it("searchable dropdown выбирает подсказку стрелками и Enter", async () => {
     const user = userEvent.setup();
     render(<TickerHarness />);
     const input = screen.getByRole("combobox");
@@ -53,18 +62,19 @@ describe("ui primitives", () => {
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 
-  it("select рисует собственный шеврон и варианты", () => {
-    render(
-      <Select aria-label="Счёт" defaultValue="acc-1">
-        <option value="acc-1">Брокерский счёт</option>
-        <option value="acc-2">ИИС</option>
-      </Select>,
-    );
+  it("обычный dropdown показывает подпись, открывается и выбирает значение", async () => {
+    const user = userEvent.setup();
+    render(<AccountHarness />);
+    const input = screen.getByRole("combobox");
 
-    const select = screen.getByRole("combobox", { name: "Счёт" });
-    expect(select).toHaveClass("ui-control");
-    expect(select.parentElement?.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
-    expect(screen.getByRole("option", { name: "ИИС" })).toBeInTheDocument();
+    expect(input).toHaveValue("Брокерский счёт");
+    expect(input).toHaveAttribute("readonly");
+
+    await user.click(input);
+    await user.click(screen.getByRole("option", { name: "ИИС" }));
+
+    expect(input).toHaveValue("ИИС");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 
   it("segmented control сообщает выбранное значение", async () => {
