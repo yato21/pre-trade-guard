@@ -15,6 +15,9 @@
 #   TTL_BY_TOOL - TTL в секундах по имени инструмента из раздела Thresholds
 #   DEFAULT_TTL_SECONDS - TTL для инструмента без явного значения
 #   MAX_NETWORK_RETRIES - предел повторов сетевых ошибок
+#   MAX_THROTTLE_RETRIES - предел повторов при ответе 429
+#   THROTTLE_BACKOFF_SECONDS - пауза по умолчанию перед повтором после 429
+#   MCPThrottled - сервер ограничил частоту запросов
 #   PROTOCOL_VERSION - версия протокола MCP для initialize
 #   MCPError - ошибка протокола или инструмента
 #   MCPTimeout - таймаут вызова
@@ -63,6 +66,8 @@ TTL_BY_TOOL: dict[str, float] = {
 
 DEFAULT_TTL_SECONDS = 5.0
 MAX_NETWORK_RETRIES = 2
+MAX_THROTTLE_RETRIES = 2
+THROTTLE_BACKOFF_SECONDS = 1.0
 
 
 class MCPError(RuntimeError):
@@ -75,6 +80,14 @@ class MCPTimeout(MCPError):
 
 class MCPUnavailable(MCPError):
     """MCP недоступен: сеть, соединение или ответ сервера 5xx."""
+
+
+class MCPThrottled(MCPError):
+    """Сервер ответил 429: превышен лимит запросов, нужен повтор с паузой."""
+
+    def __init__(self, message: str, retry_after: float = THROTTLE_BACKOFF_SECONDS) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
 
 
 # START_CONTRACT: ToolResult
@@ -260,6 +273,11 @@ class MCPClient:
                     ) from error
                 attempt += 1
                 await self._sleep(0.05 * attempt)
+            except MCPThrottled as error:
+                if attempt >= MAX_THROTTLE_RETRIES:
+                    raise
+                attempt += 1
+                await self._sleep(error.retry_after * attempt)
         return self._parse_body(response, tool=tool)
 
     async def _post(self, body: dict[str, Any], tool: str) -> httpx.Response:
@@ -273,6 +291,10 @@ class MCPClient:
             self._client.headers["Mcp-Session-Id"] = session_id
         if response.status_code >= 500:
             raise MCPUnavailable(f"MCP ответил {response.status_code} на вызов {tool}")
+        if response.status_code == 429:
+            retry_after = response.headers.get("retry-after")
+            pause = float(retry_after) if retry_after and retry_after.replace(".", "", 1).isdigit() else THROTTLE_BACKOFF_SECONDS
+            raise MCPThrottled(f"MCP ограничил частоту вызовов {tool}", retry_after=pause)
         if response.status_code >= 400:
             raise MCPError(f"MCP отклонил вызов {tool} с кодом {response.status_code}")
         return response

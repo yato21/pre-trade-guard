@@ -1,0 +1,193 @@
+<GraceChangeSpec graceVersion="4.0" status="draft">
+  <C-002-ORDER-SCREEN>
+    <Summary>
+      Экран проверки заявки и отправка в песочницу: React-форма (актив, счёт, направление, тип, количество лотов,
+      цена), карточка пяти флагов с числами, единицами и временем снимка, два шага «проверить → отправить»,
+      кнопка «Применить» у альтернативы и серверный POST /orders, который отправляет ровно проверенную заявку
+      через invest_create_order. Демо-бумага — RNFT. Без LLM, ML и журнала решений.
+    </Summary>
+
+    <Problem>
+      C-001 считает последствия заявки, но увидеть их можно только в HTTP-клиенте: у продукта нет экрана,
+      а отправить заявку из него нельзя. Клиент по-прежнему нажимает «купить» вслепую, поэтому ценность
+      расчётного слоя не проверена ни на одном реальном сценарии. Нужен экран, который показывает карточку
+      до отправки, и серверный путь отправки, который не даёт обойти проверку.
+    </Problem>
+
+    <Goals>
+      <Goal>
+        Форма собирает заявку в том же порядке, что приложение Т-Инвестиций: актив, счёт, направление, тип,
+        количество лотов, цена. Демо-бумага RNFT выбирается по умолчанию; счёт берётся из invest_list_accounts.
+      </Goal>
+      <Goal>
+        Карточка показывает пять флагов, разложение IS, цену исполнения, альтернативу, время снимка, признаки
+        estimated и warnings — без пересчёта чисел на клиенте: только форматирование строк из /check.
+      </Goal>
+      <Goal>
+        Отправка двухшаговая: «Проверить» строит карточку, «Отправить в песочницу» отправляет ровно ту заявку,
+        которая показана. Изменение формы после проверки блокирует отправку до новой проверки.
+      </Goal>
+      <Goal>
+        «Применить» у альтернативы подставляет цену p* в форму и пересчитывает карточку, не отправляя заявку.
+      </Goal>
+      <Goal>
+        POST /orders отправляет заявку в песочницу через invest_create_order, идемпотентен по idempotencyKey,
+        повторно проверяет цену и шаг тика и возвращает orderId и статус. Созданная заявка видна в
+        invest_get_orders и в портфеле.
+      </Goal>
+      <Goal>
+        Экран собран на токенах дизайн-системы Т-Банка (Taiga UI, жёлтый акцент #ffdd2d), адаптивен от 360 px,
+        работает с клавиатуры и не кодирует severity только цветом.
+      </Goal>
+    </Goals>
+
+    <Constraints>
+      <Constraint>
+        Стек — только из technology.xml: React + Vite, Node.js 24, vitest и Testing Library на фронтенде;
+        Python 3.13, FastAPI, pydantic, httpx, pytest на бэкенде. UI-кит не подключается: токены и компоненты
+        пишутся на CSS, чтобы не тянуть Angular-зависимости Taiga UI.
+      </Constraint>
+      <Constraint>
+        Клиент не считает деньги: все числа приходят строками из /check и только форматируются. Пересчёт
+        количества в рубли — подпись, а не источник истины; сервер получает целые лоты.
+      </Constraint>
+      <Constraint>
+        Токен MCP остаётся на сервере. Браузер обращается только к same-origin /check и /orders; секреты
+        в статику не попадают, CORS не открывается.
+      </Constraint>
+      <Constraint>
+        Тексты только фактические: «последствия», «оценка», «альтернатива». Слова «рекомендуем», «стоит»,
+        «лучше купить», «стоит подождать» запрещены grep-тестом во фронтенде и в ответах API.
+      </Constraint>
+      <Constraint>
+        /check не меняется. POST /orders — новый эндпоинт с собственной схемой; изменение /check или его
+        полей допускается только новой спекой.
+      </Constraint>
+      <Constraint>
+        Один счёт из запроса, песочница, без аутентификации пользователей и мультиаккаунтности: границы
+        те же, что в C-001.
+      </Constraint>
+      <Constraint>
+        Стоп-приказы, графики, сравнение сценариев, LLM-объяснения и журнал решений в C-002 не входят.
+      </Constraint>
+    </Constraints>
+
+    <NonGoals>
+      <NonGoal>LLM, агент оркестрации, текст объяснения и стриминг — C-003.</NonGoal>
+      <NonGoal>Модель, калибровка и порог по ожидаемой полезности — C-004.</NonGoal>
+      <NonGoal>Журнал решений, replay и shadow mode — C-005.</NonGoal>
+      <NonGoal>Стоп-приказы, тейк-профит и стоп-лосс: MCP их отдаёт, но C-001 их не считает.</NonGoal>
+      <NonGoal>Графики цены, стакан на экране и сравнение сценариев исполнения.</NonGoal>
+      <NonGoal>Ввод суммы в рублях как основной режим: количество задаётся в лотах, рубли — подпись.</NonGoal>
+      <NonGoal>Авторизация, несколько пользователей, продакшн-развёртывание.</NonGoal>
+      <NonGoal>Пиксельная копия приложения Т-Инвестиций: повторяем порядок шагов и токены, а не экран целиком.</NonGoal>
+    </NonGoals>
+
+    <Contract>
+      <Endpoint>POST /orders, Content-Type application/json, ответ application/json</Endpoint>
+      <Request>
+        accountId — строка, обязательна.
+        instrument — объект: ticker и classCode, либо instrumentUid; ровно один способ идентификации.
+        direction — buy или sell.
+        quantity — целое число лотов, больше нуля.
+        orderType — limit, market или bestprice.
+        price — строка-десятичная, обязательна при limit, запрещена при market и bestprice.
+        idempotencyKey — UUID, обязателен: повтор с тем же ключом возвращает тот же orderId.
+        confirmMarginTrade — boolean, по умолчанию false; true только при явном согласии клиента на непокрытую позицию.
+      </Request>
+      <Response>
+        contractVersion — целое, равно 1.
+        orderId — строка, идентификатор заявки на стороне брокера.
+        status — executionStatus из ответа MCP.
+        instrument — ticker, classCode, instrumentUid.
+        direction, quantity, orderType, price — эхо отправленной заявки.
+        executedLots, executedPrice, commission — из ответа MCP, строки или null, если ещё не исполнено.
+        createdAt — ISO-8601 UTC.
+        warnings — массив строк: деградации и замечания сервера.
+      </Response>
+      <ErrorEnvelope>
+        error — объект code, message, details. Коды: INVALID_REQUEST (422), PRICE_OUT_OF_BOUNDS (422),
+        INSTRUMENT_NOT_FOUND (404), ACCOUNT_NOT_FOUND (404), QUALIFICATION_RESTRICTED (403),
+        ORDER_REJECTED (409), MCP_TIMEOUT (504), MCP_UNAVAILABLE (503), INTERNAL (500).
+      </ErrorEnvelope>
+      <ScreenStates>
+        idle — форма заполнена, карточки нет, отправка недоступна.
+        checking — skeleton, кнопки заблокированы.
+        checked — карточка построена, отправка доступна, пока форма не изменилась.
+        stale — форма изменилась после проверки, отправка заблокирована, подсказка «проверьте заново».
+        sending — отправка идёт, повторное нажатие невозможно.
+        sent — orderId и статус, кнопка «Проверить ещё раз».
+        error — notification с кодом, текстом и кнопкой «Повторить»; числа предыдущей карточки не стираются.
+      </ScreenStates>
+      <Layout>
+        Форма: актив с поиском по тикеру, счёт, сегмент направления, сегмент типа, количество лотов с подписью
+        в рублях, цена с шагом тика и коридором стакана. Карточка: шапка со временем снимка, исполнение,
+        разложение IS, пять флагов, альтернатива с «Применить», warnings. Ширина 560 px, одна колонка,
+        на широком экране форма и карточка рядом.
+      </Layout>
+      <DesignTokens>
+        Акцент #ffdd2d, текст rgba(0,0,0,.8)/.54/.4, positive #00b92d, warning #ffdd2d, negative #f52222,
+        info #428bf9, фон карточек #fff, радиусы 8/10/12/24 px, сетка 4/8/12/16/24 px,
+        шрифт Inter с системным фолбэком. Источник — Taiga UI и брендовая тема tbank.ru.
+      </DesignTokens>
+    </Contract>
+
+    <AcceptanceCriteria>
+      <Criterion id="AC-UI-CARD">
+        vitest рендерит карточку на фикстуре ответа /check: пять флагов в фиксированном порядке, числа и единицы
+        совпадают с фикстурой, время снимка и предупреждения отображаются, estimated помечен.
+      </Criterion>
+      <Criterion id="AC-UI-FLOW">
+        vitest проверяет два шага: до проверки отправка недоступна; после проверки доступна; после изменения
+        любого поля — снова недоступна до повторной проверки; «Применить» подставляет p* и вызывает /check.
+      </Criterion>
+      <Criterion id="AC-UI-ERRORS">
+        vitest проверяет состояния checking, error и sent: skeleton, notification с кодом и «Повторить»,
+        orderId и статус после отправки.
+      </Criterion>
+      <Criterion id="AC-ORDERS-API">
+        pytest: POST /orders собирает аргументы invest_create_order точно (instrumentId TICKER_CLASSCODE, enum
+        направления и типа, price {"value"}, quantity лоты, timeInForce), повтор с тем же idempotencyKey не
+        отправляет вторую заявку, цена вне коридора стакана даёт 422, отказ брокера — 409, ответ проходит
+        валидацию схемы.
+      </Criterion>
+      <Criterion id="AC-LIVE">
+        Живой smoke: лимитная заявка RNFT на 1 лот создаётся в песочнице, orderId возвращается, заявка видна
+        в invest_get_orders, а исполненная — в портфеле.
+      </Criterion>
+      <Criterion id="AC-GREP">
+        grep-тест по frontend/ и шаблонам ответов не находит «рекомендуем», «стоит», «лучше купить»,
+        «стоит подождать» в любом регистре.
+      </Criterion>
+      <Criterion id="AC-LATENCY">
+        p95 времени от нажатия «Проверить» до отрисованной карточки не больше 2000 мс на 25 прогонах против
+        песочницы в торговые часы; серверный p95 /check остаётся не больше 1500 мс.
+      </Criterion>
+      <Criterion id="AC-A11Y">
+        Форма и карточка проходимы с клавиатуры, у полей есть подписи, ошибки объявляются aria-live,
+        контраст текста не ниже 4.5:1, severity различается значком и словом.
+      </Criterion>
+    </AcceptanceCriteria>
+
+    <AffectedAreas>
+      <Area>frontend/ — новое приложение React + Vite: форма, карточка, клиент API, токены, тесты vitest.</Area>
+      <Area>backend/app/api/ — маршрут POST /orders, схемы запроса и ответа, обработчики ошибок.</Area>
+      <Area>backend/app/service/ — сервис отправки: повторная проверка, идемпотентность, маппинг в MCP.</Area>
+      <Area>backend/app/mcp/ — аргументы invest_create_order и разбор ответа.</Area>
+      <Area>backend/tests/ — pytest на /orders и живой smoke отправки.</Area>
+      <Area>.grace/graph и .grace/verification — модули M-CHECK-UI, M-ORDER-SEND и их V-записи.</Area>
+      <Area>README, docs/verification — запуск фронтенда, экран и доказательства приёмки.</Area>
+    </AffectedAreas>
+
+    <VerificationIntent>
+      <Command>cd backend &amp;&amp; pytest -q tests/test_orders_api.py tests/test_order_service.py</Command>
+      <Command>cd frontend &amp;&amp; npx vitest run</Command>
+      <Command>cd backend &amp;&amp; python3 -m app.tools.live_order --output artifacts/live-order-c002.json</Command>
+      <Command>python3 scripts/check_no_advice.py</Command>
+      <Scenario>Карточка на фикстуре: пять флагов, IS и альтернатива совпадают с ответом /check.</Scenario>
+      <Scenario>Два шага: изменение формы после проверки блокирует отправку.</Scenario>
+      <Scenario>Повтор POST /orders с тем же idempotencyKey возвращает тот же orderId без второй заявки.</Scenario>
+      <Scenario>Живая лимитная заявка RNFT 1 лот: orderId есть, заявка видна в invest_get_orders.</Scenario>
+    </VerificationIntent>
+  </C-002-ORDER-SCREEN>
+</GraceChangeSpec>

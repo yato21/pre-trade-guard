@@ -12,7 +12,7 @@ import httpx
 import pytest
 
 from app.config import Settings
-from app.mcp.client import MCPClient, MCPError, MCPTimeout, MCPUnavailable
+from app.mcp.client import MCPClient, MCPError, MCPThrottled, MCPTimeout, MCPUnavailable
 
 Handler = Callable[[httpx.Request], Awaitable[httpx.Response]]
 
@@ -247,3 +247,39 @@ async def test_session_id_from_initialize_is_sent_back() -> None:
     assert headers[0].get("mcp-session-id") is None
     assert headers[-1].get("mcp-session-id") == "sess-123"
     assert headers[-1].get("mcp-protocol-version")
+
+
+async def test_rate_limit_is_retried_with_pause() -> None:
+    attempts = {"n": 0}
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        if body["method"] == "initialize":
+            return httpx.Response(200, json={"jsonrpc": "2.0", "id": body["id"], "result": {"capabilities": {}}})
+        if body["method"] == "notifications/initialized":
+            return httpx.Response(202, json={})
+        attempts["n"] += 1
+        if attempts["n"] < 3:
+            return httpx.Response(429, headers={"retry-after": "0.01"}, json={"error": "too many"})
+        return rpc_result({"ok": True})
+
+    client, _ = make_client(handler)
+    result = await client.call_tool("invest_get_user_info", {})
+
+    assert result.data == {"ok": True}
+    assert attempts["n"] == 3
+
+
+async def test_rate_limit_exhausts_retries() -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        if body["method"] == "initialize":
+            return httpx.Response(200, json={"jsonrpc": "2.0", "id": body["id"], "result": {"capabilities": {}}})
+        if body["method"] == "notifications/initialized":
+            return httpx.Response(202, json={})
+        return httpx.Response(429, headers={"retry-after": "0.01"}, json={"error": "too many"})
+
+    client, _ = make_client(handler)
+
+    with pytest.raises(MCPThrottled):
+        await client.call_tool("invest_get_user_info", {})
