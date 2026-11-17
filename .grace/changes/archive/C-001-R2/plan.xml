@@ -1,4 +1,4 @@
-<GraceChangePlan graceVersion="4.0" status="approved">
+<GraceChangePlan graceVersion="4.0" status="applied">
   <C-001-R2>
     <IntentSummary>
       Собрать расчётное ядро pre-trade guard по утверждённой спеке C-001-R2 (замещает C-001, отличие — Python 3.13 и Node.js 24): от каркаса backend и контракта

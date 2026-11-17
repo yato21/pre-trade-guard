@@ -1,4 +1,4 @@
-<GraceChangeSpec graceVersion="4.0" status="approved">
+<GraceChangeSpec graceVersion="4.0" status="applied">
   <C-001-R2>
     <Summary>
       Ядро API pre-trade guard: асинхронный клиент T-Invest MCP, нормализованный рыночный и счётный снимок,
