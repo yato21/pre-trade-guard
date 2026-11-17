@@ -2,6 +2,12 @@ export type Direction = "buy" | "sell";
 export type OrderType = "limit" | "market" | "bestprice";
 export type Severity = "ok" | "info" | "warning";
 
+export interface SourceRef {
+  tool: string;
+  at: string;
+  cached: boolean;
+}
+
 export interface InstrumentRef {
   ticker?: string;
   classCode?: string;
@@ -76,7 +82,7 @@ export interface Flag {
   severity: Severity;
   values: Record<string, string | number>;
   message: string;
-  sources: { tool: string; at: string; cached: boolean }[];
+  sources: SourceRef[];
   estimated: boolean;
 }
 
@@ -91,11 +97,17 @@ export interface CheckResponse {
   execution: { asIs: AsIsExecution; is: IsExecution };
   alternative?: Alternative | null;
   flags: Flag[];
-  sources: { tool: string; at: string; cached: boolean }[];
+  sources: SourceRef[];
   warnings: string[];
 }
 
-export interface OrderRequest extends CheckRequest {
+export interface OrderRequest {
+  accountId: string;
+  instrument: InstrumentRef;
+  direction: Direction;
+  quantity: number;
+  orderType: OrderType;
+  price?: string;
   idempotencyKey: string;
   confirmMarginTrade?: boolean;
 }

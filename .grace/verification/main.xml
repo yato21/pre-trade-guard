@@ -109,9 +109,9 @@
       <Scenario>Состояния checking, error и sent показывают skeleton, код ошибки и orderId</Scenario>
       <TestFiles>
         <File>frontend/src/App.test.tsx</File>
-        <File>frontend/src/components/CheckCard.test.tsx</File>
+        <File>frontend/src/components/CheckCard/CheckCard.test.tsx</File>
         <File>frontend/src/components/OrderForm.test.tsx</File>
-        <File>frontend/src/flow/useCheckFlow.test.ts</File>
+        <File>frontend/src/hooks/useCheckFlow.test.ts</File>
       </TestFiles>
     </V-M-CHECK-UI>
   </VD-MAIN>

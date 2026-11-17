@@ -1,11 +1,10 @@
 import { useMemo } from "react";
 
-import Button from "./ui/Button";
+import Button from "./components/ui/Button";
 
 import CheckCard from "./components/CheckCard";
 import OrderForm from "./components/OrderForm";
-import { useCheckFlow } from "./flow/useCheckFlow";
-import "./styles/tokens.css";
+import { useCheckFlow } from "./hooks/useCheckFlow";
 import "./App.css";
 
 export default function App(): React.ReactElement {

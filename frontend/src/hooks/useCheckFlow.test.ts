@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "../api/client";
 import type { CheckResponse } from "../api/types";
-import { accountLabel, buildCheckRequest, useCheckFlow, validateForm } from "./useCheckFlow";
+import { useCheckFlow } from "./useCheckFlow";
 
 const check = { contractVersion: 1, requestId: "r", flags: [], warnings: [] } as unknown as CheckResponse;
 
@@ -106,46 +106,5 @@ describe("useCheckFlow", () => {
     failing.mockResolvedValue(check);
     await act(() => result.current.retry());
     expect(result.current.status).toBe("checked");
-  });
-});
-
-describe("account labels", () => {
-  it("replaces the broker enum with a human label", () => {
-    expect(accountLabel({ id: "a", name: "ACCOUNT_TYPE_TINKOFF", type: "ACCOUNT_TYPE_TINKOFF", status: "OPEN" })).toBe(
-      "Брокерский счёт",
-    );
-    expect(accountLabel({ id: "a", name: "Мой счёт", type: "ACCOUNT_TYPE_TINKOFF_IIS", status: "OPEN" })).toBe("ИИС");
-  });
-});
-
-describe("form validation", () => {
-  const base = {
-    ticker: "RNFT",
-    classCode: "TQBR",
-    accountId: "acc-1",
-    direction: "buy" as const,
-    orderType: "market" as const,
-    quantity: 1,
-    price: "",
-  };
-
-  it("requires a whole number of lots", () => {
-    expect(validateForm({ ...base, quantity: "" }).quantity).toBeTruthy();
-    expect(validateForm({ ...base, quantity: 1.5 }).quantity).toBeTruthy();
-    expect(validateForm({ ...base, quantity: 2 }).quantity).toBeUndefined();
-  });
-
-  it("requires a price only for a limit order", () => {
-    expect(validateForm({ ...base, orderType: "limit" }).price).toBeTruthy();
-    expect(validateForm({ ...base, orderType: "limit", price: "87.6" }).price).toBeUndefined();
-    expect(validateForm({ ...base, orderType: "bestprice", price: "" }).price).toBeUndefined();
-  });
-
-  it("builds a contract request with classCode from the ticker", () => {
-    const request = buildCheckRequest({ ...base, ticker: "sber", classCode: "" });
-
-    expect(request.instrument).toEqual({ ticker: "SBER", classCode: "TQBR" });
-    expect(request.quantity).toBe(1);
-    expect("price" in request).toBe(false);
   });
 });

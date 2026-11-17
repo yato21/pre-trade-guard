@@ -1,23 +1,22 @@
 import { useId } from "react";
 import type { ChangeEvent, ReactElement } from "react";
 
-import Button from "../ui/Button";
-import Combobox from "../ui/Combobox";
-import Field from "../ui/Field";
-import SegmentedControl from "../ui/SegmentedControl";
-import Select from "../ui/Select";
-import TextInput from "../ui/TextInput";
+import {
+  DIRECTION_OPTIONS,
+  ORDER_TYPE_OPTIONS,
+  TICKERS,
+  classCodeFor,
+  type OrderFormValue,
+} from "../domain/order";
+import Button from "./ui/Button";
+import Combobox from "./ui/Combobox";
+import Field from "./ui/Field";
+import SegmentedControl from "./ui/SegmentedControl";
+import Select from "./ui/Select";
+import TextInput from "./ui/TextInput";
 import "./OrderForm.css";
 
-export interface OrderFormValue {
-  ticker: string;
-  classCode: string;
-  accountId: string;
-  direction: "buy" | "sell";
-  orderType: "limit" | "market" | "bestprice";
-  quantity: number | "";
-  price: string;
-}
+export type { OrderFormValue };
 
 export interface OrderFormProps {
   value: OrderFormValue;
@@ -27,25 +26,6 @@ export interface OrderFormProps {
   onChange: (patch: Partial<OrderFormValue>) => void;
   onCheck: () => void;
 }
-
-const TQBR_TICKERS = ["RNFT", "SBER", "GAZP"] as const;
-
-const TICKER_CLASS_CODES: Record<string, string> = {
-  RNFT: "TQBR",
-  SBER: "TQBR",
-  GAZP: "TQBR",
-};
-
-const DIRECTIONS = [
-  { value: "buy" as const, label: "Купить" },
-  { value: "sell" as const, label: "Продать" },
-];
-
-const ORDER_TYPES = [
-  { value: "limit" as const, label: "Лимитная" },
-  { value: "market" as const, label: "Рыночная" },
-  { value: "bestprice" as const, label: "Лучшая цена" },
-];
 
 function parseQuantity(raw: string): number | "" {
   if (raw.trim() === "") {
@@ -116,7 +96,7 @@ export default function OrderForm({
       .join(" ") || undefined;
 
   function handleTickerChange(ticker: string) {
-    const classCode = TICKER_CLASS_CODES[ticker.trim().toUpperCase()];
+    const classCode = classCodeFor(ticker);
     onChange(classCode === undefined ? { ticker } : { ticker, classCode });
   }
 
@@ -156,7 +136,7 @@ export default function OrderForm({
         <Combobox
           id={tickerId}
           value={value.ticker}
-          options={TQBR_TICKERS.map((ticker) => ({ value: ticker, hint: "TQBR" }))}
+          options={TICKERS.map((item) => ({ value: item.ticker, hint: item.classCode }))}
           onChange={handleTickerChange}
           disabled={disabled}
           invalid={Boolean(errors.ticker)}
@@ -194,7 +174,7 @@ export default function OrderForm({
         <SegmentedControl
           label="Направление"
           value={value.direction}
-          options={DIRECTIONS}
+          options={DIRECTION_OPTIONS}
           onChange={handleDirectionChange}
           disabled={disabled}
           describedBy={errors.direction ? directionErrorId : undefined}
@@ -205,7 +185,7 @@ export default function OrderForm({
         <SegmentedControl
           label="Тип заявки"
           value={value.orderType}
-          options={ORDER_TYPES}
+          options={ORDER_TYPE_OPTIONS}
           onChange={handleOrderTypeChange}
           disabled={disabled}
           describedBy={errors.orderType ? orderTypeErrorId : undefined}

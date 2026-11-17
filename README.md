@@ -24,7 +24,12 @@ backend/
   artifacts/             замеры латентности, живой смоук и живая заявка
   pyproject.toml         Python 3.13, FastAPI, pydantic, httpx, structlog, pytest
 frontend/
-  src/                   React-экран: форма, карточка флагов, поток проверка → отправка
+  src/api/               HTTP-клиент и типы контрактов /check, /orders, /accounts
+  src/domain/            чистые правила: тикеры, счета, валидация, подписи, флаги
+  src/hooks/             оркестрация проверки и отправки
+  src/components/ui/     примитивы дизайн-системы: Button, Field, Select, Combobox
+  src/components/CheckCard/  карточка последствий и её секции
+  src/components/OrderForm.tsx  форма заявки
   package.json           React 19, Vite, TypeScript, vitest, Testing Library
 src/
   tinvest_mcp.py         CLI к T-Invest MCP: list / call / info

@@ -1,8 +1,8 @@
 import { cleanup, render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import CheckCard from "../components/CheckCard";
-import { checkFixture } from "../test/fixtures/check";
+import CheckCard from "./CheckCard";
+import { checkFixture } from "../../test/fixtures/check";
 
 function percentile(values: number[], ratio: number): number {
   const sorted = [...values].sort((a, b) => a - b);

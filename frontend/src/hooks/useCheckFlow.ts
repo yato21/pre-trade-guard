@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError, listAccounts, postCheck, postOrder } from "../api/client";
-import type { Account, CheckRequest, CheckResponse, OrderResponse } from "../api/types";
-import type { OrderFormValue } from "../components/OrderForm";
+import type { Account, CheckRequest, CheckResponse, OrderRequest, OrderResponse } from "../api/types";
+import { accountLabel } from "../domain/account";
+import { DEFAULT_FORM, buildCheckRequest, classCodeFor, validateForm, type OrderFormValue } from "../domain/order";
 
 export type FlowStatus = "idle" | "checking" | "checked" | "stale" | "sending" | "sent" | "error";
 
@@ -14,7 +15,7 @@ export interface FlowError {
 export interface CheckApi {
   listAccounts: () => Promise<Account[]>;
   postCheck: (body: CheckRequest) => Promise<CheckResponse>;
-  postOrder: (body: CheckRequest & { idempotencyKey: string }) => Promise<OrderResponse>;
+  postOrder: (body: OrderRequest) => Promise<OrderResponse>;
 }
 
 export interface UseCheckFlowResult {
@@ -33,72 +34,9 @@ export interface UseCheckFlowResult {
   retry: () => Promise<void>;
 }
 
-const DEFAULT_FORM: OrderFormValue = {
-  ticker: "RNFT",
-  classCode: "TQBR",
-  accountId: "",
-  direction: "buy",
-  orderType: "market",
-  quantity: 10,
-  price: "",
-};
-
-const TICKER_CLASS_CODES: Record<string, string> = { RNFT: "TQBR", SBER: "TQBR", GAZP: "TQBR" };
-
-const ACCOUNT_LABELS: Record<string, string> = {
-  ACCOUNT_TYPE_TINKOFF: "Брокерский счёт",
-  ACCOUNT_TYPE_TINKOFF_IIS: "ИИС",
-  ACCOUNT_TYPE_TINKOFF_IIA: "ИИА",
-};
-
-export function accountLabel(account: Account): string {
-  const mapped = ACCOUNT_LABELS[account.type];
-  if (mapped) {
-    return mapped;
-  }
-  return account.name && account.name !== account.type ? account.name : "Счёт";
-}
-
 function newKey(): string {
   const generator = globalThis.crypto?.randomUUID;
   return generator ? generator.call(globalThis.crypto) : `key-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-}
-
-export function validateForm(form: OrderFormValue): Partial<Record<keyof OrderFormValue, string>> {
-  const errors: Partial<Record<keyof OrderFormValue, string>> = {};
-  if (!form.ticker.trim()) {
-    errors.ticker = "Укажите тикер.";
-  }
-  if (!form.accountId) {
-    errors.accountId = "Выберите счёт.";
-  }
-  if (form.quantity === "" || !Number.isInteger(Number(form.quantity)) || Number(form.quantity) < 1) {
-    errors.quantity = "Количество — целое число лотов, не меньше одного.";
-  }
-  if (form.orderType === "limit") {
-    const price = form.price.trim().replace(",", ".");
-    if (!price) {
-      errors.price = "Укажите цену лимитной заявки.";
-    } else if (!/^\d+(\.\d{1,4})?$/.test(price) || Number(price) <= 0) {
-      errors.price = "Цена — положительное число, не больше четырёх знаков.";
-    }
-  }
-  return errors;
-}
-
-export function buildCheckRequest(form: OrderFormValue): CheckRequest {
-  const ticker = form.ticker.trim().toUpperCase();
-  const request: CheckRequest = {
-    accountId: form.accountId,
-    instrument: { ticker, classCode: TICKER_CLASS_CODES[ticker] ?? form.classCode.trim().toUpperCase() },
-    direction: form.direction,
-    quantity: Number(form.quantity),
-    orderType: form.orderType,
-  };
-  if (form.orderType === "limit") {
-    request.price = form.price.trim().replace(",", ".");
-  }
-  return request;
 }
 
 export function useCheckFlow(api: Partial<CheckApi> = {}): UseCheckFlowResult {
@@ -138,9 +76,9 @@ export function useCheckFlow(api: Partial<CheckApi> = {}): UseCheckFlowResult {
     setForm((previous) => {
       const next = { ...previous, ...patch };
       if (patch.ticker !== undefined) {
-        const ticker = patch.ticker.trim().toUpperCase();
-        if (TICKER_CLASS_CODES[ticker]) {
-          next.classCode = TICKER_CLASS_CODES[ticker];
+        const classCode = classCodeFor(patch.ticker);
+        if (classCode) {
+          next.classCode = classCode;
         }
       }
       return next;
