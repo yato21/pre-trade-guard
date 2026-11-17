@@ -1,0 +1,105 @@
+# START_MODULE_CONTRACT
+#   PURPOSE: Разложить implementation shortfall на задержку, влияние, неисполнение, комиссию и тайминг.
+#   SCOPE: delayBps, impactBps, opportunityBps, feesBps, timingBps, totalBps, totalRub по формуле спеки.
+#           Проход по стакану — в M-WALK-THE-BOOK, вероятность исполнения — в M-EXECUTION-ALTERNATIVES.
+#   DEPENDS: M-WALK-THE-BOOK
+#   LINKS: M-IS-DECOMPOSITION, V-M-IS-DECOMPOSITION
+# END_MODULE_CONTRACT
+#
+# START_MODULE_MAP
+#   BPS - множитель базисных пунктов
+#   ZERO - нулевая величина
+#   IsBreakdown - компоненты IS и итог в базисных пунктах и рублях
+#   decompose_is - разложить издержки заявки на компоненты
+#   total_cost_rub - итоговые издержки в рублях
+# END_MODULE_MAP
+"""Разложение implementation shortfall.
+
+Компоненты считаются от середины стакана на момент снимка. Для продажи знак каждого компонента
+инвертируется так, чтобы положительное значение всегда означало издержки, а не выгоду.
+timingBps в pre-trade равен нулю по построению: это место для post-trade C-005.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import Literal
+
+from app.execution.book import BPS, ZERO, WalkResult
+
+Side = Literal["buy", "sell"]
+
+
+# START_CONTRACT: IsBreakdown
+#   PURPOSE: Хранить компоненты IS и их сумму.
+#   INPUTS: { delay_bps: Decimal, impact_bps: Decimal, opportunity_bps: Decimal, fees_bps: Decimal,
+#             timing_bps: Decimal, total_bps: Decimal, total_rub: Decimal }
+#   OUTPUTS: { IsBreakdown - разложение }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: IsBreakdown
+@dataclass(frozen=True)
+class IsBreakdown:
+    delay_bps: Decimal
+    impact_bps: Decimal
+    opportunity_bps: Decimal
+    fees_bps: Decimal
+    timing_bps: Decimal
+    total_bps: Decimal
+    total_rub: Decimal
+
+
+# START_CONTRACT: total_cost_rub
+#   PURPOSE: Перевести базисные пункты в рубли издержек по номиналу заявки.
+#   INPUTS: { total_bps: Decimal, quantity: Decimal - лоты, mid: Decimal - середина стакана }
+#   OUTPUTS: { Decimal - издержки в рублях }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: total_cost_rub
+def total_cost_rub(total_bps: Decimal, quantity: Decimal, mid: Decimal) -> Decimal:
+    return total_bps / BPS * quantity * mid
+
+
+# START_CONTRACT: decompose_is
+#   PURPOSE: Посчитать компоненты IS по формуле спеки и проверить инвариант суммы.
+#   INPUTS: { mid: Decimal - середина на снимке, first_price: Decimal - цена первого задетого уровня,
+#             walk: WalkResult - результат прохода, quantity: Decimal - объём заявки,
+#             fee: Decimal - комиссия в рублях, side: buy | sell }
+#   OUTPUTS: { IsBreakdown - компоненты и итог }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: decompose_is
+def decompose_is(
+    *,
+    mid: Decimal,
+    first_price: Decimal,
+    walk: WalkResult,
+    quantity: Decimal,
+    fee: Decimal,
+    side: Side,
+) -> IsBreakdown:
+    if mid <= ZERO:
+        raise ValueError(f"Середина стакана должна быть положительной, получено {mid}")
+    if quantity <= ZERO:
+        raise ValueError(f"Объём заявки должен быть положительным, получено {quantity}")
+    if side not in ("buy", "sell"):
+        raise ValueError(f"Неизвестная сторона заявки: {side}")
+
+    sign = Decimal(1) if side == "buy" else Decimal(-1)
+    delay_bps = sign * BPS * (first_price - mid) / mid
+    impact_bps = sign * BPS * (walk.vwap - first_price) / mid
+
+    uncovered = (quantity - walk.filled_lots) / quantity
+    opportunity_bps = uncovered * walk.impact_extra_bps
+
+    fees_bps = BPS * fee / (quantity * mid)
+    timing_bps = ZERO
+
+    total_bps = delay_bps + impact_bps + opportunity_bps + fees_bps + timing_bps
+    return IsBreakdown(
+        delay_bps=delay_bps,
+        impact_bps=impact_bps,
+        opportunity_bps=opportunity_bps,
+        fees_bps=fees_bps,
+        timing_bps=timing_bps,
+        total_bps=total_bps,
+        total_rub=total_cost_rub(total_bps, quantity, mid),
+    )
