@@ -1,0 +1,505 @@
+# START_MODULE_CONTRACT
+#   PURPOSE: Нормализовать счётные данные MCP: портфель, маржу, риск-ставки, комиссию, сектор, события, профиль.
+#   SCOPE: Разбор invest_get_portfolio, invest_get_broker_account_margin, invest_get_risk_rates,
+#           invest_get_order_price, invest_get_asset, invest_get_brand, invest_get_dividends,
+#           invest_get_bond_events, invest_get_user_info. Расчёт концентрации и ГО — в других модулях.
+#   DEPENDS: M-MCP-CLIENT, M-MARKET-SNAPSHOT
+#   LINKS: M-ACCOUNT-SNAPSHOT, V-M-ACCOUNT-SNAPSHOT
+# END_MODULE_CONTRACT
+#
+# START_MODULE_MAP
+#   Position - позиция портфеля с Decimal-количеством и текущей ценой
+#   Portfolio - счёт и позиции
+#   parse_portfolio - портфель MCP в Decimal
+#   MarginMetrics - ликвидный портфель, начальная и минимальная маржа, достаточность, недостача
+#   parse_margin - метрики маржи
+#   RiskRate - ставка long и short для категории риска
+#   parse_risk_rates - список ставок из ответа MCP
+#   select_risk_rate - ставка по riskLevelCode клиента либо наибольшая long с estimated
+#   OrderPrice - комиссия и НКД из invest_get_order_price
+#   parse_order_price - комиссия и НКД
+#   parse_sector - сектор из invest_get_asset и invest_get_brand
+#   DividendEvent - дивиденд с датой выплаты
+#   parse_dividends - дивиденды, пустой список допустим
+#   BondEvent - событие облигации
+#   parse_bond_events - события облигации, пустой список допустим
+#   Profile - квалификационный статус и допустимые классы инструментов
+#   parse_profile - профиль пользователя
+#   AccountSnapshot - полный счётный снимок
+#   build_account_snapshot - собрать снимок из MCP
+#   days_until - ближайшее событие в пределах горизонта в днях
+#   AccountError - счётные данные непригодны
+# END_MODULE_MAP
+"""Счётный снимок.
+
+Правило то же, что в рыночном слое: MCP отдаёт Quotation, ядро считает в Decimal.
+Отсутствие сектора, событий или риск-ставки не выдумывается: поле остаётся пустым,
+а вызывающий код помечает соответствующий флаг estimated.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Any, Iterable, Mapping, Sequence
+
+from app.market.snapshot import MarketError, UnsupportedInstrumentClass, parse_quotation
+
+ZERO = Decimal(0)
+
+
+class AccountError(RuntimeError):
+    """Счётные данные непригодны: нет портфеля, битые числа, отсутствует счёт."""
+
+
+# START_CONTRACT: Position
+#   PURPOSE: Описать позицию портфеля в Decimal.
+#   INPUTS: { instrument_uid: str, ticker: str, class_code: str, quantity: Decimal,
+#             current_price: Decimal, instrument_type: str, blocked: bool }
+#   OUTPUTS: { Position - позиция }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: Position
+@dataclass(frozen=True)
+class Position:
+    instrument_uid: str
+    ticker: str
+    class_code: str
+    quantity: Decimal
+    current_price: Decimal
+    instrument_type: str
+    blocked: bool = False
+
+    @property
+    def value(self) -> Decimal:
+        return self.quantity * self.current_price
+
+
+# START_CONTRACT: Portfolio
+#   PURPOSE: Держать счёт и позиции вместе с итогами по классам активов.
+#   INPUTS: { account_id: str, positions: tuple[Position, ...], total_shares: Decimal,
+#             total_bonds: Decimal, total_currencies: Decimal }
+#   OUTPUTS: { Portfolio - портфель }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: Portfolio
+@dataclass(frozen=True)
+class Portfolio:
+    account_id: str
+    positions: tuple[Position, ...]
+    total_shares: Decimal
+    total_bonds: Decimal
+    total_currencies: Decimal
+
+    def position_for(self, instrument_uid: str) -> Position | None:
+        for position in self.positions:
+            if position.instrument_uid == instrument_uid:
+                return position
+        return None
+
+
+# START_CONTRACT: parse_portfolio
+#   PURPOSE: Разобрать портфель MCP: позиции, количества и текущие цены в Decimal.
+#   INPUTS: { payload: Mapping - ответ invest_get_portfolio, account_id: str | None - ожидаемый счёт }
+#   OUTPUTS: { Portfolio - портфель }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: parse_portfolio
+def parse_portfolio(payload: Mapping[str, Any], account_id: str | None = None) -> Portfolio:
+    if not payload:
+        raise AccountError("Пустой ответ портфеля")
+    raw_positions = payload.get("positions") or []
+    positions: list[Position] = []
+    for raw in raw_positions:
+        quantity = parse_quotation(raw.get("quantity", 0))
+        price = parse_quotation(raw.get("currentPrice", raw.get("currentPriceNano", 0)))
+        instrument_type = str(raw.get("instrumentType") or "share").lower()
+        if instrument_type in {"currency", "money"}:
+            continue
+        positions.append(
+            Position(
+                instrument_uid=str(raw.get("instrumentUid") or raw.get("uid") or ""),
+                ticker=str(raw.get("ticker") or ""),
+                class_code=str(raw.get("classCode") or ""),
+                quantity=quantity,
+                current_price=price,
+                instrument_type=instrument_type,
+                blocked=bool(raw.get("blocked", False)),
+            )
+        )
+    resolved_account = str(payload.get("accountId") or account_id or "")
+    if not resolved_account:
+        raise AccountError("В ответе портфеля и в запросе нет accountId")
+    return Portfolio(
+        account_id=resolved_account,
+        positions=tuple(positions),
+        total_shares=parse_quotation(payload.get("totalAmountShares", 0)),
+        total_bonds=parse_quotation(payload.get("totalAmountBonds", 0)),
+        total_currencies=parse_quotation(payload.get("totalAmountCurrencies", 0)),
+    )
+
+
+# START_CONTRACT: MarginMetrics
+#   PURPOSE: Хранить метрики маржи, по которым считается флаг margin.
+#   INPUTS: { liquid_portfolio: Decimal, starting_margin: Decimal, minimal_margin: Decimal,
+#             sufficiency_level: Decimal, missing_funds: Decimal }
+#   OUTPUTS: { MarginMetrics - метрики }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: MarginMetrics
+@dataclass(frozen=True)
+class MarginMetrics:
+    liquid_portfolio: Decimal
+    starting_margin: Decimal
+    minimal_margin: Decimal
+    sufficiency_level: Decimal
+    missing_funds: Decimal
+
+    @property
+    def needs_margin(self) -> bool:
+        return self.starting_margin > ZERO
+
+    def sufficiency_after(self, delta_margin: Decimal) -> Decimal | None:
+        total = self.starting_margin + delta_margin
+        if total <= ZERO:
+            return None
+        return self.liquid_portfolio / total
+
+
+# START_CONTRACT: parse_margin
+#   PURPOSE: Разобрать метрики маржи из invest_get_broker_account_margin.
+#   INPUTS: { payload: Mapping - ответ MCP }
+#   OUTPUTS: { MarginMetrics - метрики }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: parse_margin
+def parse_margin(payload: Mapping[str, Any]) -> MarginMetrics:
+    if not payload:
+        raise AccountError("Пустой ответ метрик маржи")
+    return MarginMetrics(
+        liquid_portfolio=parse_quotation(payload.get("liquidPortfolio", 0)),
+        starting_margin=parse_quotation(payload.get("startingMargin", 0)),
+        minimal_margin=parse_quotation(payload.get("minimalMargin", 0)),
+        sufficiency_level=parse_quotation(payload.get("fundsSufficiencyLevel", 0)),
+        missing_funds=parse_quotation(payload.get("amountOfMissingFunds", 0)),
+    )
+
+
+@dataclass(frozen=True)
+class RiskRate:
+    risk_level_code: str
+    long_rate: Decimal
+    short_rate: Decimal
+    max_lots: int | None = None
+
+
+# START_CONTRACT: parse_risk_rates
+#   PURPOSE: Разобрать список риск-ставок по категориям риска.
+#   INPUTS: { payload: Mapping - ответ invest_get_risk_rates }
+#   OUTPUTS: { tuple[RiskRate, ...] - ставки }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: parse_risk_rates
+def parse_risk_rates(payload: Mapping[str, Any]) -> tuple[RiskRate, ...]:
+    raw_rates = payload.get("rates") or payload.get("instruments") or []
+    rates: list[RiskRate] = []
+    for raw in raw_rates:
+        long_rate = parse_quotation(raw.get("longRiskRate", raw.get("long", 0)))
+        short_rate = parse_quotation(raw.get("shortRiskRate", raw.get("short", 0)))
+        max_lots = raw.get("maxLots")
+        rates.append(
+            RiskRate(
+                risk_level_code=str(raw.get("riskLevelCode") or ""),
+                long_rate=long_rate,
+                short_rate=short_rate,
+                max_lots=int(max_lots) if max_lots is not None else None,
+            )
+        )
+    return tuple(rates)
+
+
+# START_CONTRACT: select_risk_rate
+#   PURPOSE: Выбрать ставку по категории риска клиента; при пустой категории — наибольшую long с estimated.
+#   INPUTS: { rates: Sequence[RiskRate], risk_level_code: str - категория клиента }
+#   OUTPUTS: { tuple[RiskRate | None, bool] - ставка и признак оценки }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: select_risk_rate
+def select_risk_rate(rates: Sequence[RiskRate], risk_level_code: str) -> tuple[RiskRate | None, bool]:
+    if not rates:
+        return None, True
+    if risk_level_code:
+        for rate in rates:
+            if rate.risk_level_code == risk_level_code:
+                return rate, False
+    worst = max(rates, key=lambda rate: rate.long_rate)
+    return worst, True
+
+
+@dataclass(frozen=True)
+class OrderPrice:
+    commission: Decimal
+    aci: Decimal | None = None
+
+
+# START_CONTRACT: parse_order_price
+#   PURPOSE: Достать комиссию и, для облигаций, НКД из invest_get_order_price.
+#   INPUTS: { payload: Mapping - ответ MCP }
+#   OUTPUTS: { OrderPrice - комиссия и НКД }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: parse_order_price
+def parse_order_price(payload: Mapping[str, Any]) -> OrderPrice:
+    if not payload:
+        raise AccountError("Пустой ответ цены заявки")
+    commission_raw = payload.get("commission") or payload.get("executionCommission") or 0
+    aci_raw = payload.get("aci") or payload.get("accruedInterest")
+    aci = parse_quotation(aci_raw) if aci_raw not in (None, "") else None
+    return OrderPrice(commission=parse_quotation(commission_raw), aci=aci)
+
+
+# START_CONTRACT: parse_sector
+#   PURPOSE: Достать сектор бумаги из ответов invest_get_asset и invest_get_brand.
+#   INPUTS: { asset: Mapping | None, brand: Mapping | None }
+#   OUTPUTS: { str | None - сектор или None, если данных нет }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: parse_sector
+def parse_sector(asset: Mapping[str, Any] | None, brand: Mapping[str, Any] | None) -> str | None:
+    for payload, key in ((brand, "brand"), (asset, "asset")):
+        if not payload:
+            continue
+        nested = payload.get(key) if isinstance(payload.get(key), Mapping) else payload
+        sector = nested.get("sector") or nested.get("sectorName")
+        if sector:
+            return str(sector)
+    return None
+
+
+@dataclass(frozen=True)
+class DividendEvent:
+    payment_date: date | None
+    net: Decimal | None
+
+
+# START_CONTRACT: parse_dividends
+#   PURPOSE: Разобрать дивиденды по акции; пустой список — нормальный случай.
+#   INPUTS: { payload: Mapping - ответ invest_get_dividends }
+#   OUTPUTS: { tuple[DividendEvent, ...] - дивиденды }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: parse_dividends
+def parse_dividends(payload: Mapping[str, Any]) -> tuple[DividendEvent, ...]:
+    events = []
+    for raw in payload.get("dividends") or []:
+        net_raw = raw.get("dividendNet") or raw.get("net")
+        events.append(
+            DividendEvent(
+                payment_date=_parse_date(raw.get("paymentDate") or raw.get("date")),
+                net=parse_quotation(net_raw) if net_raw not in (None, "", 0) else None,
+            )
+        )
+    return tuple(events)
+
+
+@dataclass(frozen=True)
+class BondEvent:
+    kind: str
+    at: date | None
+
+
+# START_CONTRACT: parse_bond_events
+#   PURPOSE: Разобрать события облигации; пустой список — нормальный случай.
+#   INPUTS: { payload: Mapping - ответ invest_get_bond_events }
+#   OUTPUTS: { tuple[BondEvent, ...] - события }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: parse_bond_events
+def parse_bond_events(payload: Mapping[str, Any]) -> tuple[BondEvent, ...]:
+    raw_events = payload.get("events") or payload.get("bondEvents") or []
+    return tuple(
+        BondEvent(
+            kind=str(raw.get("eventType") or raw.get("type") or "unknown"),
+            at=_parse_date(raw.get("date") or raw.get("eventDate")),
+        )
+        for raw in raw_events
+    )
+
+
+@dataclass(frozen=True)
+class Profile:
+    qual_status: str | None
+    qualified_for: tuple[str, ...]
+
+    def may_trade(self, instrument_kind: str) -> bool | None:
+        if self.qual_status is None:
+            return None
+        if not self.qualified_for:
+            return True
+        return instrument_kind in self.qualified_for
+
+
+# START_CONTRACT: parse_profile
+#   PURPOSE: Разобрать квалификационный статус и допустимые классы инструментов.
+#   INPUTS: { payload: Mapping - ответ invest_get_user_info }
+#   OUTPUTS: { Profile - профиль }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: parse_profile
+def parse_profile(payload: Mapping[str, Any]) -> Profile:
+    status = payload.get("qualStatus") or payload.get("qualifiedStatus")
+    allowed = payload.get("qualifiedForWorkWith") or payload.get("qualifiedFor") or []
+    return Profile(
+        qual_status=str(status) if status else None,
+        qualified_for=tuple(str(item).lower() for item in allowed),
+    )
+
+
+@dataclass(frozen=True)
+class AccountSnapshot:
+    portfolio: Portfolio
+    margin: MarginMetrics
+    risk_rate: RiskRate | None
+    risk_rate_estimated: bool
+    order_price: OrderPrice
+    sector: str | None
+    dividends: tuple[DividendEvent, ...]
+    bond_events: tuple[BondEvent, ...]
+    profile: Profile
+    warnings: tuple[str, ...] = field(default_factory=tuple)
+    sources: tuple[Mapping[str, Any], ...] = field(default_factory=tuple)
+
+
+# START_CONTRACT: build_account_snapshot
+#   PURPOSE: Собрать счётный снимок из MCP: портфель, маржа, ставка, комиссия, сектор, календарь, профиль.
+#   INPUTS: { client: MCPClient, account_id: str, ticker: str, class_code: str, instrument_uid: str,
+#             direction: str, quantity: int, price: Decimal, risk_level_code: str }
+#   OUTPUTS: { AccountSnapshot - снимок с предупреждениями }
+#   SIDE_EFFECTS: [сетевые вызовы MCP через клиент]
+# END_CONTRACT: build_account_snapshot
+async def build_account_snapshot(
+    client: Any,
+    *,
+    account_id: str,
+    ticker: str,
+    class_code: str,
+    instrument_uid: str,
+    direction: str,
+    quantity: int,
+    price: Decimal,
+    risk_level_code: str = "",
+) -> AccountSnapshot:
+    warnings: list[str] = []
+    sources: list[Mapping[str, Any]] = []
+    instrument = {"instrumentUid": instrument_uid, "ticker": ticker, "classCode": class_code}
+
+    portfolio = parse_portfolio(
+        await _call(client, "invest_get_portfolio", {"accountId": account_id}, sources),
+        account_id=account_id,
+    )
+    margin = parse_margin(await _call(client, "invest_get_broker_account_margin", {"accountId": account_id}, sources))
+
+    rates = parse_risk_rates(await _call(client, "invest_get_risk_rates", instrument, sources))
+    risk_rate, estimated = select_risk_rate(rates, risk_level_code)
+    if risk_rate is None:
+        warnings.append("Риск-ставки недоступны: маржа новой позиции не оценена.")
+    elif estimated:
+        warnings.append("Категория риска клиента не определена: взята наибольшая ставка long.")
+
+    order_price = parse_order_price(
+        await _call(
+            client,
+            "invest_get_order_price",
+            {**instrument, "direction": direction, "quantity": quantity, "price": str(price)},
+            sources,
+        )
+    )
+
+    asset = await _call(client, "invest_get_asset", instrument, sources, required=False)
+    brand = await _call(client, "invest_get_brand", instrument, sources, required=False)
+    sector = parse_sector(asset, brand)
+    if sector is None:
+        warnings.append("Сектор бумаги не получен: доля сектора не рассчитана.")
+
+    dividends = parse_dividends(await _call(client, "invest_get_dividends", instrument, sources, required=False))
+    bond_events = parse_bond_events(
+        await _call(client, "invest_get_bond_events", instrument, sources, required=False)
+    )
+    profile = parse_profile(await _call(client, "invest_get_user_info", {}, sources, required=False))
+
+    return AccountSnapshot(
+        portfolio=portfolio,
+        margin=margin,
+        risk_rate=risk_rate,
+        risk_rate_estimated=estimated,
+        order_price=order_price,
+        sector=sector,
+        dividends=dividends,
+        bond_events=bond_events,
+        profile=profile,
+        warnings=tuple(warnings),
+        sources=tuple(sources),
+    )
+
+
+async def _call(
+    client: Any,
+    tool: str,
+    arguments: Mapping[str, Any],
+    sources: list[Mapping[str, Any]],
+    *,
+    required: bool = True,
+) -> dict[str, Any]:
+    try:
+        result = await client.call_tool(tool, dict(arguments))
+    except MarketError:
+        raise
+    except Exception as error:  # noqa: BLE001 - деградация MCP превращается в пустой ответ или отказ
+        if required:
+            raise AccountError(f"{tool}: {error}") from error
+        return {}
+    sources.append({"tool": result.tool, "at": result.at, "cached": result.cached})
+    return result.data
+
+
+def _parse_date(value: Any) -> date | None:
+    if value is None or value == "":
+        return None
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    text = str(value).replace("Z", "+00:00")
+    try:
+        return datetime.fromisoformat(text).date()
+    except ValueError:
+        try:
+            return date.fromisoformat(str(value)[:10])
+        except ValueError:
+            return None
+
+
+def days_until(events: Iterable[date | None], today: date, horizon_days: int = 5) -> int | None:
+    """Ближайшее событие в пределах горизонта; None, если событий нет."""
+    nearest: int | None = None
+    for event_date in events:
+        if event_date is None:
+            continue
+        delta = (event_date - today).days
+        if 0 <= delta <= horizon_days and (nearest is None or delta < nearest):
+            nearest = delta
+    return nearest
+
+
+__all__ = [
+    "AccountSnapshot",
+    "AccountError",
+    "BondEvent",
+    "DividendEvent",
+    "MarginMetrics",
+    "OrderPrice",
+    "Portfolio",
+    "Position",
+    "Profile",
+    "RiskRate",
+    "build_account_snapshot",
+    "days_until",
+    "parse_bond_events",
+    "parse_dividends",
+    "parse_margin",
+    "parse_order_price",
+    "parse_portfolio",
+    "parse_profile",
+    "parse_risk_rates",
+    "parse_sector",
+    "select_risk_rate",
+]

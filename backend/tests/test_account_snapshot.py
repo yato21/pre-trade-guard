@@ -1,0 +1,276 @@
+"""T-005: счётный снимок — портфель, маржа, риск-ставки, комиссия, сектор, события, профиль."""
+
+from __future__ import annotations
+
+from datetime import date
+from decimal import Decimal
+from typing import Any, Mapping
+
+import pytest
+
+from app.account.snapshot import (
+    AccountError,
+    build_account_snapshot,
+    days_until,
+    parse_bond_events,
+    parse_dividends,
+    parse_margin,
+    parse_order_price,
+    parse_portfolio,
+    parse_profile,
+    parse_risk_rates,
+    parse_sector,
+    select_risk_rate,
+)
+from app.mcp.client import MCPUnavailable, ToolResult
+
+
+def q(units: str, nano: int = 0) -> dict[str, str | int]:
+    return {"units": units, "nano": nano}
+
+
+def portfolio_payload() -> dict[str, Any]:
+    return {
+        "accountId": "acc-1",
+        "totalAmountShares": q("3151", 500_000_000),
+        "totalAmountBonds": q("120"),
+        "totalAmountCurrencies": q("5000"),
+        "positions": [
+            {
+                "instrumentUid": "uid-1",
+                "ticker": "SBER",
+                "classCode": "TQBR",
+                "quantity": q("10"),
+                "currentPrice": q("300", 100_000_000),
+                "instrumentType": "share",
+            },
+            {
+                "instrumentUid": "uid-cash",
+                "ticker": "RUB",
+                "classCode": "CURRENCY",
+                "quantity": q("5000"),
+                "currentPrice": q("1"),
+                "instrumentType": "currency",
+            },
+        ],
+    }
+
+
+def margin_payload() -> dict[str, Any]:
+    return {
+        "liquidPortfolio": q("100000"),
+        "startingMargin": q("25000"),
+        "minimalMargin": q("12000"),
+        "fundsSufficiencyLevel": q("4"),
+        "amountOfMissingFunds": q("0"),
+    }
+
+
+def risk_rates_payload() -> dict[str, Any]:
+    return {
+        "rates": [
+            {"riskLevelCode": "1", "longRiskRate": q("0", 200_000_000), "shortRiskRate": q("0", 250_000_000), "maxLots": 100},
+            {"riskLevelCode": "2", "longRiskRate": q("0", 350_000_000), "shortRiskRate": q("0", 400_000_000), "maxLots": 50},
+        ]
+    }
+
+
+class FakeClient:
+    def __init__(self, handlers: Mapping[str, Any], fail: frozenset[str] = frozenset()) -> None:
+        self.handlers = handlers
+        self.fail = fail
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+
+    async def call_tool(self, name: str, arguments: Mapping[str, Any] | None = None, ttl_seconds: float | None = None) -> ToolResult:
+        self.calls.append((name, dict(arguments or {})))
+        if name in self.fail:
+            raise MCPUnavailable(f"MCP недоступен при вызове {name}")
+        handler = self.handlers.get(name, {})
+        data = handler(dict(arguments or {})) if callable(handler) else handler
+        return ToolResult(tool=name, data=data, cached=False, at="2026-11-17T09:30:00Z")
+
+
+def default_handlers() -> dict[str, Any]:
+    return {
+        "invest_get_portfolio": portfolio_payload(),
+        "invest_get_broker_account_margin": margin_payload(),
+        "invest_get_risk_rates": risk_rates_payload(),
+        "invest_get_order_price": {"commission": q("0", 450_000_000)},
+        "invest_get_asset": {"asset": {"ticker": "SBER"}},
+        "invest_get_brand": {"brand": {"sector": "financial"}},
+        "invest_get_dividends": {
+            "dividends": [{"dividendNet": q("18", 300_000_000), "paymentDate": "2026-11-20T00:00:00Z"}]
+        },
+        "invest_get_bond_events": {"events": [{"eventType": "coupon", "date": "2026-11-19"}]},
+        "invest_get_user_info": {
+            "qualStatus": "QUAL_STATUS_QUALIFIED",
+            "qualifiedForWorkWith": ["share", "bond"],
+        },
+    }
+
+
+async def build(client: FakeClient, **overrides: Any) -> Any:
+    arguments = {
+        "account_id": "acc-1",
+        "ticker": "SBER",
+        "class_code": "TQBR",
+        "instrument_uid": "uid-1",
+        "direction": "buy",
+        "quantity": 100,
+        "price": Decimal("300.10"),
+        "risk_level_code": "1",
+    }
+    arguments.update(overrides)
+    return await build_account_snapshot(client, **arguments)
+
+
+def test_parse_portfolio_converts_to_decimal_and_skips_cash() -> None:
+    portfolio = parse_portfolio(portfolio_payload())
+
+    assert portfolio.account_id == "acc-1"
+    assert len(portfolio.positions) == 1
+    position = portfolio.positions[0]
+    assert position.quantity == Decimal("10")
+    assert position.current_price == Decimal("300.1")
+    assert position.value == Decimal("3001.0")
+    assert portfolio.total_shares == Decimal("3151.5")
+    assert portfolio.total_currencies == Decimal("5000")
+
+
+def test_parse_portfolio_requires_account() -> None:
+    with pytest.raises(AccountError):
+        parse_portfolio({})
+
+
+def test_parse_margin_and_sufficiency_after_trade() -> None:
+    margin = parse_margin(margin_payload())
+
+    assert margin.liquid_portfolio == Decimal("100000")
+    assert margin.starting_margin == Decimal("25000")
+    assert margin.minimal_margin == Decimal("12000")
+    assert margin.sufficiency_level == Decimal("4")
+    assert margin.missing_funds == Decimal("0")
+    assert margin.needs_margin is True
+    assert margin.sufficiency_after(Decimal("0")) == Decimal("4")
+    assert margin.sufficiency_after(Decimal("-25000")) is None
+
+
+def test_risk_rate_selected_by_client_category() -> None:
+    rates = parse_risk_rates(risk_rates_payload())
+
+    selected, estimated = select_risk_rate(rates, "2")
+
+    assert selected is not None
+    assert selected.long_rate == Decimal("0.35")
+    assert selected.max_lots == 50
+    assert estimated is False
+
+
+def test_empty_category_falls_back_to_worst_long_and_marks_estimate() -> None:
+    rates = parse_risk_rates(risk_rates_payload())
+
+    selected, estimated = select_risk_rate(rates, "")
+
+    assert selected is not None
+    assert selected.risk_level_code == "2"
+    assert estimated is True
+    assert select_risk_rate((), "1") == (None, True)
+
+
+def test_order_price_reads_commission_and_aci() -> None:
+    share = parse_order_price({"commission": q("0", 450_000_000)})
+    bond = parse_order_price({"commission": q("0", 450_000_000), "aci": q("12", 500_000_000)})
+
+    assert share.commission == Decimal("0.45")
+    assert share.aci is None
+    assert bond.aci == Decimal("12.5")
+
+
+def test_sector_from_brand_then_asset_and_none() -> None:
+    assert parse_sector({"asset": {}}, {"brand": {"sector": "financial"}}) == "financial"
+    assert parse_sector({"asset": {"sector": "it"}}, None) == "it"
+    assert parse_sector(None, None) is None
+    assert parse_sector({"asset": {}}, {"brand": {}}) is None
+
+
+def test_empty_calendars_are_normal() -> None:
+    assert parse_dividends({}) == ()
+    assert parse_bond_events({}) == ()
+
+
+def test_dividends_and_bond_events_are_parsed() -> None:
+    dividends = parse_dividends(
+        {"dividends": [{"dividendNet": q("18", 300_000_000), "paymentDate": "2026-11-20T00:00:00Z"}]}
+    )
+    events = parse_bond_events({"events": [{"eventType": "coupon", "date": "2026-11-19"}]})
+
+    assert dividends[0].net == Decimal("18.3")
+    assert dividends[0].payment_date == date(2026, 11, 20)
+    assert events[0].kind == "coupon"
+    assert events[0].at == date(2026, 11, 19)
+
+
+def test_profile_reports_qualification() -> None:
+    profile = parse_profile(
+        {"qualStatus": "QUAL_STATUS_QUALIFIED", "qualifiedForWorkWith": ["share", "bond"]}
+    )
+
+    assert profile.qual_status == "QUAL_STATUS_QUALIFIED"
+    assert profile.may_trade("share") is True
+    assert profile.may_trade("option") is False
+    assert parse_profile({}).may_trade("share") is None
+
+
+def test_days_until_picks_nearest_event_in_horizon() -> None:
+    today = date(2026, 11, 17)
+
+    assert days_until([None, date(2026, 11, 25), date(2026, 11, 19)], today) == 2
+    assert days_until([None], today) is None
+    assert days_until([date(2026, 12, 1)], today) is None
+
+
+async def test_build_account_snapshot_collects_everything() -> None:
+    client = FakeClient(default_handlers())
+
+    snapshot = await build(client)
+
+    assert snapshot.portfolio.account_id == "acc-1"
+    assert snapshot.margin.starting_margin == Decimal("25000")
+    assert snapshot.risk_rate is not None
+    assert snapshot.risk_rate.long_rate == Decimal("0.2")
+    assert snapshot.risk_rate_estimated is False
+    assert snapshot.order_price.commission == Decimal("0.45")
+    assert snapshot.sector == "financial"
+    assert snapshot.dividends[0].net == Decimal("18.3")
+    assert snapshot.bond_events[0].kind == "coupon"
+    assert snapshot.profile.qual_status == "QUAL_STATUS_QUALIFIED"
+    assert snapshot.warnings == ()
+    assert len(snapshot.sources) == 9
+
+
+async def test_missing_risk_category_produces_warning() -> None:
+    client = FakeClient(default_handlers())
+
+    snapshot = await build(client, risk_level_code="")
+
+    assert snapshot.risk_rate_estimated is True
+    assert snapshot.risk_rate.long_rate == Decimal("0.35")
+    assert any("Категория риска" in warning for warning in snapshot.warnings)
+
+
+async def test_missing_sector_and_calendar_degrade_to_warnings() -> None:
+    client = FakeClient(default_handlers(), fail=frozenset({"invest_get_asset", "invest_get_brand"}))
+
+    snapshot = await build(client)
+
+    assert snapshot.sector is None
+    assert any("Сектор" in warning for warning in snapshot.warnings)
+    assert snapshot.dividends[0].net == Decimal("18.3")
+    assert len(snapshot.sources) == 7
+
+
+async def test_missing_portfolio_is_an_error() -> None:
+    client = FakeClient(default_handlers(), fail=frozenset({"invest_get_portfolio"}))
+
+    with pytest.raises(AccountError):
+        await build(client)
