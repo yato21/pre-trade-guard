@@ -80,21 +80,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.check-card__badge {
-  display: inline-flex;
-  align-items: center;
-  min-height: 24px;
-  padding: 0 var(--space-2);
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.2;
-  white-space: nowrap;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-}
-
 .check-card__section {
   display: grid;
   gap: var(--space-2);
@@ -270,35 +255,6 @@
 
 .check-card__alternative .check-card__list {
   width: 100%;
-}
-
-.check-card__apply {
-  min-height: 44px;
-  padding: var(--space-2) var(--space-4);
-  color: var(--text-primary);
-  font-weight: 600;
-  background: var(--accent);
-  border: 0;
-  border-radius: var(--radius-m);
-  cursor: pointer;
-}
-
-.check-card__apply:hover:not(:disabled) {
-  background: var(--accent-hover);
-}
-
-.check-card__apply:active:not(:disabled) {
-  background: var(--accent-pressed);
-}
-
-.check-card__apply:focus-visible {
-  outline: 2px solid var(--info);
-  outline-offset: 2px;
-}
-
-.check-card__apply:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
 }
 
 .check-card__warnings {

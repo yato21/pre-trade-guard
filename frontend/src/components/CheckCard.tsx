@@ -1,4 +1,7 @@
 import { useId } from "react";
+
+import Badge from "../ui/Badge";
+import Button from "../ui/Button";
 import type { ReactElement } from "react";
 
 import type { CheckResponse, Flag } from "../api/types";
@@ -193,7 +196,7 @@ export default function CheckCard({
         </div>
         <div className="check-card__meta">
           {isEstimated ? (
-            <span className="check-card__badge">оценка</span>
+            <Badge>оценка</Badge>
           ) : null}
           <p className="check-card__order">
             <span>{DIRECTION_LABELS[check.order.direction]}</span>
@@ -320,7 +323,7 @@ export default function CheckCard({
                       <span>{severity.label}</span>
                     </span>
                     {flag.estimated ? (
-                      <span className="check-card__badge">оценка</span>
+                      <Badge>оценка</Badge>
                     ) : null}
                   </div>
                   <p className="check-card__flag-message">{flag.message}</p>
@@ -374,14 +377,9 @@ export default function CheckCard({
                 unit="б.п."
               />
             </dl>
-            <button
-              type="button"
-              className="check-card__apply"
-              disabled={applying}
-              onClick={() => onApplyAlternative?.(alternative.price)}
-            >
+            <Button small disabled={applying} onClick={() => onApplyAlternative?.(alternative.price)}>
               Применить
-            </button>
+            </Button>
           </div>
         ) : (
           <p className="check-card__empty">Альтернатива не построена</p>

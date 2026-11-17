@@ -1,6 +1,12 @@
 import { useId } from "react";
 import type { ChangeEvent, ReactElement } from "react";
 
+import Button from "../ui/Button";
+import Combobox from "../ui/Combobox";
+import Field from "../ui/Field";
+import SegmentedControl from "../ui/SegmentedControl";
+import Select from "../ui/Select";
+import TextInput from "../ui/TextInput";
 import "./OrderForm.css";
 
 export interface OrderFormValue {
@@ -30,6 +36,17 @@ const TICKER_CLASS_CODES: Record<string, string> = {
   GAZP: "TQBR",
 };
 
+const DIRECTIONS = [
+  { value: "buy" as const, label: "Купить" },
+  { value: "sell" as const, label: "Продать" },
+];
+
+const ORDER_TYPES = [
+  { value: "limit" as const, label: "Лимитная" },
+  { value: "market" as const, label: "Рыночная" },
+  { value: "bestprice" as const, label: "Лучшая цена" },
+];
+
 function parseQuantity(raw: string): number | "" {
   if (raw.trim() === "") {
     return "";
@@ -57,7 +74,6 @@ export default function OrderForm({
 }: OrderFormProps): ReactElement {
   const baseId = useId();
   const tickerId = `${baseId}-ticker`;
-  const tickerListId = `${baseId}-tickers`;
   const tickerErrorId = `${baseId}-ticker-error`;
   const accountId = `${baseId}-account`;
   const accountErrorId = `${baseId}-account-error`;
@@ -91,10 +107,7 @@ export default function OrderForm({
     (value.orderType !== "limit" || value.price.trim() !== "");
 
   const quantityDescribedBy =
-    [
-      errors.quantity ? quantityErrorId : "",
-      estimate !== null ? estimateId : "",
-    ]
+    [errors.quantity ? quantityErrorId : "", estimate !== null ? estimateId : ""]
       .filter((id) => id !== "")
       .join(" ") || undefined;
   const priceDescribedBy =
@@ -102,8 +115,7 @@ export default function OrderForm({
       .filter((id) => id !== "")
       .join(" ") || undefined;
 
-  function handleTickerChange(event: ChangeEvent<HTMLInputElement>) {
-    const ticker = event.target.value;
+  function handleTickerChange(ticker: string) {
     const classCode = TICKER_CLASS_CODES[ticker.trim().toUpperCase()];
     onChange(classCode === undefined ? { ticker } : { ticker, classCode });
   }
@@ -140,42 +152,21 @@ export default function OrderForm({
 
   return (
     <form className="order-form" noValidate aria-label="Заявка">
-      <div className="order-form__field">
-        <label className="order-form__label" htmlFor={tickerId}>
-          Тикер
-        </label>
-        <input
+      <Field label="Тикер" htmlFor={tickerId} error={errors.ticker} errorId={tickerErrorId}>
+        <Combobox
           id={tickerId}
-          className="order-form__control"
-          type="text"
           value={value.ticker}
+          options={TQBR_TICKERS.map((ticker) => ({ value: ticker, hint: "TQBR" }))}
           onChange={handleTickerChange}
-          list={tickerListId}
-          autoComplete="off"
-          spellCheck={false}
           disabled={disabled}
-          aria-invalid={errors.ticker ? "true" : undefined}
-          aria-describedby={errors.ticker ? tickerErrorId : undefined}
+          invalid={Boolean(errors.ticker)}
+          describedBy={errors.ticker ? tickerErrorId : undefined}
         />
-        <datalist id={tickerListId}>
-          {TQBR_TICKERS.map((ticker) => (
-            <option key={ticker} value={ticker} label="TQBR" />
-          ))}
-        </datalist>
-        {errors.ticker ? (
-          <p className="order-form__error" id={tickerErrorId} role="alert">
-            {errors.ticker}
-          </p>
-        ) : null}
-      </div>
+      </Field>
 
-      <div className="order-form__field">
-        <label className="order-form__label" htmlFor={accountId}>
-          Счёт
-        </label>
-        <select
+      <Field label="Счёт" htmlFor={accountId} error={errors.accountId} errorId={accountErrorId}>
+        <Select
           id={accountId}
-          className="order-form__control"
           value={value.accountId}
           onChange={handleAccountChange}
           disabled={disabled}
@@ -196,98 +187,35 @@ export default function OrderForm({
               {account.name}
             </option>
           ))}
-        </select>
-        {errors.accountId ? (
-          <p className="order-form__error" id={accountErrorId} role="alert">
-            {errors.accountId}
-          </p>
-        ) : null}
-      </div>
+        </Select>
+      </Field>
 
-      <div className="order-form__field">
-        <span className="order-form__label">Направление</span>
-        <div
-          className="order-form__segmented"
-          role="group"
-          aria-label="Направление"
-          aria-describedby={errors.direction ? directionErrorId : undefined}
-        >
-          <button
-            type="button"
-            className="order-form__segment"
-            aria-pressed={value.direction === "buy"}
-            onClick={() => handleDirectionChange("buy")}
-            disabled={disabled}
-          >
-            Купить
-          </button>
-          <button
-            type="button"
-            className="order-form__segment"
-            aria-pressed={value.direction === "sell"}
-            onClick={() => handleDirectionChange("sell")}
-            disabled={disabled}
-          >
-            Продать
-          </button>
-        </div>
-        {errors.direction ? (
-          <p className="order-form__error" id={directionErrorId} role="alert">
-            {errors.direction}
-          </p>
-        ) : null}
-      </div>
+      <Field label="Направление" error={errors.direction} errorId={directionErrorId}>
+        <SegmentedControl
+          label="Направление"
+          value={value.direction}
+          options={DIRECTIONS}
+          onChange={handleDirectionChange}
+          disabled={disabled}
+          describedBy={errors.direction ? directionErrorId : undefined}
+        />
+      </Field>
 
-      <div className="order-form__field">
-        <span className="order-form__label">Тип заявки</span>
-        <div
-          className="order-form__segmented"
-          role="group"
-          aria-label="Тип заявки"
-          aria-describedby={errors.orderType ? orderTypeErrorId : undefined}
-        >
-          <button
-            type="button"
-            className="order-form__segment"
-            aria-pressed={value.orderType === "limit"}
-            onClick={() => handleOrderTypeChange("limit")}
-            disabled={disabled}
-          >
-            Лимитная
-          </button>
-          <button
-            type="button"
-            className="order-form__segment"
-            aria-pressed={value.orderType === "market"}
-            onClick={() => handleOrderTypeChange("market")}
-            disabled={disabled}
-          >
-            Рыночная
-          </button>
-          <button
-            type="button"
-            className="order-form__segment"
-            aria-pressed={value.orderType === "bestprice"}
-            onClick={() => handleOrderTypeChange("bestprice")}
-            disabled={disabled}
-          >
-            Лучшая цена
-          </button>
-        </div>
-        {errors.orderType ? (
-          <p className="order-form__error" id={orderTypeErrorId} role="alert">
-            {errors.orderType}
-          </p>
-        ) : null}
-      </div>
+      <Field label="Тип заявки" error={errors.orderType} errorId={orderTypeErrorId}>
+        <SegmentedControl
+          label="Тип заявки"
+          value={value.orderType}
+          options={ORDER_TYPES}
+          onChange={handleOrderTypeChange}
+          disabled={disabled}
+          describedBy={errors.orderType ? orderTypeErrorId : undefined}
+        />
+      </Field>
 
-      <div className="order-form__field">
-        <label className="order-form__label" htmlFor={quantityId}>
-          Количество лотов
-        </label>
-        <input
+      <Field label="Количество лотов" htmlFor={quantityId} error={errors.quantity} errorId={quantityErrorId}>
+        <TextInput
           id={quantityId}
-          className="order-form__control num"
+          className="num"
           type="number"
           min={1}
           step={1}
@@ -298,27 +226,19 @@ export default function OrderForm({
           aria-invalid={errors.quantity ? "true" : undefined}
           aria-describedby={quantityDescribedBy}
         />
-        {errors.quantity ? (
-          <p className="order-form__error" id={quantityErrorId} role="alert">
-            {errors.quantity}
-          </p>
-        ) : null}
         {estimate !== null ? (
           <p className="order-form__estimate" id={estimateId}>
             <span className="order-form__estimate-value">≈ {estimate} ₽</span>{" "}
             <span>оценка по цене заявки</span>
           </p>
         ) : null}
-      </div>
+      </Field>
 
       {value.orderType === "limit" ? (
-        <div className="order-form__field">
-          <label className="order-form__label" htmlFor={priceId}>
-            Цена
-          </label>
-          <input
+        <Field label="Цена" htmlFor={priceId} hint="Шаг цены и коридор подставит проверка" hintId={priceHintId} error={errors.price} errorId={priceErrorId}>
+          <TextInput
             id={priceId}
-            className="order-form__control num"
+            className="num"
             type="text"
             inputMode="decimal"
             value={value.price}
@@ -328,25 +248,12 @@ export default function OrderForm({
             aria-invalid={errors.price ? "true" : undefined}
             aria-describedby={priceDescribedBy}
           />
-          <p className="order-form__hint" id={priceHintId}>
-            Шаг цены и коридор подставит проверка
-          </p>
-          {errors.price ? (
-            <p className="order-form__error" id={priceErrorId} role="alert">
-              {errors.price}
-            </p>
-          ) : null}
-        </div>
+        </Field>
       ) : null}
 
-      <button
-        type="button"
-        className="order-form__submit"
-        onClick={onCheck}
-        disabled={!canCheck}
-      >
+      <Button block onClick={onCheck} disabled={!canCheck}>
         Проверить
-      </button>
+      </Button>
     </form>
   );
 }

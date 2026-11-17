@@ -22,7 +22,7 @@
 
 ```bash
 cd backend && python3 -m pytest -q                     # 155 passed
-cd frontend && npx vitest run                          # 48 passed
+cd frontend && npx vitest run                          # 53 passed
 cd frontend && npm run build                           # tsc + vite, без ошибок
 # браузерный E2E: chromium --headless --remote-debugging-port=9223, затем CDP-скрипт из раздела ниже
 python3 scripts/check_no_advice.py                     # 0 совпадений
@@ -74,7 +74,11 @@ cd backend && python3 -m app.tools.live_order --output artifacts/live-order-c002
   подписи и округление: «Проскальзывание, б.п. 2.86», «Достаточность, % 32 412.83».
 - «Заполнено лотов 1 лотов» → «Заполнено, лотов 1».
 
-Скриншоты: [карточка](c002-card.png), [отправленная заявка](c002-sent.png).
+Выпадающие списки сведены в общий слой `frontend/src/ui/`: `Select` с собственным шевроном,
+`Combobox` с фильтром и клавиатурой вместо нативного `datalist`, общие `Button`, `Badge`,
+`Field` и `SegmentedControl`. Поэтому тикер, счёт и кнопки выглядят одинаково.
+
+Скриншоты: [форма с открытым тикером](c002-form.png), [карточка](c002-card.png), [отправленная заявка](c002-sent.png).
 
 ## Латентность
 

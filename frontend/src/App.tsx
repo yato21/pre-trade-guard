@@ -1,5 +1,7 @@
 import { useMemo } from "react";
 
+import Button from "./ui/Button";
+
 import CheckCard from "./components/CheckCard";
 import OrderForm from "./components/OrderForm";
 import { useCheckFlow } from "./flow/useCheckFlow";
@@ -61,9 +63,9 @@ export default function App(): React.ReactElement {
             <div className="notice notice--error" role="alert" aria-live="assertive">
               <strong>{flow.error.code}</strong>
               <p>{flow.error.message}</p>
-              <button type="button" className="button button--secondary" onClick={() => void flow.retry()}>
+              <Button variant="secondary" small onClick={() => void flow.retry()}>
                 Повторить
-              </button>
+              </Button>
             </div>
           ) : null}
 
@@ -83,14 +85,9 @@ export default function App(): React.ReactElement {
             <p className="placeholder">Карточка появится после проверки заявки.</p>
           )}
 
-          <button
-            type="button"
-            className="button button--primary"
-            disabled={!canSend}
-            onClick={() => void flow.send()}
-          >
+          <Button block disabled={!canSend} onClick={() => void flow.send()}>
             {sendLabel}
-          </button>
+          </Button>
         </section>
       </main>
     </div>

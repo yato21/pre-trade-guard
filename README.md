@@ -42,7 +42,7 @@ GLOSSARY.md              термины домена
 
 ```bash
 cd backend && python3 -m pytest -q                     # 155 тестов без живого API
-cd frontend && npm ci && npx vitest run                # 47 тестов экрана
+cd frontend && npm ci && npx vitest run                # 53 теста экрана
 cd backend && python3 -m app.tools.bench_latency --requests 25 --fixtures-mode
 ```
 

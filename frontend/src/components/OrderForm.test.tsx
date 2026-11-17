@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -59,7 +59,8 @@ function renderForm(options: RenderFormOptions = {}) {
 afterEach(cleanup);
 
 describe("OrderForm", () => {
-  it("показывает значения по умолчанию, подписи и подсказки", () => {
+  it("показывает значения по умолчанию, подписи и подсказки", async () => {
+    const user = userEvent.setup();
     renderForm();
 
     expect(screen.getByRole("combobox", { name: "Тикер" })).toHaveValue("RNFT");
@@ -106,17 +107,15 @@ describe("OrderForm", () => {
     expect(screen.getByRole("button", { name: "Проверить" })).toBeDisabled();
 
     const ticker = screen.getByRole("combobox", { name: "Тикер" });
-    const listId = ticker.getAttribute("list");
-    expect(listId).toBeTruthy();
-    const datalist = document.getElementById(listId!);
-    expect(datalist).not.toBeNull();
+    await user.click(ticker);
+    const listbox = screen.getByRole("listbox", { name: "Подсказки тикера" });
     expect(
-      Array.from(datalist!.querySelectorAll("option")).map(
-        (option) => option.value,
-      ),
+      within(listbox)
+        .getAllByRole("option")
+        .map((option) => option.firstElementChild?.textContent),
     ).toEqual(["RNFT", "SBER", "GAZP"]);
-    for (const option of Array.from(datalist!.querySelectorAll("option"))) {
-      expect(option).toHaveAttribute("label", "TQBR");
+    for (const option of within(listbox).getAllByRole("option")) {
+      expect(option).toHaveTextContent("TQBR");
     }
   });
 
