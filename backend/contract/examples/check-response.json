@@ -1,0 +1,126 @@
+{
+  "contractVersion": 1,
+  "requestId": "7f1c2c9e-1a44-4b8e-9f3f-2d5a1c0b9e11",
+  "latencyMs": 412,
+  "snapshotAt": "2026-11-17T09:30:00Z",
+  "instrument": {
+    "ticker": "SBER",
+    "classCode": "TQBR",
+    "instrumentUid": "e6123145-9665-43e0-8413-cd61b8aa9b13",
+    "lotSize": 10,
+    "tickSize": "0.01",
+    "priceCurrency": "rub"
+  },
+  "order": {
+    "direction": "buy",
+    "quantity": 100,
+    "orderType": "limit",
+    "price": "300.10"
+  },
+  "book": {
+    "bestBid": "300.05",
+    "bestAsk": "300.15",
+    "mid": "300.10",
+    "spreadBps": 3.33,
+    "bidLevels": 48,
+    "askLevels": 50,
+    "limitUp": "324.10",
+    "limitDown": "276.20",
+    "estimated": false
+  },
+  "execution": {
+    "asIs": {
+      "vwap": "300.24",
+      "slippageBps": 4.67,
+      "worstPrice": "300.40",
+      "filledLots": 100,
+      "coverage": 1.0,
+      "impactExtraBps": 0.0,
+      "impactExtraRangeBps": null,
+      "estimated": false
+    },
+    "is": {
+      "totalBps": 9.12,
+      "delayBps": 1.67,
+      "impactBps": 3.0,
+      "opportunityBps": 0.0,
+      "feesBps": 0.45,
+      "timingBps": 0.0,
+      "totalRub": "27.37"
+    }
+  },
+  "alternative": {
+    "price": "300.05",
+    "expectedFillProbability": 0.62,
+    "expectedCostBps": -0.9,
+    "deltaVsAsIsBps": 5.57,
+    "horizonMinutes": 5,
+    "gridSize": 11,
+    "estimated": true
+  },
+  "flags": [
+    {
+      "id": "slippage",
+      "severity": "ok",
+      "values": { "slippageBps": 4.67, "coverage": 1.0 },
+      "message": "Проскальзывание 4.67 б.п. при полном покрытии объёма.",
+      "sources": [
+        { "tool": "invest_get_orderbook", "at": "2026-11-17T09:29:58Z", "cached": false },
+        { "tool": "invest_get_candles", "at": "2026-11-17T09:29:59Z", "cached": false }
+      ],
+      "estimated": false
+    },
+    {
+      "id": "concentration",
+      "severity": "info",
+      "values": { "shareAfter": 7.12, "sectorAfter": 21.43 },
+      "message": "Доля бумаги после сделки 7.12 процента, доля сектора 21.43 процента.",
+      "sources": [
+        { "tool": "invest_get_portfolio", "at": "2026-11-17T09:29:57Z", "cached": false }
+      ],
+      "estimated": false
+    },
+    {
+      "id": "margin",
+      "severity": "ok",
+      "values": { "sufficiency": 3.42, "marginRub": 4120.0 },
+      "message": "Уровень достаточности после сделки 3.42 при марже 4120 рублей.",
+      "sources": [
+        { "tool": "invest_get_risk_rates", "at": "2026-11-17T09:29:59Z", "cached": false },
+        { "tool": "invest_get_broker_account_margin", "at": "2026-11-17T09:29:57Z", "cached": false }
+      ],
+      "estimated": false
+    },
+    {
+      "id": "costs",
+      "severity": "ok",
+      "values": { "totalBps": 9.12, "feesBps": 0.45 },
+      "message": "Полные издержки 9.12 б.п., событий по бумаге в пределах пяти торговых дней нет.",
+      "sources": [
+        { "tool": "invest_get_order_price", "at": "2026-11-17T09:29:58Z", "cached": false },
+        { "tool": "invest_get_dividends", "at": "2026-11-17T09:29:59Z", "cached": false }
+      ],
+      "estimated": false
+    },
+    {
+      "id": "eligibility",
+      "severity": "ok",
+      "values": { "statusNormal": 1.0, "limitAllowed": 1.0, "marketAllowed": 1.0 },
+      "message": "Торговый статус NORMAL_TRADING, лимитная и маркетная заявки доступны.",
+      "sources": [
+        { "tool": "invest_get_trading_statuses", "at": "2026-11-17T09:30:00Z", "cached": false }
+      ],
+      "estimated": false
+    }
+  ],
+  "sources": [
+    { "tool": "invest_get_orderbook", "at": "2026-11-17T09:29:58Z", "cached": false },
+    { "tool": "invest_get_candles", "at": "2026-11-17T09:29:59Z", "cached": false },
+    { "tool": "invest_get_share", "at": "2026-11-17T09:29:56Z", "cached": true },
+    { "tool": "invest_get_portfolio", "at": "2026-11-17T09:29:57Z", "cached": false },
+    { "tool": "invest_get_order_price", "at": "2026-11-17T09:29:58Z", "cached": false }
+  ],
+  "warnings": [
+    "Вероятность исполнения в альтернативе — верхняя граница: позиция в очереди не моделируется."
+  ]
+}

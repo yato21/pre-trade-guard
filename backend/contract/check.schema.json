@@ -1,0 +1,308 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://t-invest.local/contract/check.schema.json",
+  "title": "POST /check: запрос, ответ и конверт ошибок",
+  "oneOf": [
+    { "$ref": "#/$defs/CheckRequest" },
+    { "$ref": "#/$defs/CheckResponse" },
+    { "$ref": "#/$defs/ErrorEnvelope" }
+  ],
+  "$defs": {
+    "Money": {
+      "type": "string",
+      "pattern": "^-?\\d+(\\.\\d{1,4})?$",
+      "description": "Деньги и цены строкой, не более четырёх знаков после запятой"
+    },
+    "Probability": { "type": "number", "minimum": 0, "maximum": 1 },
+    "Direction": { "type": "string", "enum": ["buy", "sell"] },
+    "OrderType": { "type": "string", "enum": ["limit", "market", "bestprice"] },
+    "Severity": { "type": "string", "enum": ["ok", "info", "warning"] },
+    "FlagId": {
+      "type": "string",
+      "enum": ["slippage", "concentration", "margin", "costs", "eligibility"]
+    },
+    "ErrorCode": {
+      "type": "string",
+      "enum": [
+        "INVALID_REQUEST",
+        "UNSUPPORTED_INSTRUMENT_CLASS",
+        "INSTRUMENT_NOT_FOUND",
+        "ACCOUNT_NOT_FOUND",
+        "QUALIFICATION_RESTRICTED",
+        "MCP_TIMEOUT",
+        "MCP_UNAVAILABLE",
+        "INTERNAL"
+      ]
+    },
+    "Timestamp": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+    },
+    "SourceRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tool", "at", "cached"],
+      "properties": {
+        "tool": { "type": "string", "minLength": 1 },
+        "at": { "$ref": "#/$defs/Timestamp" },
+        "cached": { "type": "boolean" }
+      }
+    },
+    "InstrumentRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ticker": { "type": "string", "minLength": 1 },
+        "classCode": { "type": "string", "minLength": 1 },
+        "instrumentUid": { "type": "string", "minLength": 1 }
+      },
+      "oneOf": [
+        {
+          "required": ["ticker", "classCode"],
+          "not": { "required": ["instrumentUid"] }
+        },
+        {
+          "required": ["instrumentUid"],
+          "not": { "anyOf": [{ "required": ["ticker"] }, { "required": ["classCode"] }] }
+        }
+      ]
+    },
+    "CheckRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["accountId", "instrument", "direction", "quantity", "orderType"],
+      "properties": {
+        "accountId": { "type": "string", "minLength": 1 },
+        "instrument": { "$ref": "#/$defs/InstrumentRef" },
+        "direction": { "$ref": "#/$defs/Direction" },
+        "quantity": { "type": "integer", "minimum": 1 },
+        "orderType": { "$ref": "#/$defs/OrderType" },
+        "price": { "$ref": "#/$defs/Money" },
+        "depth": { "type": "integer", "minimum": 1, "maximum": 50, "default": 50 },
+        "horizonMinutes": { "type": "integer", "minimum": 1, "maximum": 60, "default": 5 }
+      },
+      "if": { "properties": { "orderType": { "const": "limit" } }, "required": ["orderType"] },
+      "then": { "required": ["price"] },
+      "else": { "not": { "required": ["price"] } }
+    },
+    "InstrumentInfo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ticker", "classCode", "instrumentUid", "lotSize", "tickSize", "priceCurrency"],
+      "properties": {
+        "ticker": { "type": "string", "minLength": 1 },
+        "classCode": { "type": "string", "minLength": 1 },
+        "instrumentUid": { "type": "string", "minLength": 1 },
+        "lotSize": { "type": "integer", "minimum": 1 },
+        "tickSize": { "$ref": "#/$defs/Money" },
+        "priceCurrency": { "type": "string", "minLength": 1 }
+      }
+    },
+    "OrderEcho": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["direction", "quantity", "orderType", "price"],
+      "properties": {
+        "direction": { "$ref": "#/$defs/Direction" },
+        "quantity": { "type": "integer", "minimum": 1 },
+        "orderType": { "$ref": "#/$defs/OrderType" },
+        "price": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/Money" }] }
+      }
+    },
+    "BookView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "bestBid",
+        "bestAsk",
+        "mid",
+        "spreadBps",
+        "bidLevels",
+        "askLevels",
+        "limitUp",
+        "limitDown",
+        "estimated"
+      ],
+      "properties": {
+        "bestBid": { "$ref": "#/$defs/Money" },
+        "bestAsk": { "$ref": "#/$defs/Money" },
+        "mid": { "$ref": "#/$defs/Money" },
+        "spreadBps": { "type": "number" },
+        "bidLevels": { "type": "integer", "minimum": 0 },
+        "askLevels": { "type": "integer", "minimum": 0 },
+        "limitUp": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/Money" }] },
+        "limitDown": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/Money" }] },
+        "estimated": { "type": "boolean" }
+      }
+    },
+    "AsIsExecution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "vwap",
+        "slippageBps",
+        "worstPrice",
+        "filledLots",
+        "coverage",
+        "impactExtraBps",
+        "impactExtraRangeBps",
+        "estimated"
+      ],
+      "properties": {
+        "vwap": { "$ref": "#/$defs/Money" },
+        "slippageBps": { "type": "number" },
+        "worstPrice": { "$ref": "#/$defs/Money" },
+        "filledLots": { "type": "integer", "minimum": 0 },
+        "coverage": { "type": "number", "minimum": 0, "maximum": 1 },
+        "impactExtraBps": { "type": "number" },
+        "impactExtraRangeBps": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": { "type": "number" }
+            }
+          ]
+        },
+        "estimated": { "type": "boolean" }
+      }
+    },
+    "IsExecution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "totalBps",
+        "delayBps",
+        "impactBps",
+        "opportunityBps",
+        "feesBps",
+        "timingBps",
+        "totalRub"
+      ],
+      "properties": {
+        "totalBps": { "type": "number" },
+        "delayBps": { "type": "number" },
+        "impactBps": { "type": "number" },
+        "opportunityBps": { "type": "number" },
+        "feesBps": { "type": "number" },
+        "timingBps": { "type": "number" },
+        "totalRub": { "$ref": "#/$defs/Money" }
+      }
+    },
+    "Alternative": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "price",
+        "expectedFillProbability",
+        "expectedCostBps",
+        "deltaVsAsIsBps",
+        "horizonMinutes",
+        "gridSize",
+        "estimated"
+      ],
+      "properties": {
+        "price": { "$ref": "#/$defs/Money" },
+        "expectedFillProbability": { "$ref": "#/$defs/Probability" },
+        "expectedCostBps": { "type": "number" },
+        "deltaVsAsIsBps": { "type": "number" },
+        "horizonMinutes": { "type": "integer", "minimum": 1, "maximum": 60 },
+        "gridSize": { "type": "integer", "minimum": 0 },
+        "estimated": { "type": "boolean" }
+      }
+    },
+    "Flag": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "severity", "values", "message", "sources", "estimated"],
+      "properties": {
+        "id": { "$ref": "#/$defs/FlagId" },
+        "severity": { "$ref": "#/$defs/Severity" },
+        "values": { "type": "object", "additionalProperties": { "type": "number" } },
+        "message": { "type": "string", "minLength": 1 },
+        "sources": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/SourceRecord" }
+        },
+        "estimated": { "type": "boolean" }
+      }
+    },
+    "CheckResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contractVersion",
+        "requestId",
+        "latencyMs",
+        "snapshotAt",
+        "instrument",
+        "order",
+        "book",
+        "execution",
+        "alternative",
+        "flags",
+        "sources",
+        "warnings"
+      ],
+      "properties": {
+        "contractVersion": { "const": 1 },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "latencyMs": { "type": "integer", "minimum": 0 },
+        "snapshotAt": { "$ref": "#/$defs/Timestamp" },
+        "instrument": { "$ref": "#/$defs/InstrumentInfo" },
+        "order": { "$ref": "#/$defs/OrderEcho" },
+        "book": { "$ref": "#/$defs/BookView" },
+        "execution": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["asIs", "is"],
+          "properties": {
+            "asIs": { "$ref": "#/$defs/AsIsExecution" },
+            "is": { "$ref": "#/$defs/IsExecution" }
+          }
+        },
+        "alternative": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/Alternative" }]
+        },
+        "flags": {
+          "type": "array",
+          "minItems": 5,
+          "maxItems": 5,
+          "items": { "$ref": "#/$defs/Flag" },
+          "allOf": [
+            { "contains": { "properties": { "id": { "const": "slippage" } }, "required": ["id"] } },
+            { "contains": { "properties": { "id": { "const": "concentration" } }, "required": ["id"] } },
+            { "contains": { "properties": { "id": { "const": "margin" } }, "required": ["id"] } },
+            { "contains": { "properties": { "id": { "const": "costs" } }, "required": ["id"] } },
+            { "contains": { "properties": { "id": { "const": "eligibility" } }, "required": ["id"] } }
+          ]
+        },
+        "sources": { "type": "array", "items": { "$ref": "#/$defs/SourceRecord" } },
+        "warnings": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "ErrorEnvelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["error"],
+      "properties": {
+        "error": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["code", "message"],
+          "properties": {
+            "code": { "$ref": "#/$defs/ErrorCode" },
+            "message": { "type": "string", "minLength": 1 },
+            "details": { "type": ["object", "null"] }
+          }
+        }
+      }
+    }
+  }
+}

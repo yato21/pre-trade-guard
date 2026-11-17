@@ -1,0 +1,13 @@
+{
+  "accountId": "sandbox-account",
+  "instrument": {
+    "ticker": "SBER",
+    "classCode": "TQBR"
+  },
+  "direction": "buy",
+  "quantity": 100,
+  "orderType": "limit",
+  "price": "300.10",
+  "depth": 50,
+  "horizonMinutes": 5
+}
