@@ -1,6 +1,6 @@
 <GraceTechnology graceVersion="4.0">
-  <Language>Python 3.12 (backend), TypeScript (frontend)</Language>
-  <Runtime>CPython 3.12, Node.js 22</Runtime>
+  <Language>Python 3.13 (backend), TypeScript (frontend)</Language>
+  <Runtime>CPython 3.13, Node.js 24</Runtime>
   <Framework>FastAPI, React + Vite</Framework>
   <TestingStack>pytest, pytest-asyncio, httpx; vitest, Testing Library</TestingStack>
   <Observability>structlog JSON-логи, журнал решений в PostgreSQL, без OpenTelemetry на MVP</Observability>

@@ -1,0 +1,21 @@
+[project]
+name = "pretrade-guard-backend"
+version = "0.1.0"
+description = "Ядро pre-trade guard: /check, walk-the-book, IS, пять флагов"
+requires-python = ">=3.13,<3.16"
+dependencies = [
+  "fastapi>=0.115",
+  "pydantic>=2.10",
+  "httpx>=0.28",
+  "structlog>=24",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-m 'not live'"
+pythonpath = ["."]
+testpaths = ["tests"]
+markers = [
+  "live: тест или инструмент, которому нужны сеть и песочница T-Invest",
+]

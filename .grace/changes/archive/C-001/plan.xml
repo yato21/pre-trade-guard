@@ -1,0 +1,543 @@
+<GraceChangePlan graceVersion="4.0" status="superseded">
+  <C-001>
+    <Replacement>C-001-R2</Replacement>
+    <IntentSummary>
+      Собрать расчётное ядро pre-trade guard по утверждённой спеке C-001: от каркаса backend и контракта
+      /check до пяти флагов, альтернативы и durable-состояния графа и верификации. Порядок работ —
+      снизу вверх по зависимостям: сначала транспорт и контракт, затем нормализованные снимки, затем
+      расчёт исполнения (walk-the-book, IS, альтернатива), затем флаги, оркестрация, HTTP-слой, фикстуры,
+      замеры и документация. После T-002 задачи T-004 и T-005 независимы и допускают параллельный запуск;
+      остальные зависимости линейны. Ни экрана, ни LLM, ни ML, ни журнала: они в C-002…C-005.
+      Критерий готовности контракта — ручной эталон на 20 заявках и живой прогон SBER в песочнице,
+      а не «тесты зелёные».
+    </IntentSummary>
+
+    <BaselineAssertions>
+      <MustExist>
+        <Value>AGENTS.md</Value>
+        <Value>.grace/context/requirements.xml</Value>
+        <Value>.grace/context/technology.xml</Value>
+        <Value>.grace/context/principles.xml</Value>
+        <Value>.grace/context/deployment.xml</Value>
+        <Value>.grace/context/ux-guidelines.xml</Value>
+        <Value>.grace/graph/index.xml</Value>
+        <Value>.grace/verification/index.xml</Value>
+        <Value>docs/roadmap-mvp.md</Value>
+        <Value>docs/handoff-2026-11-14.md</Value>
+        <Value>src/tinvest_mcp.py</Value>
+        <Value>certs/ca-bundle.pem</Value>
+        <Value>.env.example</Value>
+      </MustExist>
+      <MustContain>
+        <File>docs/roadmap-mvp.md</File>
+        <Text>Пять: проскальзывание, концентрация, запас под ГО, затраты и события, право на сделку</Text>
+      </MustContain>
+      <MustContain>
+        <File>.grace/context/technology.xml</File>
+        <Text>Одна MCP-сессия на процесс</Text>
+      </MustContain>
+      <MustContain>
+        <File>.grace/context/technology.xml</File>
+        <Text>p95 эндпоинта проверки не более 1500 мс</Text>
+      </MustContain>
+    </BaselineAssertions>
+
+    <TargetAssertions>
+      <MustVerify>
+        <Module>M-MCP-CLIENT</Module>
+        <Module>M-MARKET-SNAPSHOT</Module>
+        <Module>M-ACCOUNT-SNAPSHOT</Module>
+        <Module>M-WALK-THE-BOOK</Module>
+        <Module>M-IS-DECOMPOSITION</Module>
+        <Module>M-EXECUTION-ALTERNATIVES</Module>
+        <Module>M-PRETRADE-CHECKS</Module>
+        <Module>M-CHECK-SERVICE</Module>
+        <Module>M-CHECK-API</Module>
+      </MustVerify>
+      <MustExist>
+        <Value>backend/contract/check.schema.json</Value>
+        <Value>backend/contract/examples/check-response.json</Value>
+        <Value>backend/tests/fixtures</Value>
+        <Value>backend/artifacts/latency-c001.json</Value>
+        <Value>backend/artifacts/live-sber-c001.json</Value>
+        <Value>docs/verification/C-001-evidence.md</Value>
+        <Value>scripts/check_durable_c001.py</Value>
+      </MustExist>
+      <MustContain>
+        <File>backend/contract/check.schema.json</File>
+        <Text>contractVersion</Text>
+      </MustContain>
+      <MustContain>
+        <File>docs/verification/C-001-evidence.md</File>
+        <Text>p95</Text>
+      </MustContain>
+      <MustNotContain>
+        <File>backend/app/checks/flags.py</File>
+        <Text>рекомендуем</Text>
+      </MustNotContain>
+      <MustOwn>
+        <Owner>GD-MAIN</Owner>
+        <Anchor>M-CHECK-API</Anchor>
+      </MustOwn>
+      <MustOwn>
+        <Owner>VD-MAIN</Owner>
+        <Anchor>V-M-CHECK-API</Anchor>
+      </MustOwn>
+      <MustLink>
+        <From>M-CHECK-API</From>
+        <To>M-CHECK-SERVICE</To>
+      </MustLink>
+      <MustLink>
+        <From>M-CHECK-SERVICE</From>
+        <To>M-PRETRADE-CHECKS</To>
+      </MustLink>
+      <MustLink>
+        <From>M-PRETRADE-CHECKS</From>
+        <To>M-WALK-THE-BOOK</To>
+      </MustLink>
+      <MustPassCommand>
+        <Command budgetSeconds="900">cd backend &amp;&amp; pytest -q</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+
+    <DurableScope>
+      <GraphAnchors>
+        <M-MCP-CLIENT />
+        <M-MARKET-SNAPSHOT />
+        <M-ACCOUNT-SNAPSHOT />
+        <M-WALK-THE-BOOK />
+        <M-IS-DECOMPOSITION />
+        <M-EXECUTION-ALTERNATIVES />
+        <M-PRETRADE-CHECKS />
+        <M-CHECK-SERVICE />
+        <M-CHECK-API />
+      </GraphAnchors>
+      <VerificationAnchors>
+        <V-M-MCP-CLIENT />
+        <V-M-MARKET-SNAPSHOT />
+        <V-M-ACCOUNT-SNAPSHOT />
+        <V-M-WALK-THE-BOOK />
+        <V-M-IS-DECOMPOSITION />
+        <V-M-EXECUTION-ALTERNATIVES />
+        <V-M-PRETRADE-CHECKS />
+        <V-M-CHECK-SERVICE />
+        <V-M-CHECK-API />
+      </VerificationAnchors>
+      <GraphDocuments>
+        <GD-MAIN />
+      </GraphDocuments>
+      <VerificationDocuments>
+        <VD-MAIN />
+      </VerificationDocuments>
+    </DurableScope>
+
+    <ObservedWriteScope>
+      <Glob>backend/**</Glob>
+      <File>docs/verification/C-001-evidence.md</File>
+      <File>GLOSSARY.md</File>
+      <File>README.md</File>
+      <File>scripts/check_durable_c001.py</File>
+    </ObservedWriteScope>
+
+    <ImplementationPlan>
+      <T-001>
+        <Title>Каркас backend, настройки, логи, pytest</Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            backend/pyproject.toml объявляет Python 3.12 и зависимости из technology.xml: fastapi, pydantic,
+            httpx, structlog, pytest, pytest-asyncio. Пакет app импортируется без побочных эффектов.
+          </Criterion>
+          <Criterion>
+            app/config.py читает SANDBOX_TOKEN, базовый URL песочницы и путь к certs/ca-bundle.pem из окружения
+            и падает с понятным сообщением, если токена нет. Секрет не попадает в repr и в логи.
+          </Criterion>
+          <Criterion>
+            app/main.py создаёт FastAPI-приложение фабрикой, GET /health возвращает status ok, structlog пишет
+            JSON в stdout с полем latencyMs на запрос.
+          </Criterion>
+          <Criterion>
+            pytest настроен: маркер live, сетевые тесты по умолчанию исключены через addopts, tests/test_health.py
+            проверяет /health через httpx ASGITransport без сети.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; python -c "from app.main import create_app; create_app()"</Command>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_health.py</Command>
+        </Verification>
+      </T-001>
+
+      <T-002>
+        <Title>MCP-клиент: сессия, вызовы, кэш, журнал источников</Title>
+        <DependsOn>T-001</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            backend/app/mcp/client.py: асинхронный httpx-клиент, один initialize на процесс с notifications
+            initialized, tools/call по имени, разбор и JSON, и SSE-ответов; бандл сертификатов из certs/ передаётся
+            явно.
+          </Criterion>
+          <Criterion>
+            Таймаут на вызов из конфигурации, повтор только для сетевых ошибок и не более двух раз, отдельные
+            ошибки MCPTimeout и MCPUnavailable, сообщение содержит имя инструмента, но не токен.
+          </Criterion>
+          <Criterion>
+            TTL-кэш по ключу инструмент плюс аргументы со значениями из Thresholds спеки; повторный вызов в пределах
+            TTL не ходит в сеть и отдаёт cached=true.
+          </Criterion>
+          <Criterion>
+            Каждый фактический вызов добавляет запись tool, at, cached в журнал sources, который передаётся в ответ;
+            тест проверяет и попадание в кэш, и заполнение журнала.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_mcp_client.py</Command>
+        </Verification>
+      </T-002>
+
+      <T-003>
+        <Title>Контракт /check: JSON Schema, примеры, pydantic-модели</Title>
+        <DependsOn>T-001</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            backend/contract/check.schema.json описывает запрос и ответ по разделу Contract спеки: обязательные
+            поля, перечисления direction и orderType, ограничения depth и horizonMinutes, пять идентификаторов
+            флагов, числовые форматы, конверт ошибок с кодами.
+          </Criterion>
+          <Criterion>
+            backend/contract/examples/ содержит пример запроса и пример полного ответа, оба проходят схему;
+            пример ответа содержит все пять флагов.
+          </Criterion>
+          <Criterion>
+            backend/app/api/schemas.py: pydantic-модели с strict-режимом, цена и деньги строками (число отклоняется
+            с 422), quantity целое больше нуля, price обязательна для limit и запрещена для market и bestprice.
+          </Criterion>
+          <Criterion>
+            tests/test_contract.py валидирует примеры схемой, проверяет отказ на цену числом, на quantity ноль
+            и на market с ценой.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_contract.py</Command>
+        </Verification>
+      </T-003>
+
+      <T-004>
+        <Title>Рыночный снимок: стакан, свечи, статика, торговый статус</Title>
+        <DependsOn>T-002</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            backend/app/market/snapshot.py нормализует стакан в Decimal: уровни bid и ask, bestBid, bestAsk, mid,
+            spreadBps, limitUp, limitDown, orderbookTs, priceCurrency, число уровней; depth по умолчанию 50.
+          </Criterion>
+          <Criterion>
+            Свечи: 1-мин окна для вероятности исполнения и дневные 60 баров для sigma_d и V_d; оба ряда кэшируются
+            по TTL из спеки.
+          </Criterion>
+          <Criterion>
+            Статика инструмента через invest_get_share или invest_get_bond: lotSize, tickSize, apiTradeAvailableFlag,
+            instrumentKind; при priceCurrency pt возвращается UNSUPPORTED_INSTRUMENT_CLASS.
+          </Criterion>
+          <Criterion>
+            Торговый статус: tradingStatus, limitOrderAvailableFlag, marketOrderAvailableFlag,
+            bestpriceOrderAvailableFlag; отсутствие статуса не роняет снимок, а помечается в warnings.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_market_snapshot.py</Command>
+        </Verification>
+      </T-004>
+
+      <T-005>
+        <Title>Счётный снимок: портфель, ГО, лимиты, комиссии, события, квалификация</Title>
+        <DependsOn>T-002</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            backend/app/account/snapshot.py: портфель и позиции с денежными величинами в Decimal, включая
+            liquidPortfolio, startingMargin, minimalMargin, fundsSufficiencyLevel, amountOfMissingFunds.
+          </Criterion>
+          <Criterion>
+            Риск-ставки long и short и max_lots; ставка выбирается по riskLevelCode клиента, при пустом значении
+            берётся наибольшая long-ставка и результат помечается estimated=true.
+          </Criterion>
+          <Criterion>
+            Комиссия из invest_get_order_price, для облигаций дополнительно НКД из того же ответа.
+          </Criterion>
+          <Criterion>
+            Сектор бумаги через invest_get_asset и invest_get_brand; если сектор не пришёл, флаг концентрации
+            получит estimated=true, а не выдуманное значение.
+          </Criterion>
+          <Criterion>
+            Календарь: дивиденды по акции и события облигации; пустой список событий — нормальный случай,
+            а не ошибка. Профиль пользователя отдаёт qualStatus и qualifiedForWorkWith.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_account_snapshot.py</Command>
+        </Verification>
+      </T-005>
+
+      <T-006>
+        <Title>walk-the-book и экстраполяция остатка</Title>
+        <DependsOn>T-004</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            backend/app/execution/book.py реализует q_i, D_k, VWAP, coverage, slippageBps, worstPrice и filledLots
+            строго по формуле спеки; для продажи формулы зеркальны, положительное проскальзывание всегда означает
+            цену хуже середины.
+          </Criterion>
+          <Criterion>
+            При Q больше видимого объёма включается степенной закон с delta 0,5: impactExtraBps, impactExtraRangeBps
+            плюс-минус 50 процентов и estimated=true; без экстраполяции диапазон не заполняется.
+          </Criterion>
+          <Criterion>
+            Функции чистые: зависят только от снимка и заявки, не обращаются к сети, часам и генератору
+            случайных чисел. Внутри Decimal, округление только на сериализации.
+          </Criterion>
+          <Criterion>
+            tests/test_walk_the_book.py покрывает случаи: полное покрытие, частичное покрытие, ровно на границе
+            уровня, продажу, стакан из одного уровня.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_walk_the_book.py</Command>
+        </Verification>
+      </T-006>
+
+      <T-007>
+        <Title>Разложение implementation shortfall</Title>
+        <DependsOn>T-006</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            backend/app/execution/is_cost.py считает delayBps, impactBps, opportunityBps, feesBps, timingBps,
+            totalBps и totalRub по формуле спеки, принимая оценку исполнения и комиссию как аргументы.
+          </Criterion>
+          <Criterion>
+            Инвариант проверен тестом: сумма компонентов равна totalBps с точностью до 0,01 б.п., timingBps равен
+            нулю в pre-trade и зарезервирован под post-trade.
+          </Criterion>
+          <Criterion>
+            Для продажи знак компонентов инвертируется, а totalRub остаётся положительной величиной издержек.
+          </Criterion>
+          <Criterion>
+            Неисполненная часть при экстраполяции даёт opportunityBps из impactExtraBps без повторного умножения
+            на 1e4.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_is.py</Command>
+        </Verification>
+      </T-007>
+
+      <T-008>
+        <Title>Альтернативное лимитное исполнение по сетке тиков</Title>
+        <DependsOn>T-004, T-006</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            backend/app/execution/alternatives.py: P(fill, p, tau) как доля неперекрывающихся окон длиной tau
+            в последних 1500 минутах, сетка k от 0 до 10 от лучшей цены своей стороны, ограничение limitUp
+            и limitDown, p* как минимум E[C].
+          </Criterion>
+          <Criterion>
+            drift(k) берётся из таблицы спеки с линейной интерполяцией и наклоном 0,42 б.п. на тик за пределами
+            десяти; deltaVsAsIsBps считается как разница с проскальзыванием исполнения как есть.
+          </Criterion>
+          <Criterion>
+            Детерминизм: один снимок даёт один p*, повторный вызов совпадает по всем полям; ответ помечен
+            estimated=true, а в warnings записана оговорка про верхнюю границу вероятности исполнения.
+          </Criterion>
+          <Criterion>
+            Пустые свечи или закрытые торги дают alternative равный null и запись в warnings, а не исключение.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_alternatives.py</Command>
+        </Verification>
+      </T-008>
+
+      <T-009>
+        <Title>Пять флагов: проскальзывание, концентрация, ГО, затраты и события, право на сделку</Title>
+        <DependsOn>T-005, T-006, T-007</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            backend/app/checks/flags.py возвращает ровно пять флагов с идентификаторами slippage, concentration,
+            margin, costs, eligibility; severity принимает только ok, info или warning, блокировки нет.
+          </Criterion>
+          <Criterion>
+            Пороги читаются из конфигурации и совпадают со значениями из раздела Thresholds спеки; в коде проверок
+            нет числовых литералов порогов.
+          </Criterion>
+          <Criterion>
+            У каждого флага есть numbers с единицами измерения, статический message без оценочных формулировок,
+            sources с временем снимка и estimated там, где значение получено оценкой.
+          </Criterion>
+          <Criterion>
+            Случай без плеча и с startingMargin равным нулю даёт флаг margin с сообщением, что ГО не требуется,
+            без деления на ноль и без выдуманного запаса в процентах.
+          </Criterion>
+          <Criterion>
+            Флаг costs объединяет комиссию, проскальзывание и ближайшие события по бумаге; флаг eligibility
+            опирается на торговый статус и доступность типа заявки.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_checks.py</Command>
+        </Verification>
+      </T-009>
+
+      <T-010>
+        <Title>Оркестрация /check: квалификация, fan-out, сборка ответа</Title>
+        <DependsOn>T-003, T-008, T-009</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            backend/app/service/check_service.py сначала запрашивает профиль и выполняет квалификационную проверку
+            до любых рыночных данных; при несовпадении возвращает QUALIFICATION_RESTRICTED без цен, стакана
+            и метрик по бумаге.
+          </Criterion>
+          <Criterion>
+            Вызовы снимков идут параллельно с общим таймаутом; частичная деградация, например отсутствие свечей,
+            даёт warnings и alternative null, а не 500.
+          </Criterion>
+          <Criterion>
+            Ответ содержит requestId, latencyMs, snapshotAt, instrument, order, book, execution, alternative,
+            пять флагов, sources и warnings в порядке, заданном контрактом.
+          </Criterion>
+          <Criterion>
+            sources содержит каждый фактический вызов с временем и признаком кэша; тест сверяет число записей
+            с числом вызовов клиента.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_service.py</Command>
+        </Verification>
+      </T-010>
+
+      <T-011>
+        <Title>HTTP-слой: POST /check и коды ошибок</Title>
+        <DependsOn>T-003, T-010</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            backend/app/api/routes.py регистрирует POST /check, принимает модель запроса и отдаёт модель ответа;
+            HTTP 200 для торговых ситуаций, включая неторговый статус и недоступный тип заявки.
+          </Criterion>
+          <Criterion>
+            Исключения маппятся в коды и статусы из контракта: INVALID_REQUEST 422, UNSUPPORTED_INSTRUMENT_CLASS 422,
+            INSTRUMENT_NOT_FOUND 404, ACCOUNT_NOT_FOUND 404, QUALIFICATION_RESTRICTED 403, MCP_TIMEOUT 504,
+            MCP_UNAVAILABLE 503, INTERNAL 500.
+          </Criterion>
+          <Criterion>
+            Каждый ответ валидируется схемой backend/contract/check.schema.json перед отдачей; расхождение модели
+            и схемы роняет тест, а не уходит клиенту.
+          </Criterion>
+          <Criterion>
+            tests/test_api.py проверяет успешный ответ на фикстуре, каждый код ошибки и отсутствие чисел по бумаге
+            в теле ответа 403.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_api.py</Command>
+        </Verification>
+      </T-011>
+
+      <T-012>
+        <Title>Двадцать фикстурных заявок и ручной эталон</Title>
+        <DependsOn>T-002, T-010</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            backend/tests/fixtures/mcp/ содержит записанные ответы MCP для двадцати заявок, покрывающих пять сценариев
+            из design-context: ликвидный маркет, тонкий стакан, неторговый статус, заявка у предела ГО, окно событий.
+            Рекордер лежит в backend/app/tools/record_fixtures.py и запускается вручную с маркером live.
+          </Criterion>
+          <Criterion>
+            backend/tests/fixtures/orders/expected/ содержит эталонные числа для каждой заявки, посчитанные
+            по формулам спеки отдельно от кода сервиса.
+          </Criterion>
+          <Criterion>
+            tests/test_fixtures_20.py сравнивает ответ сервиса с эталоном: цены до тика, б.п. плюс-минус 0,1,
+            рубли плюс-минус 0,01; при расхождении сообщение называет поле и обе величины.
+          </Criterion>
+          <Criterion>
+            Для пяти заявок из двадцати пошаговая арифметика выписана в docs/verification/C-001-evidence.md так,
+            чтобы её можно было проверить глазами без запуска кода.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_fixtures_20.py</Command>
+        </Verification>
+      </T-012>
+
+      <T-013>
+        <Title>Замер латентности и живой прогон SBER в песочнице</Title>
+        <DependsOn>T-011</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            backend/app/tools/bench_latency.py выполняет 25 последовательных запросов к /check на живом API,
+            считает p50 и p95, пишет backend/artifacts/latency-c001.json и завершается с кодом 1, если p95 больше
+            1500 мс.
+          </Criterion>
+          <Criterion>
+            backend/app/tools/live_smoke.py прогоняет пять заявок SBER (лимит и маркет в обе стороны), пишет
+            backend/artifacts/live-sber-c001.json и проверяет отсутствие NaN, заполненность sources и объяснение
+            каждой деградации в warnings.
+          </Criterion>
+          <Criterion>
+            Оба инструмента помечены live и не входят в pytest-гейт; в docs/verification/C-001-evidence.md
+            добавлены p50, p95 и таблица прогона с кодами ответов.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; python -m app.tools.bench_latency --requests 25 --output artifacts/latency-c001.json</Command>
+          <Command>cd backend &amp;&amp; python -m app.tools.live_smoke --output artifacts/live-sber-c001.json</Command>
+        </Verification>
+      </T-013>
+
+      <T-014>
+        <Title>Документация: README, глоссарий, тест на документацию</Title>
+        <DependsOn>T-011</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            README.md: в структуре появился каталог backend, ссылка на план изменений исправлена на C-001…C-005,
+            в статусе отражены пять флагов и отсутствие ML на этом шаге.
+          </Criterion>
+          <Criterion>
+            GLOSSARY.md пополнен терминами walk-the-book, implementation shortfall и альтернативное исполнение
+            в значении, которое использует код; синонимы не добавляются.
+          </Criterion>
+          <Criterion>
+            tests/test_docs.py проверяет наличие backend в структуре README и трёх новых терминов в глоссарии,
+            чтобы расхождение документации и кода ловилось гейтом.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_docs.py</Command>
+        </Verification>
+      </T-014>
+
+      <T-015>
+        <Title>Durable-состояние: девять модулей в графе и девять записей верификации</Title>
+        <DependsOn>T-001, T-002, T-003, T-004, T-005, T-006, T-007, T-008, T-009, T-010, T-011, T-012, T-013, T-014</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            .grace/graph/main.xml: девять якорей M-* прямыми детьми GD-MAIN, у каждого Owns с путём к файлу
+            модуля в backend/app и LINKS на связанные модули; связи включают M-CHECK-API к M-CHECK-SERVICE,
+            M-CHECK-SERVICE к M-PRETRADE-CHECKS и M-PRETRADE-CHECKS к M-WALK-THE-BOOK.
+          </Criterion>
+          <Criterion>
+            .grace/verification/main.xml: девять записей V-M-* прямыми детьми VD-MAIN, у каждой Command с командой
+            теста своего модуля и хотя бы один Scenario; команды совпадают с командами задач T-002…T-011.
+          </Criterion>
+          <Criterion>
+            .grace/graph/index.xml и .grace/verification/index.xml перечисляют все девять якорей в Owns своих
+            документов; граф и верификация проходят grace lint без ошибок.
+          </Criterion>
+          <Criterion>
+            scripts/check_durable_c001.py проверяет наличие девяти пар якорей, путей Owns и трёх обязательных
+            ссылок, печатает сводку и завершается с кодом 0.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>python3 scripts/check_durable_c001.py</Command>
+        </Verification>
+      </T-015>
+    </ImplementationPlan>
+  </C-001>
+</GraceChangePlan>

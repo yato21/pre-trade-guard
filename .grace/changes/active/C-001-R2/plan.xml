@@ -1,7 +1,7 @@
 <GraceChangePlan graceVersion="4.0" status="approved">
-  <C-001>
+  <C-001-R2>
     <IntentSummary>
-      Собрать расчётное ядро pre-trade guard по утверждённой спеке C-001: от каркаса backend и контракта
+      Собрать расчётное ядро pre-trade guard по утверждённой спеке C-001-R2 (замещает C-001, отличие — Python 3.13 и Node.js 24): от каркаса backend и контракта
       /check до пяти флагов, альтернативы и durable-состояния графа и верификации. Порядок работ —
       снизу вверх по зависимостям: сначала транспорт и контракт, затем нормализованные снимки, затем
       расчёт исполнения (walk-the-book, IS, альтернатива), затем флаги, оркестрация, HTTP-слой, фикстуры,
@@ -74,6 +74,18 @@
         <File>backend/app/checks/flags.py</File>
         <Text>рекомендуем</Text>
       </MustNotContain>
+      <MustContain>
+        <File>.grace/context/technology.xml</File>
+        <Text>Python 3.13</Text>
+      </MustContain>
+      <MustContain>
+        <File>.grace/context/technology.xml</File>
+        <Text>Node.js 24</Text>
+      </MustContain>
+      <MustContain>
+        <File>docs/adr/0002-stack.md</File>
+        <Text>Python 3.13</Text>
+      </MustContain>
       <MustOwn>
         <Owner>GD-MAIN</Owner>
         <Anchor>M-CHECK-API</Anchor>
@@ -100,6 +112,9 @@
     </TargetAssertions>
 
     <DurableScope>
+      <ContextArtifacts>
+        <ContextArtifact>technology.xml</ContextArtifact>
+      </ContextArtifacts>
       <GraphAnchors>
         <M-MCP-CLIENT />
         <M-MARKET-SNAPSHOT />
@@ -136,15 +151,17 @@
       <File>GLOSSARY.md</File>
       <File>README.md</File>
       <File>scripts/check_durable_c001.py</File>
+      <File>docs/adr/0002-stack.md</File>
+      <File>docs/handoff-2026-11-14.md</File>
     </ObservedWriteScope>
 
     <ImplementationPlan>
       <T-001>
-        <Title>Каркас backend, настройки, логи, pytest</Title>
+        <Title>Toolchain Python 3.13 и Node.js 24, каркас backend, настройки, логи, pytest</Title>
         <DependsOn></DependsOn>
         <AcceptanceCriteria>
           <Criterion>
-            backend/pyproject.toml объявляет Python 3.12 и зависимости из technology.xml: fastapi, pydantic,
+            backend/pyproject.toml объявляет Python 3.13 (requires-python &gt;=3.13,&lt;3.16) и зависимости из technology.xml: fastapi, pydantic,
             httpx, structlog, pytest, pytest-asyncio. Пакет app импортируется без побочных эффектов.
           </Criterion>
           <Criterion>
@@ -161,6 +178,8 @@
           </Criterion>
         </AcceptanceCriteria>
         <Verification>
+          <Command>node --version</Command>
+          <Command>! grep -rnE '\b3\.12\b|\bNode(\.js)? 22\b' --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=reference --exclude-dir=archive .</Command>
           <Command>cd backend &amp;&amp; python -c "from app.main import create_app; create_app()"</Command>
           <Command>cd backend &amp;&amp; pytest -q tests/test_health.py</Command>
         </Verification>
@@ -538,5 +557,5 @@
         </Verification>
       </T-015>
     </ImplementationPlan>
-  </C-001>
+  </C-001-R2>
 </GraceChangePlan>
