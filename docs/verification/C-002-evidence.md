@@ -78,7 +78,7 @@ cd backend && python3 -m app.tools.live_order --output artifacts/live-order-c002
 `Combobox` с фильтром и клавиатурой вместо нативного `datalist`, общие `Button`, `Badge`,
 `Field` и `SegmentedControl`. Поэтому тикер, счёт и кнопки выглядят одинаково.
 
-Скриншоты: [форма с открытым тикером](c002-form.png), [карточка](c002-card.png), [отправленная заявка](c002-sent.png).
+Скриншоты: [форма после декомпозиции](c002-form.png), [карточка](c002-card.png), [отправленная заявка](c002-sent.png).
 
 ## Латентность
 
