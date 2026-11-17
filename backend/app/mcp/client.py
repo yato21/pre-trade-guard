@@ -140,6 +140,8 @@ class MCPClient:
         self._cache = TTLCache(clock=clock)
         self._sleep = sleep
         self._client: httpx.AsyncClient | None = None
+        self._url: str = settings.base_url.rstrip("/")
+        self._session_id: str | None = None
         self._initialized = False
         self._request_id = 0
         self.sources: list[dict[str, Any]] = []
@@ -167,14 +169,15 @@ class MCPClient:
         if self._client is not None:
             return
         ca_bundle = self._settings.require_ca_bundle()
+        self._url = self._settings.base_url.rstrip("/")
         self._client = httpx.AsyncClient(
-            base_url=self._settings.base_url.rstrip("/"),
             verify=str(ca_bundle),
             timeout=self._settings.timeout_seconds,
             headers={
                 "Authorization": f"Bearer {self._settings.token}",
                 "Content-Type": "application/json",
                 "Accept": "application/json, text/event-stream",
+                "MCP-Protocol-Version": PROTOCOL_VERSION,
             },
             transport=self._transport,
         )
@@ -261,7 +264,13 @@ class MCPClient:
 
     async def _post(self, body: dict[str, Any], tool: str) -> httpx.Response:
         assert self._client is not None, "MCPClient.start() не вызван"
-        response = await self._client.post("", json=body)
+        # Абсолютный URL: httpx добавляет слэш к base_url и ломает путь /mcp на сервере T-Invest.
+        response = await self._client.post(self._url, json=body)
+        session_id = response.headers.get("mcp-session-id")
+        if session_id and session_id != self._session_id:
+            # T-Invest выдаёт сессию на initialize и требует её в каждом следующем запросе.
+            self._session_id = session_id
+            self._client.headers["Mcp-Session-Id"] = session_id
         if response.status_code >= 500:
             raise MCPUnavailable(f"MCP ответил {response.status_code} на вызов {tool}")
         if response.status_code >= 400:

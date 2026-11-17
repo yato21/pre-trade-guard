@@ -48,6 +48,10 @@ BPS = Decimal(10000)
 ZERO = Decimal(0)
 
 
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+
 class MarketError(RuntimeError):
     """Рыночные данные непригодны: пустой стакан, нет статики, битый ответ."""
 
@@ -66,6 +70,8 @@ def parse_quotation(value: Any) -> Decimal:
     if isinstance(value, Decimal):
         return value
     if isinstance(value, Mapping):
+        if "value" in value:
+            return Decimal(str(value["value"]))
         units = Decimal(str(value.get("units", "0") or "0"))
         nano = Decimal(str(value.get("nano", "0") or "0"))
         return units + nano / Decimal(1_000_000_000)
@@ -262,6 +268,7 @@ class InstrumentStatic:
     price_currency: str
     api_trade_available: bool
     instrument_kind: str
+    asset_uid: str = ""
 
 
 # START_CONTRACT: parse_instrument
@@ -271,6 +278,8 @@ class InstrumentStatic:
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: parse_instrument
 def parse_instrument(payload: Mapping[str, Any]) -> InstrumentStatic:
+    if isinstance(payload.get("instrument"), Mapping):
+        payload = payload["instrument"]
     currency = str(payload.get("currency") or payload.get("priceCurrency") or "rub").lower()
     if currency == "pt":
         raise UnsupportedInstrumentClass("Инструмент торгуется в пунктах: класс вне границ C-001")
@@ -284,12 +293,17 @@ def parse_instrument(payload: Mapping[str, Any]) -> InstrumentStatic:
     return InstrumentStatic(
         ticker=str(payload.get("ticker") or ""),
         class_code=str(payload.get("classCode") or payload.get("class_code") or ""),
-        instrument_uid=str(payload.get("instrumentUid") or payload.get("uid") or ""),
+        instrument_uid=str(
+            payload.get("instrumentUid")
+            or payload.get("uid")
+            or f"{payload.get('ticker') or ''}_{payload.get('classCode') or ''}"
+        ),
         lot_size=lot_size,
         tick_size=tick_size,
         price_currency=currency,
         api_trade_available=bool(payload.get("apiTradeAvailableFlag", True)),
         instrument_kind=str(payload.get("instrumentKind") or "INSTRUMENT_TYPE_SHARE"),
+        asset_uid=str(payload.get("assetUid") or ""),
     )
 
 
@@ -312,6 +326,9 @@ class TradingStatus:
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: parse_trading_status
 def parse_trading_status(payload: Mapping[str, Any]) -> TradingStatus:
+    statuses = payload.get("tradingStatuses")
+    if isinstance(statuses, list) and statuses and isinstance(statuses[0], Mapping):
+        payload = statuses[0]
     raw = payload.get("tradingStatus") or payload.get("status")
     return TradingStatus(
         status=str(raw) if raw else None,
@@ -357,24 +374,32 @@ async def build_snapshot(
 
     warnings: list[str] = []
     sources: list[Mapping[str, Any]] = []
-    base: dict[str, Any] = {"instrumentUid": instrument_uid} if instrument_uid else {
-        "ticker": ticker,
-        "classCode": class_code,
-    }
+    instrument_id = instrument_uid or f"{ticker}_{class_code}"
+    uid_like = bool(instrument_uid) and str(instrument_uid).count("-") >= 4
+    if uid_like:
+        identity: dict[str, Any] = {"instrumentId": instrument_uid, "idType": "INSTRUMENT_ID_TYPE_UID"}
+    else:
+        instrument_id = f"{ticker}_{class_code}" if ticker and class_code else instrument_id
+        identity = {"instrumentId": instrument_id, "idType": "INSTRUMENT_ID_TYPE_TICKER"}
 
-    static_raw = await _call(client, "invest_get_share", base, sources)
-    if not static_raw or not static_raw.get("ticker"):
-        static_raw = await _call(client, "invest_get_bond", base, sources)
-    instrument = parse_instrument(static_raw)
+    static_raw = await _call(
+        client, "invest_get_share", {**identity, "responseView": ["IDENTIFIERS", "STATIC_DATA", "TRADING_FLAGS"]}, sources
+    )
+    instrument = parse_instrument(static_raw) if static_raw else None
+    if instrument is None or not instrument.ticker:
+        static_raw = await _call(client, "invest_get_bond", {**identity, "responseView": ["FULL"]}, sources)
+    if instrument is None:
+        instrument = parse_instrument(static_raw)
     if instrument.instrument_kind in {"INSTRUMENT_TYPE_FUTURES", "INSTRUMENT_TYPE_OPTION"}:
         raise UnsupportedInstrumentClass(f"Класс {instrument.instrument_kind} вне границ C-001")
     if not instrument.api_trade_available:
         warnings.append("Инструмент недоступен для торговли через API (apiTradeAvailableFlag=false).")
 
+    instrument_id = instrument.instrument_uid if instrument_uid is None else instrument_uid
     book_raw = await _call(
         client,
         "invest_get_orderbook",
-        {**base, "depth": depth, "orderbookDepth": depth},
+        {"instrumentId": instrument_id, "depth": depth},
         sources,
     )
     book = normalize_orderbook(book_raw, depth=depth, price_currency=instrument.price_currency)
@@ -383,7 +408,7 @@ async def build_snapshot(
         candles_1m_raw = await _call(
             client,
             "invest_get_candles",
-            {**base, "interval": "1min", "minutes": 1500},
+            {"instrumentId": instrument_id, "interval": "CANDLE_INTERVAL_1_MIN", "to": _now_iso(), "limit": 1500},
             sources,
         )
         candles_1m = tuple(parse_candles(candles_1m_raw, interval="1min"))
@@ -394,7 +419,7 @@ async def build_snapshot(
         candles_daily_raw = await _call(
             client,
             "invest_get_candles",
-            {**base, "interval": "day", "days": 60},
+            {"instrumentId": instrument_id, "interval": "CANDLE_INTERVAL_DAY", "to": _now_iso(), "limit": 60},
             sources,
         )
         candles_daily = tuple(parse_candles(candles_daily_raw, interval="day")[:60])
@@ -405,7 +430,7 @@ async def build_snapshot(
         warnings.append("Нет дневных свечей: проскальзывание остатка не оценено.")
 
     try:
-        status_raw = await _call(client, "invest_get_trading_statuses", base, sources)
+        status_raw = await _call(client, "invest_get_trading_statuses", {"instrumentId": [instrument_id]}, sources)
         trading = parse_trading_status(status_raw)
     except MCPError as error:
         warnings.append(f"Торговый статус недоступен: {error}. Заявка не блокируется.")

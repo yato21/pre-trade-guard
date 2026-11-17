@@ -29,7 +29,7 @@ from typing import Any, Mapping
 
 from httpx import ASGITransport, AsyncClient
 
-from app.config import Settings
+from app.config import REPO_ROOT, Settings
 from app.main import create_app
 from app.mcp.client import MCPClient, ToolResult
 from app.service.check_service import CheckService
@@ -157,7 +157,12 @@ async def run(orders: int, fixtures: Path | None) -> int:
 
     live_client: MCPClient | None = None
     if fixtures is None:
-        live_client = MCPClient(Settings.from_env())
+        live_client = MCPClient(Settings.from_env(env_file=REPO_ROOT / ".env"))
+        accounts = await live_client.call_tool("invest_list_accounts", {})
+        ids = [item.get("id") for item in (accounts.data.get("accounts") or []) if item.get("id")]
+        if not ids:
+            raise SystemExit("В песочнице нет открытых счетов: нечего проверять")
+        account_id = str(ids[0])
         app.state.check_service = CheckService(client=live_client, today=date.today())
     else:
         manifest = json.loads((fixtures / "manifest.json").read_text(encoding="utf-8"))
@@ -169,7 +174,7 @@ async def run(orders: int, fixtures: Path | None) -> int:
     try:
         async with AsyncClient(transport=transport, base_url="http://smoke") as http_client:
             for name, body in SMOKE_ORDERS[:orders]:
-                response = await http_client.post("/check", json=body)
+                response = await http_client.post("/check", json={**body, "accountId": account_id})
                 payload = response.json()
                 rows.append(
                     {

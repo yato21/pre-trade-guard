@@ -46,7 +46,8 @@ cd backend && python3 -m app.tools.live_smoke --fixtures tests/fixtures
 Приложение: `cd backend && uvicorn app.main:app --reload`; `POST /check` принимает заявку и отдаёт
 последствия сделки в цифрах.
 
-Для живого прогона MCP:
+Токен песочницы лежит в `.env` в корне: инструменты и приложение читают его сами, экспорт не нужен.
+Для CLI `src/tinvest_mcp.py`, который ждёт `TINVEST_TOKEN`:
 
 ```bash
 set -a && . ./.env && set +a && export TINVEST_TOKEN="$SANDBOX_TOKEN"

@@ -33,7 +33,7 @@ from typing import Any, Mapping
 from httpx import ASGITransport, AsyncClient
 
 from app.api.schemas import CheckRequest
-from app.config import Settings
+from app.config import REPO_ROOT, Settings
 from app.main import create_app
 from app.mcp.client import MCPClient, ToolResult
 from app.service.check_service import CheckService
@@ -91,7 +91,7 @@ async def run_fixture_mode(requests: int, fixtures: Path) -> tuple[list[int], li
 
 
 async def run_live_mode(requests: int) -> tuple[list[int], list[str]]:
-    settings = Settings.from_env()
+    settings = Settings.from_env(env_file=REPO_ROOT / ".env")
     app = create_app()
     transport = ASGITransport(app=app)
     latencies: list[int] = []
@@ -99,11 +99,18 @@ async def run_live_mode(requests: int) -> tuple[list[int], list[str]]:
     fixtures_cases = fixture_cases(DEFAULT_FIXTURES)
     bodies = [body for body, _ in fixtures_cases]
     async with MCPClient(settings) as client:
+        accounts = await client.call_tool("invest_list_accounts", {})
+        ids = [item.get("id") for item in (accounts.data.get("accounts") or []) if item.get("id")]
+        if not ids:
+            raise SystemExit("В песочнице нет открытых счетов: нечего замерять")
+        account_id = str(ids[0])
         app.state.check_service = CheckService(client=client)
         async with AsyncClient(transport=transport, base_url="http://bench") as http_client:
             for index in range(requests):
                 started = time.perf_counter()
-                response = await http_client.post("/check", json=bodies[index % len(bodies)])
+                response = await http_client.post(
+                    "/check", json={**bodies[index % len(bodies)], "accountId": account_id}
+                )
                 latencies.append(int((time.perf_counter() - started) * 1000))
                 statuses.append(str(response.status_code))
     return latencies, statuses

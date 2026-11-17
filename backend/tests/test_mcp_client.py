@@ -212,3 +212,38 @@ async def test_json_rpc_error_is_mcp_error() -> None:
         await client.call_tool("invest_get_orderbook", {"depth": 10})
 
     assert "bad args" in str(error.value)
+
+
+async def test_request_url_has_no_trailing_slash() -> None:
+    seen: list[str] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.path)
+        return await default_handler(request)
+
+    client, _ = make_client(handler)
+    await client.call_tool("invest_get_user_info", {})
+
+    assert seen and all(path == "/mcp" for path in seen), seen
+
+
+async def test_session_id_from_initialize_is_sent_back() -> None:
+    headers: list[dict[str, str]] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        headers.append(dict(request.headers))
+        body = json.loads(request.content)
+        if body["method"] == "initialize":
+            return httpx.Response(
+                200,
+                json={"jsonrpc": "2.0", "id": body["id"], "result": {"capabilities": {}}},
+                headers={"mcp-session-id": "sess-123"},
+            )
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": body.get("id"), "result": {"ok": True}})
+
+    client, _ = make_client(handler)
+    await client.call_tool("invest_get_user_info", {})
+
+    assert headers[0].get("mcp-session-id") is None
+    assert headers[-1].get("mcp-session-id") == "sess-123"
+    assert headers[-1].get("mcp-protocol-version")

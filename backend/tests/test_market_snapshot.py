@@ -99,7 +99,7 @@ class FakeClient:
 
 def default_handlers() -> dict[str, Any]:
     def candles(arguments: Mapping[str, Any]) -> dict[str, Any]:
-        if arguments.get("interval") == "day":
+        if "DAY" in str(arguments.get("interval")):
             return {
                 "candles": [
                     {"time": "2026-11-13T00:00:00Z", "open": q("98"), "high": q("102"), "low": q("97"), "close": q("100"), "volume": q("1000")},
@@ -230,7 +230,10 @@ async def test_build_snapshot_collects_everything() -> None:
     assert snapshot.warnings == ()
     assert len(snapshot.sources) == 5
     assert all(entry["cached"] is False for entry in snapshot.sources)
-    assert ("invest_get_orderbook", {"ticker": "SBER", "classCode": "TQBR", "depth": 50, "orderbookDepth": 50}) in client.calls
+    names = [name for name, _ in client.calls]
+    assert names.count("invest_get_candles") == 2
+    orderbook_args = next(args for name, args in client.calls if name == "invest_get_orderbook")
+    assert orderbook_args == {"instrumentId": "uid-1", "depth": 50}
 
 
 async def test_missing_trading_status_is_a_warning_not_a_failure() -> None:
@@ -249,3 +252,49 @@ async def test_futures_are_unsupported() -> None:
 
     with pytest.raises(UnsupportedInstrumentClass):
         await build_snapshot(client, ticker="SF", class_code="SPBFUT")
+
+
+def test_parse_real_mcp_shapes() -> None:
+    instrument = parse_instrument(
+        {
+            "instrument": {
+                "ticker": "SBER",
+                "classCode": "TQBR",
+                "lot": 1,
+                "minPriceIncrement": {"value": "0.01"},
+                "currency": "rub",
+                "assetUid": "asset-1",
+                "apiTradeAvailableFlag": True,
+            }
+        }
+    )
+    book = normalize_orderbook(
+        {
+            "bids": [{"price": {"value": "296.84"}, "quantity": "1233"}],
+            "asks": [{"price": {"value": "296.85"}, "quantity": "9251"}],
+            "limitUp": {"value": "321.07"},
+            "limitDown": {"value": "270.43"},
+            "orderbookTs": "2026-11-17T12:44:09.716401Z",
+            "priceCurrency": "rub",
+        }
+    )
+    status = parse_trading_status(
+        {
+            "tradingStatuses": [
+                {
+                    "tradingStatus": "SECURITY_TRADING_STATUS_NORMAL_TRADING",
+                    "limitOrderAvailableFlag": True,
+                    "marketOrderAvailableFlag": True,
+                    "bestpriceOrderAvailableFlag": True,
+                }
+            ]
+        }
+    )
+
+    assert instrument.lot_size == 1
+    assert instrument.tick_size == Decimal("0.01")
+    assert instrument.asset_uid == "asset-1"
+    assert book.best_bid == Decimal("296.84")
+    assert book.bids[0].quantity == Decimal("1233")
+    assert book.limit_up == Decimal("321.07")
+    assert status.normal is True

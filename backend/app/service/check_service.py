@@ -159,6 +159,7 @@ class CheckService:
                         quantity=request.quantity,
                         price=Decimal(request.price or "0"),
                         risk_level_code="",
+                        asset_uid=instrument.asset_uid,
                     ),
                 ),
                 timeout=self.total_timeout_seconds,
@@ -199,17 +200,22 @@ class CheckService:
     async def _load_instrument(
         self, request: CheckRequest, sources: list[Mapping[str, Any]]
     ) -> tuple[Any, list[Mapping[str, Any]]]:
-        base: dict[str, Any] = {
-            "instrumentUid": request.instrument.instrument_uid,
-            "ticker": request.instrument.ticker,
-            "classCode": request.instrument.class_code,
-        }
-        raw = await self._call("invest_get_share", base, sources)
-        if not raw or not raw.get("ticker"):
-            raw = await self._call("invest_get_bond", base, sources)
-        if not raw:
+        uid = request.instrument.instrument_uid
+        if uid and str(uid).count("-") >= 4:
+            identity: dict[str, Any] = {"instrumentId": uid, "idType": "INSTRUMENT_ID_TYPE_UID"}
+        else:
+            ticker = request.instrument.ticker or ""
+            class_code = request.instrument.class_code or ""
+            identity = {"instrumentId": f"{ticker}_{class_code}", "idType": "INSTRUMENT_ID_TYPE_TICKER"}
+        view = {"responseView": ["IDENTIFIERS", "STATIC_DATA", "TRADING_FLAGS"]}
+        raw = await self._call("invest_get_share", {**identity, **view}, sources)
+        instrument = parse_instrument(raw) if raw else None
+        if instrument is None or not instrument.ticker:
+            raw = await self._call("invest_get_bond", {**identity, "responseView": ["FULL"]}, sources)
+            instrument = parse_instrument(raw) if raw else None
+        if instrument is None or not instrument.ticker:
             raise InstrumentMissing("Инструмент не найден по переданной идентификации")
-        return parse_instrument(raw), sources
+        return instrument, sources
 
     async def _call(
         self, tool: str, arguments: Mapping[str, Any], sources: list[Mapping[str, Any]]
@@ -376,6 +382,9 @@ def _concentration(
     if liquid <= 0:
         return None, None
     position = account.portfolio.position_for(market.instrument.instrument_uid)
+    if position is None:
+        fallback = f"{market.instrument.ticker}_{market.instrument.class_code}"
+        position = account.portfolio.position_for(fallback)
     existing = position.value if position is not None else Decimal(0)
     trade_value = quantity * market.instrument.lot_size * market.book.mid
     share_after = (existing + trade_value) / liquid * Decimal(100)

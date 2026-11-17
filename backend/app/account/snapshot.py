@@ -48,6 +48,16 @@ from app.market.snapshot import MarketError, UnsupportedInstrumentClass, parse_q
 from app.mcp.client import MCPError
 
 ZERO = Decimal(0)
+QUALIFIED_CATEGORIES = {
+    "share": "share",
+    "russian_shares": "share",
+    "foreign_shares": "share",
+    "bond": "bond",
+    "russian_bonds": "bond",
+    "foreign_bond": "bond",
+    "structured_bonds": "bond",
+    "structured_income_bonds": "bond",
+}
 
 
 class AccountError(RuntimeError):
@@ -111,13 +121,21 @@ def parse_portfolio(payload: Mapping[str, Any], account_id: str | None = None) -
     positions: list[Position] = []
     for raw in raw_positions:
         quantity = parse_quotation(raw.get("quantity", 0))
-        price = parse_quotation(raw.get("currentPrice", raw.get("currentPriceNano", 0)))
+        price = parse_quotation(
+            raw.get("currentPrice") or raw.get("averagePositionPrice") or raw.get("currentPriceNano") or 0
+        )
         instrument_type = str(raw.get("instrumentType") or "share").lower()
         if instrument_type in {"currency", "money"}:
             continue
+        if not raw.get("ticker") and instrument_type == "share" and not raw.get("instrumentUid"):
+            continue
         positions.append(
             Position(
-                instrument_uid=str(raw.get("instrumentUid") or raw.get("uid") or ""),
+                instrument_uid=str(
+                    raw.get("instrumentUid")
+                    or raw.get("uid")
+                    or f"{raw.get('ticker') or ''}_{raw.get('classCode') or ''}"
+                ),
                 ticker=str(raw.get("ticker") or ""),
                 class_code=str(raw.get("classCode") or ""),
                 quantity=quantity,
@@ -197,8 +215,23 @@ class RiskRate:
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: parse_risk_rates
 def parse_risk_rates(payload: Mapping[str, Any]) -> tuple[RiskRate, ...]:
+    if isinstance(payload.get("instrumentRiskRates"), list):
+        rates = []
+        for entry in payload["instrumentRiskRates"]:
+            longs = {
+                str(item.get("riskLevelCode") or ""): parse_quotation(item.get("value"))
+                for item in entry.get("longRiskRates") or []
+            }
+            shorts = {
+                str(item.get("riskLevelCode") or ""): parse_quotation(item.get("value"))
+                for item in entry.get("shortRiskRates") or []
+            }
+            for code, long_rate in longs.items():
+                rates.append(RiskRate(risk_level_code=code, long_rate=long_rate, short_rate=shorts.get(code, long_rate)))
+        return tuple(rates)
+
     raw_rates = payload.get("rates") or payload.get("instruments") or []
-    rates: list[RiskRate] = []
+    rates = []
     for raw in raw_rates:
         long_rate = parse_quotation(raw.get("longRiskRate", raw.get("long", 0)))
         short_rate = parse_quotation(raw.get("shortRiskRate", raw.get("short", 0)))
@@ -246,7 +279,12 @@ class OrderPrice:
 def parse_order_price(payload: Mapping[str, Any]) -> OrderPrice:
     if not payload:
         raise AccountError("Пустой ответ цены заявки")
-    commission_raw = payload.get("commission") or payload.get("executionCommission") or 0
+    commission_raw = (
+        payload.get("commission")
+        or payload.get("executedCommission")
+        or payload.get("executionCommission")
+        or 0
+    )
     aci_raw = payload.get("aci") or payload.get("accruedInterest")
     aci = parse_quotation(aci_raw) if aci_raw not in (None, "") else None
     return OrderPrice(commission=parse_quotation(commission_raw), aci=aci)
@@ -323,11 +361,14 @@ class Profile:
     qualified_for: tuple[str, ...]
 
     def may_trade(self, instrument_kind: str) -> bool | None:
-        if self.qual_status is None:
-            return None
         if not self.qualified_for:
-            return True
-        return instrument_kind in self.qualified_for
+            return True if self.qual_status is not None else None
+        allowed = {
+            QUALIFIED_CATEGORIES[category]
+            for category in self.qualified_for
+            if category in QUALIFIED_CATEGORIES
+        }
+        return instrument_kind in allowed
 
 
 # START_CONTRACT: parse_profile
@@ -340,7 +381,7 @@ def parse_profile(payload: Mapping[str, Any]) -> Profile:
     status = payload.get("qualStatus") or payload.get("qualifiedStatus")
     allowed = payload.get("qualifiedForWorkWith") or payload.get("qualifiedFor") or []
     return Profile(
-        qual_status=str(status) if status else None,
+        qual_status=str(status) if isinstance(status, str) and status else None,
         qualified_for=tuple(str(item).lower() for item in allowed),
     )
 
@@ -378,18 +419,23 @@ async def build_account_snapshot(
     quantity: int,
     price: Decimal,
     risk_level_code: str = "",
+    asset_uid: str = "",
 ) -> AccountSnapshot:
     warnings: list[str] = []
     sources: list[Mapping[str, Any]] = []
-    instrument = {"instrumentUid": instrument_uid, "ticker": ticker, "classCode": class_code}
+    instrument_id = instrument_uid or f"{ticker}_{class_code}"
 
     portfolio = parse_portfolio(
-        await _call(client, "invest_get_portfolio", {"accountId": account_id}, sources),
+        await _call(
+            client, "invest_get_portfolio", {"accountId": account_id, "responseView": ["FULL"]}, sources
+        ),
         account_id=account_id,
     )
     margin = parse_margin(await _call(client, "invest_get_broker_account_margin", {"accountId": account_id}, sources))
 
-    rates = parse_risk_rates(await _call(client, "invest_get_risk_rates", instrument, sources))
+    rates = parse_risk_rates(
+        await _call(client, "invest_get_risk_rates", {"instrumentId": [instrument_id]}, sources)
+    )
     risk_rate, estimated = select_risk_rate(rates, risk_level_code)
     if risk_rate is None:
         warnings.append("Риск-ставки недоступны: маржа новой позиции не оценена.")
@@ -400,20 +446,50 @@ async def build_account_snapshot(
         await _call(
             client,
             "invest_get_order_price",
-            {**instrument, "direction": direction, "quantity": quantity, "price": str(price)},
+            {
+                "accountId": account_id,
+                "instrumentId": instrument_id,
+                "direction": "ORDER_DIRECTION_BUY" if direction == "buy" else "ORDER_DIRECTION_SELL",
+                "quantity": quantity,
+                "price": {"value": str(price)},
+            },
             sources,
         )
     )
 
-    asset = await _call(client, "invest_get_asset", instrument, sources, required=False)
-    brand = await _call(client, "invest_get_brand", instrument, sources, required=False)
-    sector = parse_sector(asset, brand)
+    sector = None
+    if asset_uid:
+        asset = await _call(client, "invest_get_asset", {"id": asset_uid}, sources, required=False)
+        brand_uid = ""
+        if isinstance(asset.get("asset"), Mapping):
+            brand = asset["asset"].get("brand") or {}
+            brand_uid = str(brand.get("uid") or "") if isinstance(brand, Mapping) else ""
+        brand_payload = (
+            await _call(client, "invest_get_brand", {"id": brand_uid}, sources, required=False)
+            if brand_uid
+            else {}
+        )
+        sector = parse_sector(asset, brand_payload)
     if sector is None:
         warnings.append("Сектор бумаги не получен: доля сектора не рассчитана.")
 
-    dividends = parse_dividends(await _call(client, "invest_get_dividends", instrument, sources, required=False))
+    dividends = parse_dividends(
+        await _call(
+            client,
+            "invest_get_share_dividends",
+            {"instrumentId": instrument_id},
+            sources,
+            required=False,
+        )
+    )
     bond_events = parse_bond_events(
-        await _call(client, "invest_get_bond_events", instrument, sources, required=False)
+        await _call(
+            client,
+            "invest_get_bond_events",
+            {"instrumentId": instrument_id},
+            sources,
+            required=False,
+        )
     )
     profile = parse_profile(await _call(client, "invest_get_user_info", {}, sources, required=False))
 

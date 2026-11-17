@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from app.api.schemas import CheckRequest
-from app.config import Settings
+from app.config import REPO_ROOT, Settings
 from app.mcp.client import MCPClient, ToolResult
 from app.service.check_service import CheckService
 
@@ -56,7 +56,7 @@ async def record(fixtures: Path, only: str | None) -> int:
     orders = sorted((fixtures / "orders").glob("*.json"))
     if only:
         orders = [path for path in orders if path.stem == only]
-    settings = Settings.from_env()
+    settings = Settings.from_env(env_file=REPO_ROOT / ".env")
     written = 0
     async with MCPClient(settings) as live:
         for path in orders:

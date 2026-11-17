@@ -7,7 +7,8 @@
 #
 # START_MODULE_MAP
 #   Settings - неизменяемый набор настроек процесса
-#   Settings.from_env - собрать настройки из окружения с понятной ошибкой
+#   Settings.from_env - собрать настройки из окружения, при желании дочитав файл .env
+#   load_env_file - прочитать KEY=VALUE из файла, не перекрывая уже заданное окружение
 #   Settings.require_ca_bundle - проверить бандл сертификатов
 #   ConfigError - отсутствие или порча обязательной настройки
 #   DEFAULT_SANDBOX_URL - адрес MCP песочницы
@@ -18,6 +19,7 @@
 """Настройки процесса.
 
 Секреты приходят только из окружения: `SANDBOX_TOKEN` обязателен, в git и в логи не попадает.
+Инструменты командной строки дочитывают `.env` сами, чтобы не требовать `set -a` в каждой сессии.
 Таймаут и адрес MCP переопределяются переменными, чтобы замеры можно было повторить.
 """
 
@@ -40,6 +42,32 @@ class ConfigError(RuntimeError):
     """Обязательная настройка отсутствует или задана неверно."""
 
 
+# START_CONTRACT: load_env_file
+#   PURPOSE: Прочитать KEY=VALUE из файла .env, не перекрывая уже экспортированные переменные.
+#   INPUTS: { path: Path - путь к файлу .env }
+#   OUTPUTS: { dict[str, str] - переменные файла без перекрытия окружения }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: load_env_file
+def load_env_file(path: Path) -> dict[str, str]:
+    if not path.is_file():
+        return {}
+    values: dict[str, str] = {}
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        if line.startswith("export "):
+            line = line[len("export ") :].strip()
+        key, _, value = line.partition("=")
+        key = key.strip()
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
+            value = value[1:-1]
+        if key and key not in os.environ:
+            values[key] = value
+    return values
+
+
 # START_CONTRACT: Settings
 #   PURPOSE: Неизменяемый снимок настроек; токен не печатается в repr и в логах.
 #   INPUTS: { token: str - токен песочницы, base_url: str - адрес MCP, ca_bundle: Path - бандл TLS,
@@ -56,13 +84,18 @@ class Settings:
 
     # START_CONTRACT: Settings.from_env
     #   PURPOSE: Собрать настройки из окружения, не подставляя молча пустой токен.
-    #   INPUTS: { env: Mapping[str, str] | None - окружение, по умолчанию os.environ }
+    #   INPUTS: { env: Mapping[str, str] | None - окружение, по умолчанию os.environ,
+    #             env_file: Path | None - файл .env, значения из него не перекрывают окружение }
     #   OUTPUTS: { Settings - настройки процесса }
     #   SIDE_EFFECTS: [none]
     # END_CONTRACT: Settings.from_env
     @classmethod
-    def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
-        source = os.environ if env is None else env
+    def from_env(cls, env: Mapping[str, str] | None = None, env_file: Path | None = None) -> "Settings":
+        source: Mapping[str, str] = os.environ if env is None else env
+        if env_file is not None:
+            merged = load_env_file(env_file)
+            merged.update(source)
+            source = merged
         token = (source.get("SANDBOX_TOKEN") or "").strip()
         if not token:
             raise ConfigError(

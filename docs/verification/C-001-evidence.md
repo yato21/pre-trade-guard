@@ -85,25 +85,24 @@
 
 ## Латентность
 
-`backend/app/tools/bench_latency.py --requests 25 --fixtures-mode` — 25 последовательных
-`POST /check` через ASGI на записанных ответах MCP:
+`backend/app/tools/bench_latency.py --requests 25` — 25 последовательных `POST /check` через ASGI
+с живым MCP песочницы T-Invest:
 
 | Показатель | Значение |
 | --- | --- |
-| p50 | 4 мс |
-| p95 | 5 мс |
-| min / max | 4 / 20 мс |
+| p50 | 151 мс |
+| p95 | 750 мс |
+| min / max | 84 / 848 мс |
 | коды ответов | 200 — 25 из 25 |
 | порог | 1500 мс |
 
-Артефакт: `backend/artifacts/latency-c001.json`. Живой прогон той же команды без
-`--fixtures-mode` требует `SANDBOX_TOKEN` и пишет `mode: live`; в этом окружении токена нет,
-поэтому живые цифры не подставлены.
+Артефакт: `backend/artifacts/latency-c001.json`, `mode: live`. Токен берётся из `.env`
+в корне репозитория: инструменты дочитывают его сами, экспортировать переменные не нужно.
 
 ## Живой смоук SBER
 
 `backend/app/tools/live_smoke.py` проверяет отсутствие NaN, заполненность `sources` и объяснение
-каждой деградации. Прогон на фикстурах:
+каждой деградации. Живой прогон на песочнице, счёт берётся из `invest_list_accounts`:
 
 | Заявка | Код | Комментарий |
 | --- | --- | --- |
@@ -113,5 +112,14 @@
 | market-sell | 200 | тип заявки доступен |
 | bestprice-buy | 200 | тип заявки доступен |
 
-Артефакт: `backend/artifacts/live-sber-c001.json`, список `problems` пуст.
-Живой прогон: `SANDBOX_TOKEN=... python -m app.tools.live_smoke --output artifacts/live-sber-c001.json`.
+Артефакт: `backend/artifacts/live-sber-c001.json`, режим `live`, список `problems` пуст.
+Предупреждения в ответе объясняют каждую оценку: риск-категория клиента не определена,
+вероятность исполнения — верхняя граница, сектор других позиций не получен.
+
+Обе команды воспроизводятся без экспорта переменных:
+
+```bash
+cd backend
+python3 -m app.tools.bench_latency --requests 25 --output artifacts/latency-c001.json
+python3 -m app.tools.live_smoke --output artifacts/live-sber-c001.json
+```

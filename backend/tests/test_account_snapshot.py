@@ -96,9 +96,9 @@ def default_handlers() -> dict[str, Any]:
         "invest_get_broker_account_margin": margin_payload(),
         "invest_get_risk_rates": risk_rates_payload(),
         "invest_get_order_price": {"commission": q("0", 450_000_000)},
-        "invest_get_asset": {"asset": {"ticker": "SBER"}},
+        "invest_get_asset": {"asset": {"ticker": "SBER", "brand": {"uid": "brand-1"}}},
         "invest_get_brand": {"brand": {"sector": "financial"}},
-        "invest_get_dividends": {
+        "invest_get_share_dividends": {
             "dividends": [{"dividendNet": q("18", 300_000_000), "paymentDate": "2026-11-20T00:00:00Z"}]
         },
         "invest_get_bond_events": {"events": [{"eventType": "coupon", "date": "2026-11-19"}]},
@@ -119,6 +119,7 @@ async def build(client: FakeClient, **overrides: Any) -> Any:
         "quantity": 100,
         "price": Decimal("300.10"),
         "risk_level_code": "1",
+        "asset_uid": "asset-1",
     }
     arguments.update(overrides)
     return await build_account_snapshot(client, **arguments)
@@ -219,6 +220,9 @@ def test_profile_reports_qualification() -> None:
     assert profile.may_trade("share") is True
     assert profile.may_trade("option") is False
     assert parse_profile({}).may_trade("share") is None
+    assert parse_profile({"qualStatus": "QUAL_STATUS_QUALIFIED"}).may_trade("share") is True
+    assert parse_profile({"qualifiedForWorkWith": ["russian_shares"]}).may_trade("share") is True
+    assert parse_profile({"qualifiedForWorkWith": ["bond"]}).may_trade("share") is False
 
 
 def test_days_until_picks_nearest_event_in_horizon() -> None:

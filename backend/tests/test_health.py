@@ -41,3 +41,15 @@ def test_settings_repr_hides_token() -> None:
     assert "super-secret" not in repr(settings)
     assert settings.timeout_seconds == 5.0
     assert settings.base_url.startswith("https://sandbox-invest-public-api")
+
+
+def test_settings_read_env_file_without_overriding_environment(tmp_path: Path) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text('SANDBOX_TOKEN=from-file\nTINVEST_MCP_TIMEOUT="7.5"\n# комментарий\n', encoding="utf-8")
+
+    settings = Settings.from_env(env_file=env_file)
+    overridden = Settings.from_env({"SANDBOX_TOKEN": "from-env"}, env_file=env_file)
+
+    assert settings.token == "from-file"
+    assert settings.timeout_seconds == 7.5
+    assert overridden.token == "from-env"
