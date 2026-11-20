@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from decimal import Decimal
 
-from app.collector.store import OrderBookStore
+from tools.collector.store import OrderBookStore
 from app.market.snapshot import Level, OrderBookView
 
 

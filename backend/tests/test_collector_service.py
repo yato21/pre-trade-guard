@@ -5,8 +5,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.collector.service import CollectorConfig, OrderBookCollector
-from app.collector.store import OrderBookStore
+from tools.collector.service import CollectorConfig, OrderBookCollector
+from tools.collector.store import OrderBookStore
 
 
 def _raw(ts: str = "2026-11-17T12:00:00Z", bid: str = "87.75", ask: str = "87.80") -> dict:

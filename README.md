@@ -22,7 +22,6 @@ backend/
   contract/              JSON Schema запроса и ответа /check и /orders
   tests/                 pytest: контракт, снимки, расчёты, сервис, API, отправка, фикстуры
   artifacts/             замеры латентности, живой смоук и живая заявка
-  app/collector/         сборщик стакана: SQLite, async-цикл MCP, CLI
   pyproject.toml         Python 3.13, FastAPI, pydantic, httpx, structlog, pytest
 frontend/
   src/api/               HTTP-клиент и типы контрактов /check, /orders, /accounts
@@ -32,6 +31,7 @@ frontend/
   src/components/CheckCard/  карточка последствий и её секции
   src/components/OrderForm.tsx  форма заявки
   package.json           React 19, Vite, TypeScript, vitest, Testing Library
+tools/collector/         сборщик стакана: SQLite, async-цикл MCP, CLI (инструмент, не часть приложения)
 deploy/                  systemd unit и пример env для серверного сборщика
 docs/collector.md        запуск сборщика на сервере и проверка БД
 src/
@@ -65,8 +65,8 @@ VWAP. Рублёвая «оценка» в форме убрана: без ра�
 Сборщик стакана запускается отдельно от API и на сервере:
 
 ```bash
-cd backend && python3 -m app.collector --once          # один проход, нужен SANDBOX_TOKEN
-# постоянный цикл: python3 -m app.collector
+python3 -m tools.collector --once                       # один проход, нужен SANDBOX_TOKEN
+# постоянный цикл: python3 -m tools.collector
 ```
 
 Его данные нужны следующему изменению C-004 для модели, а не экрану проверки. Серверная установка,

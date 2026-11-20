@@ -1,0 +1,21 @@
+<GraceChangeDesignContext graceVersion="4.0">
+  <C-005-COLLECTOR-LAYOUT>
+    <Context>
+      Сборщик — вспомогательный инструмент для датасета модели, а не часть приложения: API его не
+      импортирует, он работает отдельным процессом со своей БД. Пользователь попросил явно вынести
+      его из backend/app.
+    </Context>
+    <Decision>
+      Модули переезжают в tools/collector как пакеты tools.collector.*. Общий разбор стакана и MCP-клиент
+      используются из backend через app.*: копирование кода дало бы две реализации Decimal-парсинга.
+    </Decision>
+    <Decision>
+      tools/collector/__init__.py добавляет backend в sys.path, чтобы инструмент запускался из корня
+      репозитория без установки пакета. Тесты остаются в backend/tests, pythonpath расширяется до корня.
+    </Decision>
+    <Decision>
+      Durable-граф сохраняет модули M-ORDERBOOK-STORE и M-ORDERBOOK-COLLECTOR, меняются только Path.
+      Это подчёркивает, что переезд — изменение раскладки, а не поведения.
+    </Decision>
+  </C-005-COLLECTOR-LAYOUT>
+</GraceChangeDesignContext>

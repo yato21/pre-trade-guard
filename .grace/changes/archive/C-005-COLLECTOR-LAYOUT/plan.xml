@@ -1,0 +1,128 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-005-COLLECTOR-LAYOUT>
+    <IntentSummary>
+      Перенести сборщик в tools/collector, сохранив модули, поведение и общий код разбора из backend,
+      обновить запуск, unit, документацию и пути в durable-графе.
+    </IntentSummary>
+
+    <BaselineAssertions>
+      <MustExist>
+        <Value>backend/app/collector/store.py</Value>
+        <Value>backend/app/collector/service.py</Value>
+        <Value>backend/tests/test_collector_store.py</Value>
+      </MustExist>
+      <MustContain>
+        <File>backend/app/collector/service.py</File>
+        <Text>invest_get_orderbook</Text>
+      </MustContain>
+    </BaselineAssertions>
+
+    <TargetAssertions>
+      <MustExist>
+        <Value>tools/collector/__init__.py</Value>
+        <Value>tools/collector/store.py</Value>
+        <Value>tools/collector/service.py</Value>
+        <Value>tools/collector/__main__.py</Value>
+      </MustExist>
+      <MustNotExist>
+        <Value>backend/app/collector/store.py</Value>
+        <Value>backend/app/collector/service.py</Value>
+      </MustNotExist>
+      <MustContain>
+        <File>tools/collector/store.py</File>
+        <Text>journal_mode=WAL</Text>
+      </MustContain>
+      <MustContain>
+        <File>tools/collector/service.py</File>
+        <Text>invest_get_orderbook</Text>
+      </MustContain>
+      <MustNotContain>
+        <File>deploy/tinvest-collector.service</File>
+        <Text>SANDBOX_TOKEN</Text>
+      </MustNotContain>
+      <MustContain>
+        <File>deploy/tinvest-collector.service</File>
+        <Text>-m tools.collector</Text>
+      </MustContain>
+      <MustLink>
+        <From>M-ORDERBOOK-COLLECTOR</From>
+        <To>M-ORDERBOOK-STORE</To>
+      </MustLink>
+      <MustPassCommand>
+        <Command budgetSeconds="120">cd backend &amp;&amp; pytest -q tests/test_collector_store.py tests/test_collector_service.py</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="900">cd backend &amp;&amp; pytest -q</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="60">python3 -m tools.collector --help</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+
+    <DurableScope>
+      <GraphAnchors>
+        <M-ORDERBOOK-STORE />
+        <M-ORDERBOOK-COLLECTOR />
+      </GraphAnchors>
+      <VerificationAnchors>
+        <V-M-ORDERBOOK-STORE />
+        <V-M-ORDERBOOK-COLLECTOR />
+      </VerificationAnchors>
+      <ContextArtifact>requirements.xml</ContextArtifact>
+    </DurableScope>
+
+    <ObservedWriteScope>
+      <Glob>tools/collector/**</Glob>
+      <File>backend/app/collector/__init__.py</File>
+      <File>backend/app/collector/store.py</File>
+      <File>backend/app/collector/service.py</File>
+      <File>backend/app/collector/__main__.py</File>
+      <File>backend/tests/test_collector_store.py</File>
+      <File>backend/tests/test_collector_service.py</File>
+      <File>backend/pyproject.toml</File>
+      <File>deploy/tinvest-collector.service</File>
+      <File>docs/collector.md</File>
+      <File>README.md</File>
+      <File>.grace/graph/main.xml</File>
+    </ObservedWriteScope>
+
+    <ImplementationPlan>
+      <T-001>
+        <Title>Перенести модули и импорты в tools/collector</Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>Файлы сборщика лежат в tools/collector, импорты app.collector заменены на tools.collector.</Criterion>
+          <Criterion>tools/collector/__init__.py добавляет backend в sys.path, чтобы запуск из корня работал без установки.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>python3 -m tools.collector --help</Command>
+        </Verification>
+      </T-001>
+
+      <T-002>
+        <Title>Обновить тесты, unit и документацию</Title>
+        <DependsOn>T-001</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>Тесты сборщика импортируют tools.collector; pytest из backend собирает их через pythonpath с корнем репозитория.</Criterion>
+          <Criterion>Unit, docs/collector.md и README используют python -m tools.collector и WorkingDirectory в корне.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_collector_store.py tests/test_collector_service.py</Command>
+        </Verification>
+      </T-002>
+
+      <T-003>
+        <Title>Обновить durable-граф и прогнать полные гейты</Title>
+        <DependsOn>T-002</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>Path модулей M-ORDERBOOK-STORE и M-ORDERBOOK-COLLECTOR указывают на tools/collector.</Criterion>
+          <Criterion>Полные pytest, lint current и target-команды изменения зелёные.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q</Command>
+          <Command>grace lint --path . --assertions current</Command>
+        </Verification>
+      </T-003>
+    </ImplementationPlan>
+  </C-005-COLLECTOR-LAYOUT>
+</GraceChangePlan>

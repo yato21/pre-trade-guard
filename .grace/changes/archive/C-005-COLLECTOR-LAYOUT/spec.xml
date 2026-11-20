@@ -1,0 +1,53 @@
+<GraceChangeSpec graceVersion="4.0" status="applied">
+  <C-005-COLLECTOR-LAYOUT>
+    <Summary>
+      Перенести сборщик стакана из backend/app/collector в tools/collector, чтобы он читался как
+      вспомогательный инструмент для датасета, а не как часть приложения. Поведение, схема БД,
+      контракт /check и /orders не меняются.
+    </Summary>
+    <Problem>
+      Сборщик не импортируется приложением и не нужен в рантайме API, но физически лежит внутри
+      backend/app — рядом с боевым кодом. Из-за этого его легко принять за часть приложения и сложнее
+      удалить после обучения модели.
+    </Problem>
+    <Goals>
+      <Goal>Перенести модули сборщика в tools/collector с сохранением имён символов и поведения.</Goal>
+      <Goal>Оставить единственный источник разбора стакана: инструмент по-прежнему использует
+        app.market.snapshot, app.mcp.client и app.config из backend, без копирования кода.</Goal>
+      <Goal>Обновить запуск: python -m tools.collector, systemd unit с WorkingDirectory в корне
+        репозитория, инструкцию и README.</Goal>
+      <Goal>Обновить пути модулей в durable-графе и оставить тесты сборщика зелёными в общем прогоне.</Goal>
+    </Goals>
+    <Constraints>
+      <Constraint>Никаких изменений поведения: интервал, дедупликация, схема SQLite и логи остаются.</Constraint>
+      <Constraint>Публичный контракт /check и /orders не затрагивается.</Constraint>
+      <Constraint>Новых зависимостей нет; pytest по-прежнему запускается из backend.</Constraint>
+      <Constraint>Архивные изменения C-004 не редактируются.</Constraint>
+    </Constraints>
+    <NonGoals>
+      <NonGoal>Отдельный репозиторий и отдельный pyproject для инструмента.</NonGoal>
+      <NonGoal>Копирование кода парсинга стакана в tools.</NonGoal>
+      <NonGoal>Изменение схемы БД, формата снимков и логики цикла.</NonGoal>
+    </NonGoals>
+    <AcceptanceCriteria>
+      <Criterion>backend/app/collector отсутствует; модули лежат в tools/collector; импорты app.collector не остались.</Criterion>
+      <Criterion>python3 -m tools.collector --help работает из корня репозитория.</Criterion>
+      <Criterion>pytest из backend собирает и проходит тесты сборщика на новых путях.</Criterion>
+      <Criterion>systemd unit и docs/collector.md используют python -m tools.collector и корень репозитория.</Criterion>
+      <Criterion>grace lint --assertions current и target/final гейты изменения зелёные.</Criterion>
+    </AcceptanceCriteria>
+    <AffectedAreas>
+      <M-ORDERBOOK-STORE />
+      <M-ORDERBOOK-COLLECTOR />
+    </AffectedAreas>
+    <VerificationIntent>
+      <ExpectedCommand>cd backend &amp;&amp; pytest -q tests/test_collector_store.py tests/test_collector_service.py</ExpectedCommand>
+      <ExpectedCommand>cd backend &amp;&amp; pytest -q</ExpectedCommand>
+      <ExpectedCommand>python3 -m tools.collector --help</ExpectedCommand>
+    </VerificationIntent>
+    <Assumptions>
+      <Assumption>Инструмент запускается из корня репозитория; backend доступен как пакет app.</Assumption>
+      <Assumption>Тесты сборщика остаются в backend/tests и получают корень репозитория через pythonpath.</Assumption>
+    </Assumptions>
+  </C-005-COLLECTOR-LAYOUT>
+</GraceChangeSpec>

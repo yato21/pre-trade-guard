@@ -6,11 +6,11 @@
     </M-MCP-CLIENT>
     <M-ORDERBOOK-STORE>
       <Summary>SQLite-хранилище снимков стакана и уровней: WAL, транзакции и дедупликация по exchange timestamp</Summary>
-      <Path>backend/app/collector/store.py</Path>
+      <Path>tools/collector/store.py</Path>
     </M-ORDERBOOK-STORE>
     <M-ORDERBOOK-COLLECTOR>
       <Summary>Серверный сборщик стакана: MCP-опрос по интервалу, нормализация, SQLite и graceful stop</Summary>
-      <Path>backend/app/collector/service.py</Path>
+      <Path>tools/collector/service.py</Path>
       <M-MCP-CLIENT />
       <M-MARKET-SNAPSHOT />
       <M-ORDERBOOK-STORE />

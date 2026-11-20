@@ -42,12 +42,12 @@ from app.config import Settings, load_env_file
 from app.logging_setup import configure_logging, get_logger
 from app.market.snapshot import MarketError, normalize_orderbook
 from app.mcp.client import MCPClient, MCPError
-from app.collector.store import OrderBookStore
+from tools.collector.store import OrderBookStore
 
 DEFAULT_INSTRUMENTS = ("RNFT_TQBR", "SBER_TQBR", "GAZP_TQBR")
 DEFAULT_INTERVAL_SECONDS = 5.0
 DEFAULT_DEPTH = 50
-DEFAULT_DB_PATH = Path("artifacts/orderbook.sqlite")
+DEFAULT_DB_PATH = Path("var/orderbook.sqlite")
 MAX_BACKOFF_SECONDS = 60.0
 _INSTRUMENT_RE = re.compile(r"^[A-Z0-9][A-Z0-9._-]*_[A-Z0-9._-]+$")
 

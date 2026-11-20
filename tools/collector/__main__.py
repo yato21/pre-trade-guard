@@ -1,4 +1,4 @@
-"""CLI сборщика: `python -m app.collector [--once] [--env-file PATH]`."""
+"""CLI сборщика: `python3 -m tools.collector [--once] [--env-file PATH]`."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import asyncio
 import sys
 from pathlib import Path
 
-from app.collector.service import CollectorConfig, run_collector
+from tools.collector.service import CollectorConfig, run_collector
 from app.config import ConfigError, REPO_ROOT, Settings
 from app.logging_setup import configure_logging
 

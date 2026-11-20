@@ -2,6 +2,9 @@
 
 `C-004-COLLECTOR` — отдельный процесс, который опрашивает `invest_get_orderbook` и пишет снимки
 в SQLite. Он не входит в FastAPI, не влияет на `/check` и не требует LLM. API-контракт не меняется.
+Код лежит в `tools/collector` как вспомогательный инструмент для датасета модели, а не как часть
+приложения: API его не импортирует, и после обучения модели папку можно удалить без последствий
+для `/check`. Общий разбор стакана и MCP-клиент берутся из `backend/app`.
 
 ## Что хранится
 
@@ -25,7 +28,7 @@ sudo chown -R tinvest:tinvest /opt/tinvest /var/lib/tinvest-collector
 
 # Разместите репозиторий в /opt/tinvest (rsync/git clone), затем:
 sudo -u tinvest python3.13 -m venv /opt/tinvest/.venv
-sudo -u tinvest /opt/tinvest/.venv/bin/pip install -e /opt/tinvest/backend
+sudo -u tinvest /opt/tinvest/.venv/bin/pip install -e /opt/tinvest
 
 # Сертификаты MCP: положите ca-bundle.pem туда, куда указывает TINVEST_CA_BUNDLE.
 sudo install -d -o tinvest -g tinvest /opt/tinvest/certs
@@ -41,7 +44,7 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now tinvest-collector
 ```
 
-Unit запускает `python -m app.collector`, пишет в `/var/lib/tinvest-collector` и перезапускается
+Unit запускает `python -m tools.collector`, пишет в `/var/lib/tinvest-collector` и перезапускается
 при падении. В самом unit нет токена: только `EnvironmentFile=/etc/tinvest-collector.env`.
 
 ## Проверка
@@ -53,8 +56,8 @@ sudo systemctl stop tinvest-collector
 sudo systemd-run --wait --collect --unit=tinvest-collector-once \
   --uid=tinvest --gid=tinvest \
   --property=EnvironmentFile=/etc/tinvest-collector.env \
-  --property=WorkingDirectory=/opt/tinvest/backend \
-  /opt/tinvest/.venv/bin/python -m app.collector --once
+  --property=WorkingDirectory=/opt/tinvest \
+  /opt/tinvest/.venv/bin/python -m tools.collector --once
 sudo journalctl -u tinvest-collector-once -b --no-pager
 ```
 
@@ -87,7 +90,7 @@ sudo systemctl disable tinvest-collector
 | `COLLECTOR_INSTRUMENTS` | `RNFT_TQBR,SBER_TQBR,GAZP_TQBR` | список `TICKER_CLASSCODE` через запятую |
 | `COLLECTOR_INTERVAL_SECONDS` | `5` | пауза после полного прохода |
 | `COLLECTOR_DEPTH` | `50` | глубина стакана 1..50 |
-| `COLLECTOR_DB_PATH` | `artifacts/orderbook.sqlite` | путь SQLite; на сервере — `/var/lib/...` |
+| `COLLECTOR_DB_PATH` | `var/orderbook.sqlite` | путь SQLite; на сервере — `/var/lib/...` |
 | `TINVEST_CA_BUNDLE` | встроенный путь репозитория | бандл сертификатов |
 | `SANDBOX_TOKEN` | — | обязательный секрет, только в env-файле |
 
