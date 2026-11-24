@@ -18,6 +18,27 @@ This project uses the GRACE 4 `.grace` artifact model.
 
 Legacy `docs/*.xml` files are not GRACE 4 state. If legacy GRACE 3 docs appear, use `grace-migrate`; do not silently validate, convert, or delete them.
 
+## Documentation Map
+
+Markdown in `docs/` is narrative, not GRACE state. Read in this order:
+
+1. `docs/brief.md` — product, invariants, accepted defaults, what not to do.
+2. `docs/state.md` — what actually works, with measurements and limits. Derived from `.grace` and tests; when they disagree, `.grace` wins.
+3. `docs/roadmap.md` — current stage and next two weeks. Not a `plan.xml`.
+4. `docs/decisions/` — why it is built this way. A decision is superseded only by a new ADR.
+5. `docs/research/` — facts with sources; `docs/evidence/` — per-change proof, never edited after publication.
+6. `docs/archive/` — frozen. Do not read unless a human asks.
+
+Documentation rules:
+
+- One fact, one place. Do not restate `.grace` or code contracts in prose; link them.
+- Every document carries status, date and owner.
+- Active document is at most 150 lines; longer means it is two documents. Research files are dated snapshots (status «исследование»), allowed up to 300 lines; new research is split by question, not by date. Evidence files carry the run date inside and need no header.
+- Numbers in `docs/state.md` only, with the date of measurement.
+- A doc change ships in the same pull request as the code it describes.
+- Values marked as defaults in `brief.md` are tuning knobs, not commitments: change them by measurement and record the new value in `state.md`.
+- Workflow details: `CONTRIBUTING.md`.
+
 ## Workflow Rules
 
 1. Do not implement source behavior before an approved active `GraceChangeSpec` and `GraceChangePlan` exist, unless the user explicitly requests a small direct fix.
