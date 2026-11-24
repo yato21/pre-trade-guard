@@ -1,0 +1,65 @@
+<GraceChangeSpec graceVersion="4.0" status="applied">
+  <C-006-CONTEXT-DRIFT>
+    <Summary>
+      Привести .grace/context в соответствие с фактической инфраструктурой и принятыми решениями:
+      убрать docker-compose, PostgreSQL и Redis, описать сборщик на сервере, LLM через
+      OpenAI-совместимый API, суженный сегмент и правило показа вероятности.
+    </Summary>
+    <Problem>
+      Контекст описывает инфраструктуру, которой нет: журнал в PostgreSQL, Postgres и Redis в
+      docker-compose. Фактически локально работают uvicorn и Vite, сборщик живёт отдельным процессом
+      на сервере через cron и keepalive. Кроме того, LLM отсутствует в technology.xml как технология,
+      хотя решения 0003 и 0010 уже приняты, а сегмент в requirements.xml шире продукта: контекст
+      говорит «активный розничный клиент», решение 0007 сужает его до неквала с заявками 50–500 тыс ₽
+      на бумагах второго эшелона. Агент, читающий такой контекст, начинает проектировать лишнюю
+      инфраструктуру и ошибается в границах продукта.
+    </Problem>
+    <Goals>
+      <Goal>Описать deployment.xml по факту: локальный запуск uvicorn и Vite, сборщик отдельным
+        процессом на сервере, без compose, Postgres и Redis.</Goal>
+      <Goal>Исправить technology.xml: журнал действий в SQLite или JSONL вместо PostgreSQL; добавить
+        LLM через OpenAI-совместимый API как технологию и ограничение «модель не блокирует ответ».</Goal>
+      <Goal>Уточнить requirements.xml: сегмент по решению 0007; добавить ограничения по LLM, показу
+        вероятности, песочнице и журналу со ссылками на ADR.</Goal>
+      <Goal>Добавить в ux-guidelines.xml правило показа вероятности и правило запасного текста флагов.</Goal>
+    </Goals>
+    <Constraints>
+      <Constraint>Код, контракт /check и /orders, граф модулей и записи верификации не меняются.</Constraint>
+      <Constraint>Архивные изменения C-001…C-005 не редактируются: пути внутри них историчны.</Constraint>
+      <Constraint>Новых зависимостей не добавляется; LLM описывается как внешний HTTP-провайдер.</Constraint>
+      <Constraint>Формулировки контекста не должны противоречить docs/brief.md и docs/state.md.</Constraint>
+    </Constraints>
+    <NonGoals>
+      <NonGoal>Переписывание контекста целиком и смена продукта.</NonGoal>
+      <NonGoal>Добавление ML-слоя, A/B-теста и shadow mode.</NonGoal>
+      <NonGoal>Изменение принципов: principles.xml уже совпадает с решениями.</NonGoal>
+      <NonGoal>Правка документации вне строк, которые перестают быть верными.</NonGoal>
+    </NonGoals>
+    <AcceptanceCriteria>
+      <Criterion>В .grace/context нет упоминаний docker-compose, PostgreSQL и Redis.</Criterion>
+      <Criterion>technology.xml содержит LLM через OpenAI-совместимый API и ограничение о недоступности модели.</Criterion>
+      <Criterion>requirements.xml описывает сегмент из решения 0007 и ограничения 0003, 0005, 0006, 0008.</Criterion>
+      <Criterion>ux-guidelines.xml содержит правило «вероятность без числа до калибровки» и правило запасного текста флагов.</Criterion>
+      <Criterion>grace lint --path . --assertions current зелёный, ошибок нет.</Criterion>
+      <Criterion>docs/state.md не противоречит обновлённому контексту.</Criterion>
+    </AcceptanceCriteria>
+    <AffectedAreas>
+      <Area>.grace/context/deployment.xml — фактическая схема развёртывания.</Area>
+      <Area>.grace/context/technology.xml — наблюдаемость и LLM-провайдер.</Area>
+      <Area>.grace/context/requirements.xml — сегмент и ограничения.</Area>
+      <Area>.grace/context/ux-guidelines.xml — правила показа вероятности и текстов.</Area>
+      <Area>docs/state.md — сверка формулировок при необходимости.</Area>
+    </AffectedAreas>
+    <VerificationIntent>
+      <ExpectedCommand>grace lint --path . --assertions current</ExpectedCommand>
+      <ExpectedCommand>grep -rn "docker-compose\|PostgreSQL\|Redis" .grace/context</ExpectedCommand>
+      <ExpectedCommand>grep -rn "OpenAI" .grace/context</ExpectedCommand>
+      <ExpectedEvidence>Вывод lint без ошибок; grep не находит compose, PostgreSQL и Redis; в technology.xml есть OpenAI-совместимый провайдер и ограничение о фолбэке.</ExpectedEvidence>
+    </VerificationIntent>
+    <Assumptions>
+      <Assumption>Решения 0003–0011 в docs/decisions приняты и не пересматриваются этим изменением.</Assumption>
+      <Assumption>Сервер со сборщиком остаётся единственным внешним размещением на этапе MVP.</Assumption>
+      <Assumption>Журнал действий ещё не реализован; контекст фиксирует выбор хранилища, а не факт работы.</Assumption>
+    </Assumptions>
+  </C-006-CONTEXT-DRIFT>
+</GraceChangeSpec>

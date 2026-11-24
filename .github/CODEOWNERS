@@ -1,0 +1,25 @@
+# Владельцы зон. Контракт и контекст GRACE меняются только вдвоём.
+# CODEOWNERS смотрит на аккаунт, который открывает PR, а не на автора коммита.
+# Поэтому у каждого своя учётная запись GitHub и свой SSH-ключ.
+
+# Ядро и фронт
+frontend/                @yato21
+backend/app/checks/      @yato21
+backend/app/execution/   @yato21
+backend/app/service/     @yato21
+backend/app/market/      @yato21
+backend/app/account/     @yato21
+backend/app/api/         @yato21
+
+# Инфраструктура: транспорт MCP, сборщик, деплой, скрипты, LLM-адаптер
+backend/app/mcp/         @Slaik563
+backend/app/llm/         @Slaik563
+tools/collector/         @Slaik563
+deploy/                  @Slaik563
+scripts/                 @Slaik563
+
+# Общие зоны: нужно согласие обоих
+backend/contract/        @yato21 @Slaik563
+.grace/context/          @yato21 @Slaik563
+docs/decisions/          @yato21 @Slaik563
+AGENTS.md                @yato21 @Slaik563

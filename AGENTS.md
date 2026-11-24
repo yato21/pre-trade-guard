@@ -18,6 +18,22 @@ This project uses the GRACE 4 `.grace` artifact model.
 
 Legacy `docs/*.xml` files are not GRACE 4 state. If legacy GRACE 3 docs appear, use `grace-migrate`; do not silently validate, convert, or delete them.
 
+## Documentation Map
+
+Markdown in `docs/` is narrative, not GRACE state. Read in this order:
+
+1. `docs/brief.md` — product, invariants, accepted defaults, what not to do.
+2. `docs/state.md` — what actually works, with measurements and limits. Derived from `.grace` and tests; when they disagree, `.grace` wins.
+3. `docs/roadmap.md` — current stage and next two weeks. Not a `plan.xml`.
+4. `docs/board.md` — who is doing what, in which window (day/night), and what waits for a decision.
+5. `docs/decisions/` — why it is built this way. A decision is superseded only by a new ADR.
+6. `docs/research/` — facts with sources; `docs/evidence/` — per-change proof, never edited after publication.
+7. `docs/archive/` — frozen. Do not read unless a human asks.
+
+Documentation rules: one fact, one place; every document carries status, date and owner; an active document is
+at most 150 lines; live numbers only in `docs/state.md` with the measurement date; a doc change ships in the same
+pull request as the code. Full rules and edge cases — `CONTRIBUTING.md`.
+
 ## Workflow Rules
 
 1. Do not implement source behavior before an approved active `GraceChangeSpec` and `GraceChangePlan` exist, unless the user explicitly requests a small direct fix.
@@ -70,6 +86,26 @@ Legacy `docs/*.xml` files are not GRACE 4 state. If legacy GRACE 3 docs appear, 
 // ... implementation slice ...
 // END_BLOCK_EXAMPLE
 ```
+
+## Skills
+
+В `.dsh/skills` 25 скиллов: 15 `grace-*` — обязательный цикл, описан выше. Остальные 10 установлены из
+mattpocock/skills и переустанавливаются `python3 scripts/install_mp_skills.py`; правки под проект живут
+в его `PATCHES` и `REPLACE_ALL`, а не в файлах скиллов — при переустановке файлы перезаписываются.
+
+| Скилл | Когда |
+| --- | --- |
+| `code-review` | перед PR, после зелёных проверок |
+| `research` | нужны факты с источниками, а не пересказ |
+| `pr` | тело PR по шаблону |
+| `domain-modeling` | новый термин в `GLOSSARY.md` или новый ADR |
+| `codebase-design` | границы модулей, глубина интерфейса |
+| `handoff` | передать контекст другому агенту |
+| `wizard` | пошаговая инструкция для человека: доступы, сертификаты |
+| `prototype`, `to-questionnaire`, `wait-what` | личный инструментарий, в процессе не обязательны |
+
+Пресеты подагентов — `.dsh/agents/README.md`: `module-implementer`, `fixer`, `contract-reviewer`,
+`verification-reviewer`.
 
 ## Границы автономии
 

@@ -3,10 +3,12 @@
   <Runtime>CPython 3.13, Node.js 24</Runtime>
   <Framework>FastAPI, React + Vite</Framework>
   <TestingStack>pytest, pytest-asyncio, httpx; vitest, Testing Library</TestingStack>
-  <Observability>structlog JSON-логи, журнал решений в PostgreSQL, без OpenTelemetry на MVP</Observability>
+  <Observability>structlog JSON-логи; журнал действий — SQLite или JSONL, без OpenTelemetry на MVP</Observability>
   <OperationalConstraints>
     <Constraint>Одна MCP-сессия на процесс, инициализация 279 мс</Constraint>
     <Constraint>p95 эндпоинта проверки не более 1500 мс</Constraint>
+    <Constraint>LLM подключается по OpenAI-совместимому API; адрес, модель и ключ приходят из окружения, вендор не фиксируется</Constraint>
+    <Constraint>LLM не блокирует ответ: при недоступности или превышении бюджета карточка собирается фиксированным набором вызовов и шаблонным текстом</Constraint>
     <Constraint>Секреты только из окружения, .env вне git</Constraint>
     <Constraint>Клиент MCP обязан передавать путь к бандлу сертификатов из certs/</Constraint>
   </OperationalConstraints>
