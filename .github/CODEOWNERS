@@ -1,7 +1,8 @@
 # Владельцы зон. Контракт и контекст GRACE меняются только вдвоём.
-# TODO: добавить ник коллеги к зонам инфраструктуры, когда будет известен.
-#       Сейчас все зоны закреплены за @yato21, чтобы GitHub не ругался на неизвестного пользователя.
+# CODEOWNERS смотрит на аккаунт, который открывает PR, а не на автора коммита.
+# Поэтому у каждого своя учётная запись GitHub и свой SSH-ключ.
 
+# Ядро и фронт
 frontend/                @yato21
 backend/app/checks/      @yato21
 backend/app/execution/   @yato21
@@ -10,14 +11,15 @@ backend/app/market/      @yato21
 backend/app/account/     @yato21
 backend/app/api/         @yato21
 
-# Инфраструктура: транспорт MCP, сборщик, деплой, скрипты
-backend/app/mcp/         @yato21
-tools/collector/         @yato21
-deploy/                  @yato21
-scripts/                 @yato21
+# Инфраструктура: транспорт MCP, сборщик, деплой, скрипты, LLM-адаптер
+backend/app/mcp/         @Slaik563
+backend/app/llm/         @Slaik563
+tools/collector/         @Slaik563
+deploy/                  @Slaik563
+scripts/                 @Slaik563
 
-# Общие зоны: изменение требует согласования
-backend/contract/        @yato21
-.grace/context/          @yato21
-docs/decisions/          @yato21
-AGENTS.md                @yato21
+# Общие зоны: нужно согласие обоих
+backend/contract/        @yato21 @Slaik563
+.grace/context/          @yato21 @Slaik563
+docs/decisions/          @yato21 @Slaik563
+AGENTS.md                @yato21 @Slaik563
