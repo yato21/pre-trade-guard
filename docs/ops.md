@@ -1,6 +1,6 @@
 # Окружение и эксплуатация
 
-**Статус:** актуален · **Дата:** 24.11.2026 · **Владелец:** команда
+**Статус:** актуален · **Дата:** 24.11.2026 · **Владелец:** @yato21, @Slaik563
 
 Как поднять проект, прогнать проверки и что делать с сервером. Секретов здесь нет: только имена переменных и пути.
 
@@ -46,8 +46,8 @@ cd frontend && npm ci && npm run dev
 ## 5. Проверки
 
 ```bash
-cd backend && python3 -m pytest -q          # 183 теста
-cd frontend && npx vitest run               # 60 тестов
+cd backend && python3 -m pytest -q
+cd frontend && npx vitest run
 grace lint --path .                         # GRACE 4
 python3 scripts/check_no_advice.py          # запрет рекомендаций в текстах
 ```

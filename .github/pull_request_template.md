@@ -9,7 +9,7 @@
 
 ## Checks
 
-- [ ] `grace lint --path . --assertions final` проходит
+- [ ] `grace lint --path .` проходит; при активном бандле — `--assertions final --change C-XXX`
 - [ ] тесты из `plan.xml` выполнены, доказательства приложены
 - [ ] `.grace/graph` и `.grace/verification` обновлены, если менялись границы
 - [ ] контракт `backend/contract/` не менялся (если менялся — согласовано вдвоём)

@@ -10,10 +10,10 @@
 cp .env.example .env        # вписать SANDBOX_TOKEN
 # собрать certs/ca-bundle.pem — см. docs/ops.md
 
-cd backend && python3 -m pytest -q          # 183 теста
+cd backend && python3 -m pytest -q
 cd backend && python3 -m uvicorn app.main:app --port 8000
 
-cd frontend && npm ci && npx vitest run     # 60 тестов
+cd frontend && npm ci && npx vitest run
 cd frontend && npm run dev                  # Vite проксирует /check, /orders, /accounts
 ```
 
@@ -34,7 +34,7 @@ cd frontend && npm run dev                  # Vite проксирует /check, 
 ## Структура
 
 ```
-backend/            FastAPI: market, account, execution, checks, orders, api
+backend/            FastAPI: market, account, execution, checks, orders, api, mcp, service
 frontend/           React-клиент (reference client, заменяемый)
 tools/collector/    отдельный процесс сбора стакана в SQLite
 src/tinvest_mcp.py  CLI к MCP: info, list, call
