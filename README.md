@@ -24,6 +24,7 @@ cd frontend && npm run dev                  # Vite проксирует /check, 
 - [brief.md](docs/brief.md) — продукт, инварианты, стартовые значения. Начинать отсюда.
 - [state.md](docs/state.md) — что работает, замеры, ограничения.
 - [roadmap.md](docs/roadmap.md) — этап и следующие две недели.
+- [board.md](docs/board.md) — кто чем занят.
 - [product.md](docs/product.md) — зачем продукт, для кого, регуляторика.
 - [ops.md](docs/ops.md) — окружение, сервер, сборщик, типовые сбои.
 - [decisions/](docs/decisions/) — почему сделано так.

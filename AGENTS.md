@@ -25,9 +25,10 @@ Markdown in `docs/` is narrative, not GRACE state. Read in this order:
 1. `docs/brief.md` — product, invariants, accepted defaults, what not to do.
 2. `docs/state.md` — what actually works, with measurements and limits. Derived from `.grace` and tests; when they disagree, `.grace` wins.
 3. `docs/roadmap.md` — current stage and next two weeks. Not a `plan.xml`.
-4. `docs/decisions/` — why it is built this way. A decision is superseded only by a new ADR.
-5. `docs/research/` — facts with sources; `docs/evidence/` — per-change proof, never edited after publication.
-6. `docs/archive/` — frozen. Do not read unless a human asks.
+4. `docs/board.md` — who is doing what, in which window (day/night), and what waits for a decision.
+5. `docs/decisions/` — why it is built this way. A decision is superseded only by a new ADR.
+6. `docs/research/` — facts with sources; `docs/evidence/` — per-change proof, never edited after publication.
+7. `docs/archive/` — frozen. Do not read unless a human asks.
 
 Documentation rules:
 
