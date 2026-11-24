@@ -15,4 +15,4 @@
 | `.grace/changes/active/C-004-COLLECTOR/spec.xml` | `.grace/changes/archive/C-004-COLLECTOR/spec.xml` |
 | `verification/C-00x-evidence.md` | `evidence/C-00x.md` |
 
-Ссылки внутри `docs/archive/` намеренно не поддерживаются: архив заморожен.
+Ссылки на переехавшие документы исправлены 24.11.2026: текст прогонов не менялся, только адреса. Ссылки внутри `docs/archive/` намеренно не поддерживаются: архив заморожен.
