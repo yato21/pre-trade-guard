@@ -1,0 +1,156 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-006-CONTEXT-DRIFT>
+    <IntentSummary>
+      Заменить в .grace/context несуществующую инфраструктуру фактической и добавить принятые
+      решения: deployment без compose, Postgres и Redis; LLM как OpenAI-совместимый провайдер;
+      сегмент из ADR-0007; правило показа вероятности и запасного текста флагов.
+    </IntentSummary>
+
+    <BaselineAssertions>
+      <MustExist>
+        <Value>.grace/context/deployment.xml</Value>
+        <Value>.grace/context/technology.xml</Value>
+        <Value>.grace/context/requirements.xml</Value>
+        <Value>.grace/context/ux-guidelines.xml</Value>
+      </MustExist>
+      <MustContain>
+        <File>.grace/context/deployment.xml</File>
+        <Text>docker-compose</Text>
+      </MustContain>
+      <MustContain>
+        <File>.grace/context/technology.xml</File>
+        <Text>PostgreSQL</Text>
+      </MustContain>
+      <MustContain>
+        <File>.grace/context/requirements.xml</File>
+        <Text>Активный розничный клиент</Text>
+      </MustContain>
+    </BaselineAssertions>
+
+    <TargetAssertions>
+      <MustNotContain>
+        <File>.grace/context/deployment.xml</File>
+        <Text>docker-compose</Text>
+      </MustNotContain>
+      <MustNotContain>
+        <File>.grace/context/deployment.xml</File>
+        <Text>Postgres</Text>
+      </MustNotContain>
+      <MustNotContain>
+        <File>.grace/context/deployment.xml</File>
+        <Text>Redis</Text>
+      </MustNotContain>
+      <MustNotContain>
+        <File>.grace/context/technology.xml</File>
+        <Text>PostgreSQL</Text>
+      </MustNotContain>
+      <MustNotContain>
+        <File>.grace/context/requirements.xml</File>
+        <Text>Активный розничный клиент</Text>
+      </MustNotContain>
+      <MustContain>
+        <File>.grace/context/technology.xml</File>
+        <Text>OpenAI</Text>
+      </MustContain>
+      <MustContain>
+        <File>.grace/context/technology.xml</File>
+        <Text>SQLite</Text>
+      </MustContain>
+      <MustContain>
+        <File>.grace/context/deployment.xml</File>
+        <Text>keepalive</Text>
+      </MustContain>
+      <MustContain>
+        <File>.grace/context/requirements.xml</File>
+        <Text>50–500</Text>
+      </MustContain>
+      <MustContain>
+        <File>.grace/context/requirements.xml</File>
+        <Text>Brier</Text>
+      </MustContain>
+      <MustContain>
+        <File>.grace/context/ux-guidelines.xml</File>
+        <Text>Brier</Text>
+      </MustContain>
+    </TargetAssertions>
+
+    <DurableScope>
+      <ContextArtifacts>
+        <ContextArtifact>deployment.xml</ContextArtifact>
+        <ContextArtifact>technology.xml</ContextArtifact>
+        <ContextArtifact>requirements.xml</ContextArtifact>
+        <ContextArtifact>ux-guidelines.xml</ContextArtifact>
+      </ContextArtifacts>
+    </DurableScope>
+
+    <ObservedWriteScope>
+      <File>.grace/context/deployment.xml</File>
+      <File>.grace/context/technology.xml</File>
+      <File>.grace/context/requirements.xml</File>
+      <File>.grace/context/ux-guidelines.xml</File>
+      <File>docs/state.md</File>
+    </ObservedWriteScope>
+
+    <ImplementationPlan>
+      <T-001>
+        <Title>Переписать deployment.xml по фактической схеме</Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>Target: локальный запуск uvicorn и Vite, сборщик отдельным процессом на сервере через cron и keepalive.</Criterion>
+          <Criterion>Нет упоминаний compose, Postgres и Redis.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>bash -c '! grep -q "docker-compose\|Postgres\|Redis" .grace/context/deployment.xml'</Command>
+          <Command>grep -q "keepalive" .grace/context/deployment.xml</Command>
+        </Verification>
+      </T-001>
+      <T-002>
+        <Title>Исправить technology.xml: наблюдаемость и LLM-провайдер</Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>Журнал действий — SQLite или JSONL, PostgreSQL отсутствует.</Criterion>
+          <Criterion>LLM описан как OpenAI-совместимый API с адресом и моделью из окружения.</Criterion>
+          <Criterion>Есть ограничение: при недоступности модели карточка собирается шаблоном.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>grep -q "OpenAI" .grace/context/technology.xml</Command>
+          <Command>bash -c '! grep -q "PostgreSQL" .grace/context/technology.xml'</Command>
+        </Verification>
+      </T-002>
+      <T-003>
+        <Title>Уточнить requirements.xml: сегмент и ограничения</Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>Сегмент совпадает с ADR-0007: неквал, 5–20 сделок в неделю, 50–500 тыс ₽, плечо 1,5–3×, второй эшелон.</Criterion>
+          <Criterion>Добавлены ограничения по LLM, вероятности, песочнице и журналу со ссылками на ADR.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>grep -q "50–500" .grace/context/requirements.xml</Command>
+          <Command>grep -q "Brier" .grace/context/requirements.xml</Command>
+        </Verification>
+      </T-003>
+      <T-004>
+        <Title>Добавить в ux-guidelines.xml правила вероятности и текстов</Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>Вероятность не выводится числом, пока Brier skill не больше нуля.</Criterion>
+          <Criterion>message флага описан как запасной текст, который клиент вправе заменить.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>grep -q "Brier" .grace/context/ux-guidelines.xml</Command>
+        </Verification>
+      </T-004>
+      <T-005>
+        <Title>Сверить docs/state.md с обновлённым контекстом</Title>
+        <DependsOn>T-001, T-002, T-003, T-004</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>state.md не утверждает ничего, что противоречит контексту.</Criterion>
+          <Criterion>grace lint --assertions current зелёный, ошибок нет.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>bash -c '! grep -q "PostgreSQL\|docker-compose\|Redis" docs/state.md'</Command>
+        </Verification>
+      </T-005>
+    </ImplementationPlan>
+  </C-006-CONTEXT-DRIFT>
+</GraceChangePlan>

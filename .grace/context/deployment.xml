@@ -1,5 +1,5 @@
 <GraceDeployment graceVersion="4.0">
   <Applicability>applicable</Applicability>
-  <Target>Локальный docker-compose на ноутбуке, демо 05.12, без продакшн-развёртывания</Target>
-  <Notes>Postgres и Redis в compose; секреты через .env; откат — перезапуск compose; внешние вызовы только к песочнице T-Invest.</Notes>
+  <Target>Локальный запуск: uvicorn для API, Vite для экрана. Сборщик стакана — отдельный процесс на сервере команды. Демо 05.12.</Target>
+  <Notes>Внешних баз и брокеров сообщений нет: API без состояния, единственное хранилище — SQLite сборщика в ~/pretrade/orderbook.sqlite. Сборщик поднимается через cron и keepalive.sh, API от него не зависит. Секреты через .env; откат — перезапуск процесса; внешние вызовы только к песочнице T-Invest.</Notes>
 </GraceDeployment>
