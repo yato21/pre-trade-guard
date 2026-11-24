@@ -30,15 +30,9 @@ Markdown in `docs/` is narrative, not GRACE state. Read in this order:
 6. `docs/research/` — facts with sources; `docs/evidence/` — per-change proof, never edited after publication.
 7. `docs/archive/` — frozen. Do not read unless a human asks.
 
-Documentation rules:
-
-- One fact, one place. Do not restate `.grace` or code contracts in prose; link them.
-- Every document carries status, date and owner.
-- Active document is at most 150 lines; longer means it is two documents. Research files are dated snapshots (status «исследование»), allowed up to 300 lines; new research is split by question, not by date. Evidence files carry the run date inside and need no header.
-- Numbers in `docs/state.md` only, with the date of measurement.
-- A doc change ships in the same pull request as the code it describes.
-- Values marked as defaults in `brief.md` are tuning knobs, not commitments: change them by measurement and record the new value in `state.md`.
-- Workflow details: `CONTRIBUTING.md`.
+Documentation rules: one fact, one place; every document carries status, date and owner; an active document is
+at most 150 lines; live numbers only in `docs/state.md` with the measurement date; a doc change ships in the same
+pull request as the code. Full rules and edge cases — `CONTRIBUTING.md`.
 
 ## Workflow Rules
 

@@ -62,20 +62,28 @@ python3 src/tinvest_mcp.py call invest_get_orderbook '{"instrumentId":"SBER_TQBR
 
 ## 6. Сервер и сборщик
 
-Сборщик работает отдельным процессом на сервере команды (`hostzcx@141.8.192.231`), каталог `~/pretrade`: `backend/`, `tools/`, `certs/`, `.env`, `venv/`, `orderbook.sqlite`, `logs/`.
-
-Скрипты запуска и сторожа лежат в [deploy/](../deploy/README.md): `run-collector.sh`, `keepalive.sh`, `collector.env.example`.
-Старый план systemd перенесён в архив и не применяется.
+Сборщик работает отдельным процессом на сервере команды (`hostzcx@141.8.192.231`), каталог `~/pretrade`:
+`backend/`, `tools/`, `certs/`, `.env`, `venv/`, `orderbook.sqlite`, `logs/`.
 
 На сервере нет systemd (`systemctl` отсутствует, CentOS 7.9): запуск через `cron` и `keepalive.sh` — пульс каждые
-пять минут, перезапуск, если лог не обновлялся больше 90 секунд. `keepalive.sh` поднимает `run-collector.sh`
-и ротирует логи при размере больше 50 МБ. Проверено 24.11.2026: cron активен, сборщик работал 4 дня, база 1,7 ГБ.
+пять минут, перезапуск, если лог не обновлялся больше 90 секунд. Проверено 24.11.2026: cron активен, сборщик
+работал 4 дня, база 1,7 ГБ.
+
+Скрипты в [deploy/](../deploy/): `run-collector.sh`, `keepalive.sh`, `collector.env.example`.
 
 ```bash
-cd ~/pretrade
-nohup ./venv/bin/python -m tools.collector >> logs/collector.log 2>&1 &
+cp deploy/run-collector.sh deploy/keepalive.sh ~/pretrade/
+chmod +x ~/pretrade/run-collector.sh ~/pretrade/keepalive.sh
+cp deploy/collector.env.example ~/pretrade/.env   # вписать SANDBOX_TOKEN
+
+crontab -e
+# */5 * * * * /home/<user>/pretrade/keepalive.sh >> /home/<user>/pretrade/logs/keepalive.log 2>&1
+# @reboot     /home/<user>/pretrade/keepalive.sh >> /home/<user>/pretrade/logs/keepalive.log 2>&1
+
 pgrep -af "[t]ools.collector"        # проверка, что процесс жив
 ```
+
+Другой каталог установки — переменная `PRETRADE_DIR`.
 
 ## 7. Проверка записей
 
