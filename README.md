@@ -37,6 +37,7 @@ cd frontend && npm run dev                  # Vite проксирует /check, 
 backend/            FastAPI: market, account, execution, checks, orders, api, mcp, service
 frontend/           React-клиент (reference client, заменяемый)
 tools/collector/    отдельный процесс сбора стакана в SQLite
+deploy/             запуск и сторож сборщика, cron
 src/tinvest_mcp.py  CLI к MCP: info, list, call
 reference/mcp/      выгрузки инструментов, лимитов и документации MCP
 certs/              бандл сертификатов (вне git)

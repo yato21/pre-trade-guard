@@ -64,7 +64,8 @@ python3 src/tinvest_mcp.py call invest_get_orderbook '{"instrumentId":"SBER_TQBR
 
 Сборщик работает отдельным процессом на сервере команды (`hostzcx@141.8.192.231`), каталог `~/pretrade`: `backend/`, `tools/`, `certs/`, `.env`, `venv/`, `orderbook.sqlite`, `logs/`.
 
-Каталог `deploy/` — устаревший план systemd, не применять: см. [deploy/README.md](../deploy/README.md).
+Скрипты запуска и сторожа лежат в [deploy/](../deploy/README.md): `run-collector.sh`, `keepalive.sh`, `collector.env.example`.
+Старый план systemd перенесён в архив и не применяется.
 
 На сервере нет systemd (`systemctl` отсутствует, CentOS 7.9): запуск через `cron` и `keepalive.sh` — пульс каждые
 пять минут, перезапуск, если лог не обновлялся больше 90 секунд. `keepalive.sh` поднимает `run-collector.sh`
