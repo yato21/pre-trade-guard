@@ -173,7 +173,7 @@
 
 - Прототип: `src/tinvest_mcp.py` (рабочий CLI к MCP) и счёт в песочнице с 1 000 000 ₽.
 - [MCP-tools-sandbox.md](../reference/mcp/MCP-tools-sandbox.md) — 68 инструментов с описаниями.
-- Обзор open-source под pre-trade guard — 15 репозиториев с проверенными звёздами, лицензиями и датами коммитов (каталог `reference/github/` удалён 24.11.2026).
+- [Обзор open-source под pre-trade guard](../reference/github/pretrade/README.md) — 15 репозиториев с проверенными звёздами, лицензиями и датами коммитов.
 - Ссылка на репозиторий и видео демо — добавляется по готовности.
 
 ---
