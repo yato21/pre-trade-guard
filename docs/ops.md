@@ -66,7 +66,9 @@ python3 src/tinvest_mcp.py call invest_get_orderbook '{"instrumentId":"SBER_TQBR
 
 Каталог `deploy/` — устаревший план systemd, не применять: см. [deploy/README.md](../deploy/README.md).
 
-На сервере нет systemd: запуск через `cron` и `keepalive.sh` — пульс каждые пять минут, перезапуск, если лог не обновлялся больше 90 секунд.
+На сервере нет systemd (`systemctl` отсутствует, CentOS 7.9): запуск через `cron` и `keepalive.sh` — пульс каждые
+пять минут, перезапуск, если лог не обновлялся больше 90 секунд. `keepalive.sh` поднимает `run-collector.sh`
+и ротирует логи при размере больше 50 МБ. Проверено 24.11.2026: cron активен, сборщик работал 4 дня, база 1,7 ГБ.
 
 ```bash
 cd ~/pretrade
