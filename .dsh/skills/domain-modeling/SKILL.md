@@ -31,13 +31,13 @@ If a `GLOSSARY-MAP.md` exists at the root, the repo has multiple contexts. The m
 ├── src/
 │   ├── ordering/
 │   │   ├── GLOSSARY.md
-│   │   └── docs/adr/                 ← context-specific decisions
+│   │   └── docs/decisions/                 ← context-specific decisions
 │   └── billing/
 │       ├── GLOSSARY.md
-│       └── docs/adr/
+│       └── docs/decisions/
 ```
 
-Create files lazily: only when you have something to write. If no `GLOSSARY.md` exists, create one when the first term is resolved. If no `docs/adr/` exists, create it when the first ADR is needed.
+Create files lazily: only when you have something to write. If no `GLOSSARY.md` exists, create one when the first term is resolved. If no `docs/decisions/` exists, create it when the first ADR is needed.
 
 ## During the session
 
@@ -75,4 +75,4 @@ If any of the three is missing, skip the ADR. Use the format in [ADR-FORMAT.md](
 
 ## Границы с GRACE
 
-`GLOSSARY.md` и `docs/adr/` — вспомогательные документы. Они не заменяют `.grace/context/*.xml` и не являются источником требований. Если решение меняет требование, принцип или границу модуля, оно проходит через GRACE change lifecycle (`grace-spec` → `grace-plan` → `grace-execute`), а запись в ADR остаётся пояснением к нему.
+`GLOSSARY.md` и `docs/decisions/` — вспомогательные документы. Они не заменяют `.grace/context/*.xml` и не являются источником требований. Если решение меняет требование, принцип или границу модуля, оно проходит через GRACE change lifecycle (`grace-spec` → `grace-plan` → `grace-execute`), а запись в ADR остаётся пояснением к нему.

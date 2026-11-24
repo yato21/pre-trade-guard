@@ -93,6 +93,26 @@ Documentation rules:
 // END_BLOCK_EXAMPLE
 ```
 
+## Skills
+
+В `.dsh/skills` 25 скиллов: 15 `grace-*` — обязательный цикл, описан выше. Остальные 10 установлены из
+mattpocock/skills и переустанавливаются `python3 scripts/install_mp_skills.py`; правки под проект живут
+в его `PATCHES` и `REPLACE_ALL`, а не в файлах скиллов — при переустановке файлы перезаписываются.
+
+| Скилл | Когда |
+| --- | --- |
+| `code-review` | перед PR, после зелёных проверок |
+| `research` | нужны факты с источниками, а не пересказ |
+| `pr` | тело PR по шаблону |
+| `domain-modeling` | новый термин в `GLOSSARY.md` или новый ADR |
+| `codebase-design` | границы модулей, глубина интерфейса |
+| `handoff` | передать контекст другому агенту |
+| `wizard` | пошаговая инструкция для человека: доступы, сертификаты |
+| `prototype`, `to-questionnaire`, `wait-what` | личный инструментарий, в процессе не обязательны |
+
+Пресеты подагентов — `.dsh/agents/README.md`: `module-implementer`, `fixer`, `contract-reviewer`,
+`verification-reviewer`.
+
 ## Границы автономии
 
 ```

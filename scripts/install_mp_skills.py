@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Установка выбранных скиллов mattpocock/skills с адаптацией под GRACE.
 
-Копирует 10 скиллов из upstream в .dsh/skills и накладывает правки из
-docs/skills-config.md (раздел 5). Повторный запуск обновляет набор целиком.
+Копирует 10 скиллов из upstream в .dsh/skills и накладывает правки из PATCHES,
+REPLACE_ALL и APPEND ниже. Повторный запуск обновляет набор целиком и перезаписывает
+ручные правки, поэтому менять тексты скиллов нужно здесь, а не в .dsh/skills.
 tdd и diagnosing-bugs не ставятся: они дублируют гейты GRACE.
 
 usage: python3 scripts/install_mp_skills.py [--dry-run]
@@ -39,7 +40,7 @@ PATCHES = {
         ("1. Issue references in the commit messages (`#123`, `Closes #45`, GitLab `!67`, etc.), fetched via the workflow in the tracker doc.",
          "1. Активный GRACE bundle: `.grace/changes/active/C-*/spec.xml` (и `design-context.xml` рядом). Если активного нет — последний `.grace/changes/archive/C-*/spec.xml`."),
         ("When `CODING_STANDARDS.md` or `CONTRIBUTING.md` exists, it must be on the list.",
-         "When `CODING_STANDARDS.md` or `CONTRIBUTING.md` exists, it must be on the list. В GRACE-проекте первичный источник стандартов — `.grace/context/principles.xml`, затем `docs/application.md`; `GLOSSARY.md` даёт терминологию, но не правила."),
+         "When `CODING_STANDARDS.md` or `CONTRIBUTING.md` exists, it must be on the list. В GRACE-проекте первичный источник стандартов — `.grace/context/principles.xml`, затем `docs/product.md`; `GLOSSARY.md` даёт терминологию, но не правила."),
     ],
     "prototype/SKILL.md": [
         ("leave a context pointer to that branch on the implementation issue. Capture the answer too (the verdict and the question it settled) in the issue or a commit.",
@@ -58,8 +59,13 @@ PATCHES = {
     ],
 }
 
+REPLACE_ALL = {
+    "domain-modeling/SKILL.md": [("docs/adr/", "docs/decisions/")],
+    "domain-modeling/ADR-FORMAT.md": [("docs/adr/", "docs/decisions/")],
+}
+
 APPEND = {
-    "domain-modeling/SKILL.md": "\n## Границы с GRACE\n\n`GLOSSARY.md` и `docs/adr/` — вспомогательные документы. Они не заменяют `.grace/context/*.xml` и не являются источником требований. Если решение меняет требование, принцип или границу модуля, оно проходит через GRACE change lifecycle (`grace-spec` → `grace-plan` → `grace-execute`), а запись в ADR остаётся пояснением к нему.\n",
+    "domain-modeling/SKILL.md": "\n## Границы с GRACE\n\n`GLOSSARY.md` и `docs/decisions/` — вспомогательные документы. Они не заменяют `.grace/context/*.xml` и не являются источником требований. Если решение меняет требование, принцип или границу модуля, оно проходит через GRACE change lifecycle (`grace-spec` → `grace-plan` → `grace-execute`), а запись в ADR остаётся пояснением к нему.\n",
 }
 
 
@@ -100,6 +106,14 @@ def main() -> int:
                 text = text.replace(old, new, 1)
             path.write_text(text, encoding="utf-8")
             print(f"пропатчен {rel}")
+
+        for rel, pairs in REPLACE_ALL.items():
+            path = DEST / rel
+            text = path.read_text(encoding="utf-8")
+            for old, new in pairs:
+                text = text.replace(old, new)
+            path.write_text(text, encoding="utf-8")
+            print(f"заменены пути в {rel}")
 
         for rel, extra in APPEND.items():
             path = DEST / rel
