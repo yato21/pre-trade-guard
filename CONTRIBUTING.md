@@ -13,17 +13,11 @@
 
 ## Идентичность коммитов
 
-У каждого своя учётная запись GitHub и свой SSH-ключ. Коммиты под общим именем
-(`T-Invest team`) ломают атрибуцию: GitHub не связывает их с профилем, а CODEOWNERS
-и запросы ревью работают по аккаунту, который открывает PR, а не по автору коммита.
-
-```bash
-git config user.name "Имя"
-git config user.email "12345678+login@users.noreply.github.com"
-```
-
-Почта — noreply-адрес из настроек GitHub, тогда коммиты связываются с профилем.
-Проверка: `git log -1 --format='%an <%ae>'`.
+Глобальные `user.name` и `user.email` уже настроены — локально их не переопределяем.
+Если коммиты ушли как `T-Invest team` или `team@local`, значит в `.git/config` появился
+локальный override: проверить `git config --show-origin --get user.name`, убрать
+`git config --local --unset user.name` и то же для `user.email`.
+CODEOWNERS работает по аккаунту, который открывает PR, а не по автору коммита.
 
 ## Обязательные проверки перед PR
 
