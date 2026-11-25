@@ -6,8 +6,13 @@
 # END_MODULE_CONTRACT
 #
 # START_MODULE_MAP
+#   BACKEND_ROOT - каталог backend
+#   DEFAULT_FIXTURES - каталог записанных ответов MCP
+#   DEFAULT_OUTPUT - артефакт прогона по умолчанию
+#   FixtureClient - клиент на записанных ответах
 #   SMOKE_ORDERS - пять заявок SBER для прогона
 #   check_response - проверки NaN, источников и warnings
+#   run - живой или фикстурный прогон пяти заявок
 #   main - CLI с записью артефакта
 # END_MODULE_MAP
 """Живой смоук.
