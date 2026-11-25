@@ -1,0 +1,46 @@
+<GraceChangeDesignContext graceVersion="4.0">
+  <Change>C-006-LLM-ADAPTER</Change>
+  <NormativeStatus>non-normative</NormativeStatus>
+
+  <Rationale>
+    Адаптер отделён от оркестратора, чтобы провайдер, формат ответа и ошибки были в одном месте,
+    а оркестратор тестировался с FakeLLM без сети. Один вызов complete — один ход модели; цикл
+    инструментов остаётся у оркестратора.
+  </Rationale>
+
+  <Alternatives>
+    <Alternative>
+      Официальный openai SDK: новая зависимость вне technology.xml, требует отдельной спеки;
+      httpx уже есть и покрывает chat/completions.
+    </Alternative>
+    <Alternative>
+      Адаптер сам крутит цикл tool_calls: смешивает транспорт и политику, мешает тестам
+      и фолбэку; отклонено.
+    </Alternative>
+    <Alternative>
+      Стриминг: не нужен для MVP, усложняет разбор и бюджет; отложен.
+    </Alternative>
+  </Alternatives>
+
+  <DeferredDecisions>
+    <Decision>Облачный провайдер и модель — решение на доске, на адаптер не влияет.</Decision>
+    <Decision>Точная политика повторов: 0/1/2 и учёт Retry-After — фиксируется в плане после замера.</Decision>
+    <Decision>Место FakeLLM: backend/app/llm/fake.py или backend/tests/fakes/llm.py — решается в плане.</Decision>
+    <Decision>Формат текста карточки и точка встраивания оркестратора — отдельная спека оркестратора.</Decision>
+  </DeferredDecisions>
+
+  <Scenarios>
+    <Scenario>
+      Модель вернула tool_calls: адаптер отдаёт их оркестратору, тот вызывает MCP и повторяет complete.
+    </Scenario>
+    <Scenario>
+      Модель вернула текст: адаптер отдаёт content, оркестратор проверяет числа и собирает карточку.
+    </Scenario>
+    <Scenario>
+      Модель недоступна: адаптер бросает LLMTimeout/LLMUnavailable, оркестратор включает шаблон.
+    </Scenario>
+    <Scenario>
+      Модель вернула битый arguments: LLMProtocolError, оркестратор делает одну поправку или фолбэк.
+    </Scenario>
+  </Scenarios>
+</GraceChangeDesignContext>

@@ -1,5 +1,17 @@
 <GraceVerificationDocument graceVersion="4.0">
   <VD-MAIN>
+    <V-M-LLM-CLIENT>
+      <Priority>critical</Priority>
+      <Command>cd backend &amp;&amp; pytest -q tests/test_llm_client.py tests/test_llm_fake.py</Command>
+      <Scenario>complete отправляет model, messages и непустой tools, разбирает content и несколько tool_calls</Scenario>
+      <Scenario>Битый JSON arguments даёт LLMProtocolError, а 429, 5xx, 401, 400, таймаут и пустой choices — разные типы ошибок</Scenario>
+      <Scenario>Пустые LLM_BASE_URL или LLM_MODEL не создают клиент; пустой ключ не отправляет Authorization и не попадает в repr и ошибки</Scenario>
+      <Scenario>FakeLLM отдаёт очередь ответов и исключений, записывает messages/tools и восстанавливает очередь по reset</Scenario>
+      <TestFiles>
+        <File>backend/tests/test_llm_client.py</File>
+        <File>backend/tests/test_llm_fake.py</File>
+      </TestFiles>
+    </V-M-LLM-CLIENT>
     <V-M-MCP-CLIENT>
       <Priority>critical</Priority>
       <Command>cd backend &amp;&amp; pytest -q tests/test_mcp_client.py</Command>

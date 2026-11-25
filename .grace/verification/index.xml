@@ -3,6 +3,7 @@
     <VD-MAIN>
       <Path>verification/main.xml</Path>
       <Owns>
+        <V-M-LLM-CLIENT />
         <V-M-MCP-CLIENT />
         <V-M-ORDERBOOK-STORE />
         <V-M-ORDERBOOK-COLLECTOR />
