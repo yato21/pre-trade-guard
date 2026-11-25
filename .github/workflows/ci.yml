@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: "Бэкенд: pytest"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            backend/pyproject.toml
+            backend/constraints.txt
+      - name: Установить бэкенд по пинам
+        run: python -m pip install -e 'backend[dev]' -c backend/constraints.txt
+      - name: pytest
+        working-directory: backend
+        run: python -m pytest -q
+
+  frontend:
+    name: "Фронт: vitest"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: npm ci
+        working-directory: frontend
+        run: npm ci
+      - name: vitest
+        working-directory: frontend
+        run: npx vitest run
+
+  guards:
+    name: "Ворота: рекомендации, GRACE, номера изменений"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Запрет рекомендаций в текстах
+        run: python3 scripts/check_no_advice.py
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.14"
+
+      - name: Установить GRACE CLI
+        run: bun add -g @osovv/grace-cli@4.2.1
+
+      # --failOn errors, а не warnings: analysis.heuristic-confidence — принятый шум
+      # эвристического анализа Python, он не убирается и ворота на нём вешать нельзя.
+      # Содержательные расхождения MODULE_MAP даёт отдельный код map-mismatch,
+      # их и разбираем как дефекты.
+      - name: grace lint
+        run: '"$HOME/.bun/bin/grace" lint --path . --failOn errors'
+
+      # Дыра, которой нет в grace: один номер C-0NN может быть и в архиве, и в active.
+      # Проверено на grace 4.2.1: не ловится ни префикс, ни полный дубль ID.
+      - name: Номера изменений не переиспользуются
+        shell: bash
+        run: |
+          set -euo pipefail
+          prefixes() {
+            ls -1 "$1" 2>/dev/null | grep -E '^C-' | sed -E 's/^(C-[0-9]+).*/\1/' | sort -u || true
+          }
+          archived=$(prefixes .grace/changes/archive)
+          active=$(prefixes .grace/changes/active)
+          if [ -z "$active" ]; then
+            echo "Активных изменений нет, проверять нечего."
+            exit 0
+          fi
+          duplicates=$(comm -12 <(echo "$archived") <(echo "$active"))
+          if [ -n "$duplicates" ]; then
+            echo "::error::Номер изменения переиспользован: $duplicates"
+            exit 1
+          fi
+          echo "Номера активных изменений не пересекаются с архивом."
