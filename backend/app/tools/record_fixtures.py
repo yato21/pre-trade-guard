@@ -7,7 +7,10 @@
 # END_MODULE_CONTRACT
 #
 # START_MODULE_MAP
+#   BACKEND_ROOT - каталог backend
+#   DEFAULT_FIXTURES - каталог записанных ответов MCP
 #   RecordingClient - клиент, запоминающий ответы по имени инструмента
+#   record - записать ответы для набора заявок
 #   main - обойти заявки и записать ответы MCP
 # END_MODULE_MAP
 """Рекордер фикстур.

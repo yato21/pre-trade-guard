@@ -7,7 +7,13 @@
 # END_MODULE_CONTRACT
 #
 # START_MODULE_MAP
+#   BACKEND_ROOT - каталог backend
+#   DEFAULT_FIXTURES - каталог записанных ответов MCP
+#   DEFAULT_OUTPUT - артефакт замера по умолчанию
+#   P95_LIMIT_MS - порог p95 из спеки
+#   FixtureClient - клиент на записанных ответах
 #   percentile - перцентиль по отсортированному ряду
+#   fixture_cases - разобрать манифест фикстур
 #   run_fixture_mode - прогон на записанных ответах MCP
 #   run_live_mode - прогон с живым MCP
 #   main - CLI с порогом p95 и кодом возврата

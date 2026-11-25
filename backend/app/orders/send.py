@@ -9,8 +9,6 @@
 #   OrderRequest - заявка на отправку: поля /check плюс idempotencyKey и confirmMarginTrade
 #   OrderInstrument - эхо инструмента: тикер, класс и UID, если известен
 #   OrderResponse - ответ отправки: orderId, статус, эхо заявки и исполнение
-#   OrderRejected - брокер отклонил заявку
-#   validate_limit_price - общая проверка цены перед отправкой
 #   OrderSender - сервис отправки с кэшем идемпотентности и файловым журналом ключей
 #   ORDER_SCHEMA - имя JSON Schema ответа /orders
 #   DAY - время жизни заявки в торговой сессии
