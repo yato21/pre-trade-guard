@@ -28,6 +28,9 @@ backend/artifacts/orders-idempotency.json
 # сборка TypeScript
 *.tsbuildinfo
 
+# архивы базы стакана (ADR-0013): в git не попадают
+.backups/
+
 # временные e2e-логи
 .tmp-e2e/
 

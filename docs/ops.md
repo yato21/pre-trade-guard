@@ -80,6 +80,7 @@ python3 src/tinvest_mcp.py call invest_get_orderbook '{"instrumentId":"SBER_TQBR
 работал 4 дня, база 1,7 ГБ.
 
 Скрипты в [deploy/](../deploy/): `run-collector.sh`, `keepalive.sh`, `collector.env.example`.
+Ротация базы (выгрузка и замена на пустой шаблон) — [collector-rotation.md](collector-rotation.md).
 
 ```bash
 cp deploy/run-collector.sh deploy/keepalive.sh ~/pretrade/
