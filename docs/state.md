@@ -33,7 +33,7 @@
 
 | Что | Значение | Дата | Где |
 | --- | --- | --- | --- |
-| Тесты бэкенда | 220 собираются; 191 проходят, 3 docs-теста устарели, 4 API-файла не собираются на FastAPI 0.165 | 25.11.2026 | `pytest --collect-only`; `pytest -q` |
+| Тесты бэкенда | 221 | 26.11.2026 | `pytest -q` |
 | Тесты LLM-адаптера | 37 | 25.11.2026 | `pytest -q tests/test_llm_client.py tests/test_llm_fake.py` |
 | Тесты фронта | 60 в 8 файлах | 24.11.2026 | `vitest run` |
 | `/check` p50 | 140 мс | 20.11.2026 | [latency-c001.json](../backend/artifacts/latency-c001.json) |
