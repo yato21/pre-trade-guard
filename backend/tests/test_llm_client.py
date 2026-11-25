@@ -9,7 +9,7 @@ import httpx
 import pytest
 
 from app.llm.client import (
-    ConfigError,
+    LLMConfigError,
     LLMAuthenticationError,
     LLMClient,
     LLMProtocolError,
@@ -19,7 +19,6 @@ from app.llm.client import (
     LLMUnavailable,
     LLMValidationError,
     create_llm_client,
-    get_client,
 )
 
 
@@ -399,10 +398,10 @@ def test_repr_does_not_leak_api_key() -> None:
 
 
 def test_client_requires_base_url_and_model() -> None:
-    """Пустые base_url или model — ConfigError."""
-    with pytest.raises(ConfigError):
+    """Пустые base_url или model — LLMConfigError."""
+    with pytest.raises(LLMConfigError):
         LLMClient(base_url="", model="test-model")
-    with pytest.raises(ConfigError):
+    with pytest.raises(LLMConfigError):
         LLMClient(base_url="http://llm.test", model="")
 
 
@@ -412,7 +411,6 @@ def test_create_llm_client_without_config_returns_none(monkeypatch: pytest.Monke
     monkeypatch.delenv("LLM_MODEL", raising=False)
 
     assert create_llm_client() is None
-    assert get_client() is None
 
 
 def test_create_llm_client_reads_environment(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -422,7 +420,7 @@ def test_create_llm_client_reads_environment(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setenv("LLM_TIMEOUT", "7.5")
     monkeypatch.setenv("LLM_API_KEY", "")
 
-    client = get_client()
+    client = create_llm_client()
 
     assert client is not None
     assert client.base_url == "http://llm.test"
@@ -437,7 +435,7 @@ def test_invalid_timeout_falls_back_to_default(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setenv("LLM_MODEL", "env-model")
     monkeypatch.setenv("LLM_TIMEOUT", "not-a-number")
 
-    client = get_client()
+    client = create_llm_client()
 
     assert client is not None
     assert client.timeout_seconds == 5.0
@@ -483,3 +481,49 @@ def test_llm_response_defaults() -> None:
 
     assert response.tool_calls == []
     assert response.usage == {}
+
+
+@pytest.mark.asyncio
+async def test_invalid_usage_is_rejected() -> None:
+    """usage принимает только неотрицательные целые: строка и отрицательное число — ошибка протокола."""
+    for bad_usage in ({"total_tokens": "30"}, {"total_tokens": -1}, {"total_tokens": True}):
+        payload = ok_payload()
+        payload["usage"] = bad_usage
+        client = make_client(lambda request, body=payload: json_response(body))
+
+        with pytest.raises(LLMProtocolError):
+            await client.complete(messages=[{"role": "user", "content": "Hi"}])
+
+
+@pytest.mark.asyncio
+async def test_tool_call_requires_id_and_type() -> None:
+    """Без id и type tool_call нельзя вернуть провайдеру эхом — это ошибка протокола."""
+    for bad_call in (
+        {"type": "function", "function": {"name": "f", "arguments": "{}"}},
+        {"id": "call_1", "function": {"name": "f", "arguments": "{}"}},
+        {"id": "", "type": "function", "function": {"name": "f", "arguments": "{}"}},
+    ):
+        client = make_client(lambda request, call=bad_call: json_response(ok_payload(tool_calls=[call])))
+
+        with pytest.raises(LLMProtocolError):
+            await client.complete(messages=[{"role": "user", "content": "Hi"}])
+
+
+@pytest.mark.asyncio
+async def test_failure_is_logged_without_api_key() -> None:
+    """Отказ логируется типом и статусом; ключ в событие не попадает."""
+    import structlog
+
+    client = make_client(
+        lambda request: json_response({"error": "boom"}, status=429),
+        api_key="sk-secret-value",
+    )
+
+    with structlog.testing.capture_logs() as captured:
+        with pytest.raises(LLMRateLimited):
+            await client.complete(messages=[{"role": "user", "content": "Hi"}])
+
+    assert captured, "отказ должен попадать в лог"
+    assert captured[0]["kind"] == "rate_limited"
+    assert captured[0]["status"] == 429
+    assert "sk-secret-value" not in json.dumps(captured, ensure_ascii=False, default=str)

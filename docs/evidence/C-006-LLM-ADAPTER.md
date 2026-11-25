@@ -1,6 +1,6 @@
 # C-006-LLM-ADAPTER — доказательства
 
-Дата: 25.11.2026. Изменение: [C-006-LLM-ADAPTER](../../.grace/changes/archive/C-006-LLM-ADAPTER/spec.xml).
+Дата: 25–26.11.2026. Изменение: [C-006-LLM-ADAPTER](../../.grace/changes/archive/C-006-LLM-ADAPTER/spec.xml).
 
 ## Что изменено
 
@@ -10,7 +10,8 @@
 - Конфигурация из окружения: `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`, `LLM_TIMEOUT`.
   Без URL или модели клиент не создаётся; пустой ключ допустим и не отправляет `Authorization`.
 - Типизированные ошибки: `LLMTimeout`, `LLMUnavailable`, `LLMRateLimited`, `LLMProtocolError`,
-  `LLMAuthenticationError`, `LLMValidationError`. Ключ не попадает в `repr` и тексты ошибок.
+  `LLMAuthenticationError`, `LLMValidationError`, `LLMConfigError`. Ключ не попадает в `repr`,
+  тексты ошибок и логи.
 - `FakeLLM` — очередь ответов и исключений, запись `messages/tools`, восстановление очереди
   по `reset()`; `FakeLLMResponse` совместим с `LLMResponse`.
 - `.env.example` — имена LLM-переменных без значений.
@@ -30,37 +31,57 @@
 
 Три ранее удалённых теста восстановлены: таймаут, `arguments` строкой, запись вызова FakeLLM.
 
+## Что исправлено при ревью 26.11
+
+- **`.env` не читался.** Адаптер читает `os.environ`, а `load_env_file` файл никуда не копировал,
+  поэтому `LLM_*` из `.env` были невидимы и клиент молча не создавался. Теперь `create_app()`
+  копирует `.env` в `os.environ` без перекрытия уже экспортированных переменных; это чинит
+  конфигурацию не только для адаптера. Тест: `test_create_app_exports_env_file_without_override`.
+- **Дубль `ConfigError`** с `app.config.ConfigError` → переименован в `LLMConfigError`.
+- **Логов не было.** Добавлен structlog: создание клиента (адрес, модель, таймаут, признак ключа)
+  и каждый отказ типом и статусом. Тело ответа провайдера не логируется. Тест на отсутствие ключа
+  в событии: `test_failure_is_logged_without_api_key`.
+- **`get_client()`** удалён: он не кешировал экземпляр и не закрывал `httpx`-клиент, хотя спека
+  обещает один экземпляр на процесс. Жизненный цикл переходит к приложению (C-012), как у
+  `MCPClient`.
+- **Валидация ответа:** `usage` принимает только неотрицательные целые, `tool_call` требует
+  непустые `id` и `type` — без них провайдер не примет эхо-ответ. Тесты:
+  `test_invalid_usage_is_rejected`, `test_tool_call_requires_id_and_type`.
+- **`__init__.py`** больше не ссылается на номер изменения.
+
 ## Гейты
 
 ```text
-cd backend && pytest -q tests/test_llm_client.py tests/test_llm_fake.py
-37 passed
+cd backend && pytest -q
+225 passed
+
+cd frontend && npx vitest run
+8 files, 60 tests passed
 
 python3 scripts/check_no_advice.py
 Рекомендательных формулировок нет: проверено 2 каталога.
 
-grace lint --path . --change C-006-LLM-ADAPTER --assertions target --run-commands
-2/2 commands passed; Errors: 0
-
-grace lint --path . --change C-006-LLM-ADAPTER --assertions final --run-commands
-2/2 commands passed; Errors: 0
+grace lint --path . --failOn errors
+0 ошибок, 28 предупреждений (все — analysis.heuristic-confidence и унаследованный map-mismatch
+в backend/app/tools/* и orders/send.py, отдельная задача)
 ```
 
-## Полный прогон и ограничение окружения
+## Ограничение: assertions изменения после архивации
 
-```text
-cd backend && pytest -q --ignore=tests/test_api.py --ignore=tests/test_health.py \
-  --ignore=tests/test_live_order.py --ignore=tests/test_orders_api.py
-191 passed, 3 failed
-```
+`grace lint --change C-006-LLM-ADAPTER --assertions target|final` требует активный бандл со
+статусом `approved`. Бандл применён и перенесён в архив одним коммитом, поэтому команда на
+доставленной ветке даёт `assertion.change-not-approved`, а не зелёный результат — воспроизвести
+её нельзя. Содержательная часть гейта воспроизводится командами выше. На будущее: держать бандл
+в `active/` до финального гейта и архивировать отдельным коммитом (правило в CONTRIBUTING).
 
-Три падения — устаревшие `tests/test_docs.py` под новый README (были до изменения).
-Четыре API-файла не собираются на локальном FastAPI 0.165: `app.add_event_handler` удалён
-в новой версии. Это расхождение окружения, не адаптера. Полный прогон нужно повторить
-на закреплённой версии FastAPI проекта; локально он заблокирован этими двумя причинами.
+## Окружение
+
+На машине @Slaik563 стоит FastAPI 0.165, где `app.add_event_handler` удалён: четыре API-файла
+не собираются. На эталонной машине FastAPI 0.115.6 полный прогон зелёный. Версии зависимостей
+не закреплены — отдельное изменение, зафиксировано в [state.md](../state.md).
 
 ## Границы
 
 Адаптер не выполняет `tool_calls`, не крутит цикл, не пишет системный промпт, не проверяет
-числа и не собирает шаблонный текст. Оркестрация, лимит вызовов и фолбэк — отдельная часть C-006.
+числа и не собирает шаблонный текст. Оркестрация, лимит вызовов и фолбэк — `C-012-LLM-ORCHESTRATOR`.
 Контракт `/check`, фронтенд и `.grace/context` не менялись.

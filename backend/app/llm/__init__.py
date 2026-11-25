@@ -1,1 +1,4 @@
-# LLM adapter package for C-006
+"""Адаптер LLM: клиент OpenAI-совместимого chat/completions и FakeLLM для тестов.
+
+Публичная поверхность — ``app.llm.client``; пакет символы не реэкспортирует.
+"""

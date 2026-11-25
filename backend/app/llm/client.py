@@ -18,13 +18,13 @@
 #   LLMProtocolError - битый протокол ответа
 #   LLMAuthenticationError - ошибка аутентификации (401)
 #   LLMValidationError - ошибка валидации запроса (400)
-#   ConfigError - неполная или некорректная конфигурация клиента
+#   LLMConfigError - неполная или некорректная конфигурация клиента
 #   DEFAULT_TIMEOUT_SECONDS - таймаут вызова по умолчанию
 #   LLMClient - асинхронный клиент chat/completions с поддержкой инструментов
 #   FakeLLMResponse - детерминированный ответ FakeLLM
 #   FakeLLM - фикстурный клиент с очередью ответов и записью вызовов
-#   get_client - клиент из окружения или None, если провайдер не настроен
 #   create_llm_client - клиент с явными параметрами или из окружения
+#   log - логгер адаптера: создание клиента и каждый отказ
 # END_MODULE_MAP
 """Асинхронный адаптер OpenAI-совместимого LLM API.
 
@@ -44,6 +44,9 @@ import os
 from typing import Any
 
 import httpx
+import structlog
+
+log = structlog.get_logger("llm")
 
 DEFAULT_TIMEOUT_SECONDS = 5.0
 
@@ -97,7 +100,7 @@ class LLMValidationError(LLMError):
     """Ошибка валидации запроса (400)."""
 
 
-class ConfigError(RuntimeError):
+class LLMConfigError(RuntimeError):
     """Ошибка конфигурации LLM-клиента."""
 
 
@@ -143,15 +146,22 @@ class LLMClient:
         api_key: str | None = None,
     ) -> None:
         if not base_url:
-            raise ConfigError("LLM_BASE_URL не задан")
+            raise LLMConfigError("LLM_BASE_URL не задан")
         if not model:
-            raise ConfigError("LLM_MODEL не задан")
+            raise LLMConfigError("LLM_MODEL не задан")
 
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.timeout_seconds = timeout_seconds
         self.api_key = api_key
         self._httpx_client: httpx.AsyncClient | None = None
+        log.info(
+            "llm_client_created",
+            base_url=self.base_url,
+            model=self.model,
+            timeout_seconds=self.timeout_seconds,
+            api_key_configured=bool(self.api_key),
+        )
 
     def __repr__(self) -> str:
         """Не показывать ключ в repr и логах."""
@@ -226,38 +236,46 @@ class LLMClient:
         try:
             response = await self._http_client.post(url, json=payload)
         except httpx.TimeoutException as error:
+            log.warning("llm_error", kind="timeout", timeout_seconds=self.timeout_seconds)
             raise LLMTimeout(
                 f"Таймаут вызова LLM после {self.timeout_seconds} с"
             ) from error
         except httpx.ConnectError as error:
+            log.warning("llm_error", kind="connect")
             raise LLMUnavailable(
                 f"Не удалось соединиться с LLM: {error}"
             ) from error
         except httpx.HTTPError as error:
+            log.warning("llm_error", kind="transport")
             raise LLMUnavailable(
                 f"HTTP-ошибка при вызове LLM: {error}"
             ) from error
 
         if response.status_code == 401:
+            log.warning("llm_error", kind="auth", status=401)
             raise LLMAuthenticationError(
                 "Ошибка аутентификации у LLM-провайдера (401)"
             )
         if response.status_code == 400:
+            log.warning("llm_error", kind="validation", status=400)
             raise LLMValidationError(
                 f"Ошибка валидации запроса к LLM (400): "
                 f"{self._safe_detail(response.text)}"
             )
         if response.status_code == 429:
+            log.warning("llm_error", kind="rate_limited", status=429)
             raise LLMRateLimited(
                 f"LLM вернул 429 (Rate Limit): "
                 f"{self._safe_detail(response.text)}"
             )
         if response.status_code >= 500:
+            log.warning("llm_error", kind="server", status=response.status_code)
             raise LLMUnavailable(
                 f"LLM-сервер вернул ошибку {response.status_code}: "
                 f"{self._safe_detail(response.text)}"
             )
         if response.status_code >= 400:
+            log.warning("llm_error", kind="client", status=response.status_code)
             raise LLMUnavailable(
                 f"LLM-сервер вернул ошибку {response.status_code}: "
                 f"{self._safe_detail(response.text)}"
@@ -298,6 +316,12 @@ class LLMClient:
         usage = data.get("usage")
         if usage is not None and not isinstance(usage, dict):
             raise LLMProtocolError("Поле usage не является объектом")
+        if usage is not None:
+            for key, value in usage.items():
+                if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                    raise LLMProtocolError(
+                        f"usage.{key} не является неотрицательным целым числом"
+                    )
 
         return LLMResponse(
             content=content,
@@ -318,6 +342,13 @@ class LLMClient:
         for raw_call in raw_tool_calls:
             if not isinstance(raw_call, dict):
                 raise LLMProtocolError("Элемент tool_calls не является объектом")
+
+            call_id = raw_call.get("id")
+            if not isinstance(call_id, str) or not call_id:
+                raise LLMProtocolError("В tool_call нет непустого id")
+            call_type = raw_call.get("type")
+            if not isinstance(call_type, str) or not call_type:
+                raise LLMProtocolError("В tool_call нет непустого type")
 
             function = raw_call.get("function")
             if not isinstance(function, dict):
@@ -350,8 +381,8 @@ class LLMClient:
 
             parsed_calls.append(
                 {
-                    "id": raw_call.get("id"),
-                    "type": raw_call.get("type"),
+                    "id": call_id,
+                    "type": call_type,
                     "function": {"name": name, "arguments": arguments},
                 }
             )
@@ -482,10 +513,6 @@ def create_llm_client(
             timeout_seconds=resolved_timeout,
             api_key=resolved_api_key,
         )
-    except ConfigError:
+    except LLMConfigError:
         return None
 
-
-def get_client() -> LLMClient | None:
-    """Создать клиент из окружения или вернуть None, если провайдер не настроен."""
-    return create_llm_client()

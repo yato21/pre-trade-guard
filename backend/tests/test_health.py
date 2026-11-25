@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
 import pytest
 from httpx import ASGITransport, AsyncClient
 
@@ -54,3 +57,32 @@ def test_settings_read_env_file_without_overriding_environment(tmp_path: Path, m
     assert settings.token == "from-file"
     assert settings.timeout_seconds == 7.5
     assert overridden.token == "from-env"
+
+
+def test_create_app_exports_env_file_without_override(tmp_path: Path) -> None:
+    """Значения .env попадают в os.environ, но не перекрывают уже экспортированные."""
+    original_url = os.environ.get("LLM_BASE_URL")
+    original_model = os.environ.get("LLM_MODEL")
+    try:
+        os.environ.pop("LLM_BASE_URL", None)
+        os.environ.pop("LLM_MODEL", None)
+        env_file = tmp_path / ".env"
+        env_file.write_text(
+            "LLM_BASE_URL=http://from-file\nLLM_MODEL=file-model\n", encoding="utf-8"
+        )
+
+        create_app(env_file=env_file)
+
+        assert os.environ["LLM_BASE_URL"] == "http://from-file"
+        assert os.environ["LLM_MODEL"] == "file-model"
+
+        os.environ["LLM_MODEL"] = "from-env"
+        create_app(env_file=env_file)
+
+        assert os.environ["LLM_MODEL"] == "from-env"
+    finally:
+        for key, original in (("LLM_BASE_URL", original_url), ("LLM_MODEL", original_model)):
+            if original is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = original
