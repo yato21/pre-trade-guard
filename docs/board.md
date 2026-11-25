@@ -40,7 +40,8 @@
 
 | Задача | Итог |
 | --- | --- |
-| C-006-LLM-ADAPTER | [evidence](evidence/C-006-LLM-ADAPTER.md); 40 тестов, полный `pytest` зелёный |
+| C-006-LLM-ADAPTER | [evidence](evidence/C-006-LLM-ADAPTER.md); 56 тестов адаптера, полный `pytest` зелёный |
+| Инфраструктура сборки | [`fix-env-reproducible`](evidence/fix-env-reproducible.md): пины, `constraints.txt`, uvicorn, lifespan; чистый venv — 241 тест |
 | Документация и C-006-CONTEXT-DRIFT | ветка `feat/docs-refactor` |
 | CODEOWNERS, доска, правила работы | зоны закреплены за @yato21 и @Slaik563 |
 | `reference/github/` | оставлен: источник идей при проектировании, не код проекта |

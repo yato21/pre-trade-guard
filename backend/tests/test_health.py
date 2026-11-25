@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from starlette.testclient import TestClient
 
 from app.config import ConfigError, Settings
 from app.main import create_app
@@ -54,3 +55,27 @@ def test_settings_read_env_file_without_overriding_environment(tmp_path: Path, m
     assert settings.token == "from-file"
     assert settings.timeout_seconds == 7.5
     assert overridden.token == "from-env"
+
+
+def test_lifespan_closes_mcp_client_on_shutdown() -> None:
+    """Остановка приложения закрывает MCP-клиент.
+
+    Фиксирует сохранение поведения после перехода с add_event_handler на lifespan.
+    Жизненный цикл запускает TestClient, поэтому тест не опирается на внутренние
+    атрибуты Starlette.
+    """
+    app = create_app()
+    closed: list[bool] = []
+
+    class FakeClient:
+        async def close(self) -> None:
+            closed.append(True)
+
+    app.state.client = FakeClient()
+
+    with TestClient(app) as client:
+        assert client.get("/health").status_code == 200
+        assert closed == []
+
+    assert closed == [True]
+    assert app.state.client is None

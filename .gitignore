@@ -10,6 +10,8 @@ __pycache__/
 *.pyc
 .venv/
 venv/
+*.egg-info/
+.venv-*/
 
 # служебное
 *.log
