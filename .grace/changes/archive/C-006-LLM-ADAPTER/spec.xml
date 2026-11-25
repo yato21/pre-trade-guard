@@ -1,0 +1,133 @@
+<GraceChangeSpec graceVersion="4.0" status="applied">
+  <C-006-LLM-ADAPTER>
+    <Summary>
+      Добавить асинхронный адаптер OpenAI-совместимого API: один вызов complete(messages, tools)
+      возвращает ответ ассистента с текстом и tool_calls; конфиг из окружения; типизированные ошибки;
+      детерминированный фейк для тестов. Оркестрация, промпт, исполнение инструментов, проверка чисел
+      и шаблонный фолбэк остаются вне адаптера.
+    </Summary>
+
+    <Problem>
+      В проекте нет кода LLM. Оркестратору нужен стабильный транспорт к модели, чтобы выбирать
+      MCP-инструменты и формулировать текст карточки. Провайдер не зафиксирован, поэтому адаптер
+      должен изолировать различия OpenAI-совместимых API, секреты и ошибки, не протекая в оркестратор.
+    </Problem>
+
+    <Goals>
+      <Goal>
+        Реализовать LLMClient.complete(messages, tools=None) как один HTTP-вызов
+        POST {base_url}/chat/completions; разбирать content, несколько tool_calls, finish_reason и usage.
+      </Goal>
+      <Goal>
+        Читать base URL, модель, ключ и таймаут из окружения; отсутствие обязательной конфигурации
+        не роняет приложение и означает отключённый LLM.
+      </Goal>
+      <Goal>
+        Возвращать типизированные ошибки: таймаут, 429, 5xx, 401/400, битый ответ; не раскрывать
+        ключ в текстах, repr и логах.
+      </Goal>
+      <Goal>
+        Дать FakeLLM с детерминированной очередью ответов и записью вызовов для тестов оркестратора.
+      </Goal>
+      <Goal>
+        Покрыть адаптер тестами на httpx.MockTransport без сети; полный pytest и grace lint зелёные.
+      </Goal>
+    </Goals>
+
+    <Constraints>
+      <Constraint>
+        Python 3.13, httpx и structlog из текущего стека; новые зависимости не добавляются,
+        официальный openai SDK не используется.
+      </Constraint>
+      <Constraint>
+        Адаптер не выполняет tool_calls, не крутит цикл, не пишет системный промпт, не проверяет
+        числа и не собирает шаблонный текст: это границы оркестратора.
+      </Constraint>
+      <Constraint>
+        Провайдер не фиксируется: поддерживается только базовый OpenAI-совместимый
+        chat/completions с tools/tool_calls; стриминг не используется.
+      </Constraint>
+      <Constraint>
+        LLM_API_KEY может быть пустым для локального провайдера без авторизации; при пустом ключе
+        заголовок Authorization не отправляется.
+      </Constraint>
+      <Constraint>
+        Таймаут по умолчанию 5 с; политика повторов не должна выходить за бюджет вызова;
+        4xx не повторяются.
+      </Constraint>
+      <Constraint>
+        Секреты только из окружения; .env.example содержит имена без значений; ключ не попадает
+        в логи, ошибки и repr.
+      </Constraint>
+      <Constraint>
+        Контракт /check, фронтенд и .grace/context не меняются.
+      </Constraint>
+    </Constraints>
+
+    <NonGoals>
+      <NonGoal>
+        Оркестратор: системный промпт, каталог инструментов, цикл модель → MCP → модель,
+        лимит 12 вызовов, одна поправка, проверка чисел, шаблонный фолбэк.
+      </NonGoal>
+      <NonGoal>Стриминг, диалог с клиентом, рекомендации, ML.</NonGoal>
+      <NonGoal>Провайдер-специфичные поля и SDK, автоматический выбор модели.</NonGoal>
+      <NonGoal>Изменение публичного контракта /check или UI.</NonGoal>
+    </NonGoals>
+
+    <AcceptanceCriteria>
+      <Criterion>
+        complete отправляет POST на {base_url}/chat/completions с model, messages и tools
+        (если tools непустой), возвращает LLMResponse с content, tool_calls, finish_reason, usage.
+      </Criterion>
+      <Criterion>
+        Разбираются content-only, content=null с tool_calls, несколько tool_calls, arguments
+        строкой и объектом; битый JSON arguments даёт LLMProtocolError.
+      </Criterion>
+      <Criterion>
+        Таймаут, 429, 5xx, 401, пустой choices и не-JSON дают разные типизированные ошибки;
+        текст ошибки не содержит ключ.
+      </Criterion>
+      <Criterion>
+        Без LLM_BASE_URL или LLM_MODEL клиент не создаётся; пустой LLM_API_KEY допустим;
+        приложение и /health работают, оркестратор может уйти в фолбэк.
+      </Criterion>
+      <Criterion>
+        FakeLLM реализует тот же протокол, отдаёт заданные ответы/ошибки и записывает
+        messages/tools; тесты адаптера не ходят в сеть.
+      </Criterion>
+      <Criterion>
+        pytest -q tests/test_llm_client.py tests/test_llm_fake.py, полный pytest,
+        python3 scripts/check_no_advice.py и grace lint на target зелёные; контракт /check не изменён.
+      </Criterion>
+    </AcceptanceCriteria>
+
+    <AffectedAreas>
+      <M-LLM-CLIENT />
+    </AffectedAreas>
+
+    <VerificationIntent>
+      <ExpectedCommand>cd backend &amp;&amp; pytest -q tests/test_llm_client.py tests/test_llm_fake.py</ExpectedCommand>
+      <ExpectedCommand>cd backend &amp;&amp; pytest -q</ExpectedCommand>
+      <ExpectedCommand>python3 scripts/check_no_advice.py</ExpectedCommand>
+      <ExpectedCommand>grace lint --path . --change C-006-LLM-ADAPTER --assertions target --run-commands</ExpectedCommand>
+      <ExpectedEvidence>
+        Формы запроса и ответа, разбор tool_calls, типизированные ошибки, отсутствие ключа
+        в логах и ошибках, FakeLLM без сети, зелёные полные гейты.
+      </ExpectedEvidence>
+    </VerificationIntent>
+
+    <Assumptions>
+      <Assumption>
+        Провайдер будет выбран позже; адаптер проверяется на httpx.MockTransport и любом
+        OpenAI-совместимом эндпоинте.
+      </Assumption>
+      <Assumption>
+        Оркестратор принимает решение о повторе, лимите вызовов и фолбэке; адаптер только
+        сообщает типизированную ошибку.
+      </Assumption>
+      <Assumption>
+        Один экземпляр LLMClient живёт на процесс и переиспользует httpx.AsyncClient.
+      </Assumption>
+    </Assumptions>
+  </C-006-LLM-ADAPTER>
+</GraceChangeSpec>

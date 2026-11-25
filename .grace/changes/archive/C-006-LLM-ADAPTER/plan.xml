@@ -1,0 +1,132 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-006-LLM-ADAPTER>
+    <IntentSummary>
+      Довести черновик LLM-адаптера до контракта C-006: один вызов complete() с tool_calls,
+      типизированные ошибки без утечки ключа, конфигурация из окружения, FakeLLM с ошибками,
+      тесты на httpx.MockTransport, обновлённые durable-анкоры и документация.
+    </IntentSummary>
+
+    <BaselineAssertions>
+      <MustExist>
+        <Value>backend/app/llm/client.py</Value>
+        <Value>backend/tests/test_llm_client.py</Value>
+      </MustExist>
+      <MustContain>
+        <File>backend/app/llm/client.py</File>
+        <Text>class LLMClient</Text>
+      </MustContain>
+    </BaselineAssertions>
+
+    <TargetAssertions>
+      <MustExist>
+        <Value>backend/app/llm/client.py</Value>
+        <Value>backend/tests/test_llm_client.py</Value>
+        <Value>backend/tests/test_llm_fake.py</Value>
+      </MustExist>
+      <MustContain>
+        <File>backend/app/llm/client.py</File>
+        <Text>class LLMClient</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/llm/client.py</File>
+        <Text>class FakeLLM</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/llm/client.py</File>
+        <Text>class LLMRateLimited</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/llm/client.py</File>
+        <Text>LLMProtocolError</Text>
+      </MustContain>
+      <MustContain>
+        <File>.env.example</File>
+        <Text>LLM_BASE_URL</Text>
+      </MustContain>
+      <MustNotContain>
+        <File>backend/app/llm/client.py</File>
+        <Text>timeout_seconds=LLM_API_KEY is not None</Text>
+      </MustNotContain>
+      <MustNotContain>
+        <File>backend/app/llm/client.py</File>
+        <Text>{"raw": args}</Text>
+      </MustNotContain>
+      <MustVerify>
+        <Module>M-LLM-CLIENT</Module>
+      </MustVerify>
+      <MustPassCommand>
+        <Command budgetSeconds="60">cd backend &amp;&amp; pytest -q tests/test_llm_client.py tests/test_llm_fake.py</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="30">python3 scripts/check_no_advice.py</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+
+    <DurableScope>
+      <GraphAnchors>
+        <M-LLM-CLIENT />
+      </GraphAnchors>
+      <VerificationAnchors>
+        <V-M-LLM-CLIENT />
+      </VerificationAnchors>
+      <ContextArtifact>technology.xml</ContextArtifact>
+    </DurableScope>
+
+    <ObservedWriteScope>
+      <Glob>backend/app/llm/**</Glob>
+      <File>backend/tests/test_llm_client.py</File>
+      <File>backend/tests/test_llm_fake.py</File>
+      <File>.env.example</File>
+      <File>.grace/graph/index.xml</File>
+      <File>.grace/graph/main.xml</File>
+      <File>.grace/verification/index.xml</File>
+      <File>.grace/verification/main.xml</File>
+      <File>docs/state.md</File>
+      <File>docs/roadmap.md</File>
+      <File>docs/board.md</File>
+      <File>docs/evidence/C-006-LLM-ADAPTER.md</File>
+    </ObservedWriteScope>
+
+    <ImplementationPlan>
+      <T-001>
+        <Title>Довести LLMClient до контракта спеки</Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>complete() отправляет model, messages и непустой tools, разбирает content и несколько tool_calls.</Criterion>
+          <Criterion>Битый JSON arguments даёт LLMProtocolError; 429, 5xx, 401, 400, таймаут и пустой choices дают разные типы ошибок.</Criterion>
+          <Criterion>Пустые LLM_BASE_URL или LLM_MODEL не создают клиент; пустой LLM_API_KEY допустим и не отправляет Authorization.</Criterion>
+          <Criterion>Ключ не попадает в repr и тексты ошибок.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_llm_client.py</Command>
+        </Verification>
+      </T-001>
+
+      <T-002>
+        <Title>Добавить FakeLLM и тесты ошибок</Title>
+        <DependsOn>T-001</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>FakeLLM отдаёт очередь ответов и исключений, записывает messages/tools и восстанавливает очередь по reset().</Criterion>
+          <Criterion>Тесты адаптера и фейка не ходят в сеть и покрывают успех, tool_calls, аргументы строкой и объектом, битый JSON и типизированные ошибки.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_llm_client.py tests/test_llm_fake.py</Command>
+        </Verification>
+      </T-002>
+
+      <T-003>
+        <Title>Обновить конфиг, документацию и durable-анкоры</Title>
+        <DependsOn>T-001, T-002</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>.env.example содержит имена LLM_BASE_URL, LLM_MODEL, LLM_API_KEY и LLM_TIMEOUT без значений.</Criterion>
+          <Criterion>M-LLM-CLIENT и V-M-LLM-CLIENT добавлены в индексы и routed-документы графа и верификации.</Criterion>
+          <Criterion>state.md, roadmap.md, board.md и evidence отражают готовый адаптер и оставшуюся оркестрацию.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>python3 scripts/check_no_advice.py</Command>
+          <Command>grep -q "M-LLM-CLIENT" .grace/graph/main.xml</Command>
+        </Verification>
+      </T-003>
+    </ImplementationPlan>
+  </C-006-LLM-ADAPTER>
+</GraceChangePlan>
