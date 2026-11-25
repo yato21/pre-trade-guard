@@ -12,19 +12,14 @@
 # END_MODULE_MAP
 """Точка сборки приложения.
 
-`create_app()` не требует окружения: без `SANDBOX_TOKEN` приложение поднимается, /health отвечает,
+`create_app()` не читает окружение: без `SANDBOX_TOKEN` приложение поднимается, /health отвечает,
 а настройки запрашиваются лениво при первом обращении к /check. Иначе проверка каркаса зависела бы
 от секретов.
-
-При сборке значения из `.env` копируются в `os.environ`, не перекрывая уже экспортированные:
-так файл видят и модули, которые читают окружение напрямую (LLM-адаптер).
 """
 
 from __future__ import annotations
 
-import os
 import time
-from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -36,7 +31,7 @@ from app.api.routes import (
     unexpected_error_handler,
     validation_error_handler,
 )
-from app.config import REPO_ROOT, Settings, load_env_file
+from app.config import REPO_ROOT, Settings
 from app.logging_setup import configure_logging, get_logger
 from app.mcp.client import MCPClient
 from app.service.errors import ApiError
@@ -46,15 +41,12 @@ log = get_logger("http")
 
 # START_CONTRACT: create_app
 #   PURPOSE: Собрать приложение: JSON-логи, /health, middleware с latencyMs, ленивые настройки.
-#   INPUTS: { settings: Settings | None - готовые настройки, иначе .env и окружение при первом запросе,
-#             env_file: Path | None - файл .env, по умолчанию корень репозитория }
+#   INPUTS: { settings: Settings | None - готовые настройки, иначе .env и окружение при первом запросе }
 #   OUTPUTS: { FastAPI - приложение }
-#   SIDE_EFFECTS: [настраивает structlog глобально, копирует .env в os.environ без перекрытия]
+#   SIDE_EFFECTS: [настраивает structlog глобально]
 # END_CONTRACT: create_app
-def create_app(settings: Settings | None = None, env_file: Path | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None) -> FastAPI:
     configure_logging()
-    for key, value in load_env_file(env_file or REPO_ROOT / ".env").items():
-        os.environ.setdefault(key, value)
     app = FastAPI(title="Pre-trade guard", version="0.1.0", docs_url=None, redoc_url=None)
     app.state.settings = settings
 

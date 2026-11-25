@@ -62,7 +62,7 @@ class LLMResponse:
         content: str | None,
         tool_calls: list[dict[str, Any]] | None,
         finish_reason: str | None,
-        usage: dict[str, int] | None,
+        usage: dict[str, Any] | None,
     ) -> None:
         self.content = content
         self.tool_calls = tool_calls or []
@@ -85,7 +85,12 @@ class LLMUnavailable(LLMError):
 
 
 class LLMRateLimited(LLMUnavailable):
-    """LLM вернул 429: превышен лимит запросов."""
+    """LLM вернул 429: превышен лимит запросов.
+
+    Наследует LLMUnavailable осознанно: для оркестратора это один класс
+    временных отказов. Чтобы отличить лимит от прочих, ловить LLMRateLimited
+    нужно раньше LLMUnavailable.
+    """
 
 
 class LLMProtocolError(LLMError):
@@ -100,8 +105,12 @@ class LLMValidationError(LLMError):
     """Ошибка валидации запроса (400)."""
 
 
-class LLMConfigError(RuntimeError):
-    """Ошибка конфигурации LLM-клиента."""
+class LLMConfigError(LLMError):
+    """Ошибка конфигурации LLM-клиента.
+
+    Наследует LLMError, чтобы вызывающий ловил один корень. Фабрика
+    create_llm_client() превращает её в None: без конфигурации адаптер отключён.
+    """
 
 
 # ── Конфигурация ──────────────────────────────────────────────────────────
@@ -188,11 +197,13 @@ class LLMClient:
         return headers
 
     def _safe_detail(self, text: str, limit: int = 300) -> str:
-        """Обрезать тело ошибки и вычистить ключ, если провайдер его отразил."""
-        detail = text[:limit]
-        if self.api_key:
-            detail = detail.replace(self.api_key, "***")
-        return detail
+        """Вычистить ключ, затем обрезать тело ошибки.
+
+        Порядок важен: если сначала обрезать, ключ на границе limit сохранится
+        частично и попадёт в текст ошибки.
+        """
+        masked = text.replace(self.api_key, "***") if self.api_key else text
+        return masked[:limit]
 
     # START_CONTRACT: complete
     #   PURPOSE: Один HTTP POST на chat/completions и разбор ответа.
@@ -282,6 +293,14 @@ class LLMClient:
             )
 
         try:
+            return self._parse_response(response)
+        except LLMProtocolError as error:
+            log.warning("llm_error", kind="protocol", detail=str(error)[:200])
+            raise
+
+    def _parse_response(self, response: httpx.Response) -> LLMResponse:
+        """Разобрать тело ответа в LLMResponse: любое отклонение формы — LLMProtocolError."""
+        try:
             data = response.json()
         except (json.JSONDecodeError, ValueError) as error:
             raise LLMProtocolError(
@@ -317,10 +336,13 @@ class LLMClient:
         if usage is not None and not isinstance(usage, dict):
             raise LLMProtocolError("Поле usage не является объектом")
         if usage is not None:
-            for key, value in usage.items():
+            for counter in ("prompt_tokens", "completion_tokens", "total_tokens"):
+                value = usage.get(counter)
+                if value is None:
+                    continue
                 if isinstance(value, bool) or not isinstance(value, int) or value < 0:
                     raise LLMProtocolError(
-                        f"usage.{key} не является неотрицательным целым числом"
+                        f"usage.{counter} не является неотрицательным целым числом"
                     )
 
         return LLMResponse(

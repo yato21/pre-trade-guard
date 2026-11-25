@@ -527,3 +527,109 @@ async def test_failure_is_logged_without_api_key() -> None:
     assert captured[0]["kind"] == "rate_limited"
     assert captured[0]["status"] == 429
     assert "sk-secret-value" not in json.dumps(captured, ensure_ascii=False, default=str)
+
+
+@pytest.mark.asyncio
+async def test_usage_with_nested_details_is_accepted() -> None:
+    """Реальный ответ OpenAI кладёт в usage вложенные объекты — это не скалярные счётчики."""
+    payload = ok_payload()
+    payload["usage"] = {
+        "prompt_tokens": 10,
+        "completion_tokens": 20,
+        "total_tokens": 30,
+        "prompt_tokens_details": {"cached_tokens": 0, "audio_tokens": 0},
+        "completion_tokens_details": {"reasoning_tokens": 5},
+    }
+    client = make_client(lambda request: json_response(payload))
+
+    response = await client.complete(messages=[{"role": "user", "content": "Hi"}])
+
+    assert response.usage["prompt_tokens_details"] == {"cached_tokens": 0, "audio_tokens": 0}
+
+
+@pytest.mark.asyncio
+async def test_scalar_usage_counter_of_wrong_type_is_rejected() -> None:
+    """Скалярные счётчики по-прежнему проверяются: строка вместо числа — ошибка протокола."""
+    payload = ok_payload()
+    payload["usage"] = {"prompt_tokens": "10", "completion_tokens": 20}
+    client = make_client(lambda request: json_response(payload))
+
+    with pytest.raises(LLMProtocolError):
+        await client.complete(messages=[{"role": "user", "content": "Hi"}])
+
+
+@pytest.mark.asyncio
+async def test_error_detail_does_not_leak_api_key_prefix() -> None:
+    """Ключ на границе обрезки не просачивается даже частично."""
+    secret = "sk-abcdefghijklmnop"
+    body = "x" * 290 + secret
+    client = make_client(lambda request: httpx.Response(500, text=body), api_key=secret)
+
+    with pytest.raises(LLMUnavailable) as excinfo:
+        await client.complete(messages=[{"role": "user", "content": "Hi"}])
+
+    assert "sk-abcdefg" not in str(excinfo.value)
+
+
+@pytest.mark.asyncio
+async def test_protocol_error_is_logged() -> None:
+    """Битый протокол ответа тоже попадает в лог, а не только транспортные отказы."""
+    import structlog
+
+    client = make_client(lambda request: json_response({"choices": []}))
+
+    with structlog.testing.capture_logs() as captured:
+        with pytest.raises(LLMProtocolError):
+            await client.complete(messages=[{"role": "user", "content": "Hi"}])
+
+    assert captured, "протокольный отказ должен логироваться"
+    assert captured[0]["kind"] == "protocol"
+
+
+@pytest.mark.asyncio
+async def test_non_json_and_non_object_bodies_are_protocol_errors() -> None:
+    """Не-JSON тело и JSON-массив не являются ответом chat/completions."""
+    for handler in (
+        lambda request: httpx.Response(200, text="не json"),
+        lambda request: httpx.Response(200, json=[1, 2, 3]),
+    ):
+        client = make_client(handler)
+
+        with pytest.raises(LLMProtocolError):
+            await client.complete(messages=[{"role": "user", "content": "Hi"}])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"choices": []},
+        {},
+        {"choices": ["строка"]},
+        {"choices": [{}]},
+        {"choices": [{"message": {"content": 42}}]},
+        {"choices": [{"message": {"content": None, "tool_calls": "x"}}]},
+        {"choices": [{"message": {"content": None, "tool_calls": [1]}}]},
+        {"choices": [{"message": {"content": None, "tool_calls": [{"id": "c", "type": "function"}]}}]},
+        {"choices": [{"message": {"content": None, "tool_calls": [{"id": "c", "type": "function", "function": {}}]}}]},
+        {
+            "choices": [
+                {
+                    "message": {
+                        "content": None,
+                        "tool_calls": [
+                            {"id": "c", "type": "function", "function": {"name": "f", "arguments": 5}}
+                        ],
+                    }
+                }
+            ]
+        },
+        {"choices": [{"message": {"content": "ok"}}], "usage": "x"},
+    ],
+)
+async def test_malformed_responses_are_protocol_errors(payload: dict[str, Any]) -> None:
+    """Каждая ветка валидации ответа отдаёт LLMProtocolError, а не падение."""
+    client = make_client(lambda request: json_response(payload))
+
+    with pytest.raises(LLMProtocolError):
+        await client.complete(messages=[{"role": "user", "content": "Hi"}])
