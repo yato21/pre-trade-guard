@@ -10,6 +10,7 @@
 cp .env.example .env        # вписать SANDBOX_TOKEN
 # собрать certs/ca-bundle.pem — см. docs/ops.md
 
+python3 -m pip install -e 'backend[dev]'   # пины версий и dev-зависимости
 cd backend && python3 -m pytest -q
 cd backend && python3 -m uvicorn app.main:app --port 8000
 

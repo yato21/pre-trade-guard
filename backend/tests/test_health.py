@@ -54,3 +54,21 @@ def test_settings_read_env_file_without_overriding_environment(tmp_path: Path, m
     assert settings.token == "from-file"
     assert settings.timeout_seconds == 7.5
     assert overridden.token == "from-env"
+
+
+async def test_lifespan_closes_mcp_client_on_shutdown() -> None:
+    """Остановка приложения закрывает MCP-клиент: поведение add_event_handler сохранено."""
+    app = create_app()
+    closed: list[bool] = []
+
+    class FakeClient:
+        async def close(self) -> None:
+            closed.append(True)
+
+    app.state.client = FakeClient()
+
+    async with app.router.lifespan_context(app):
+        assert closed == []
+
+    assert closed == [True]
+    assert app.state.client is None

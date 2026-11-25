@@ -45,6 +45,9 @@ cd frontend && npm ci && npm run dev
 
 ## 5. Проверки
 
+Версии зависимостей закреплены в `backend/pyproject.toml`; бэкенд ставится как пакет
+с dev-набором: `python3 -m pip install -e 'backend[dev]'`.
+
 ```bash
 cd backend && python3 -m pytest -q
 cd frontend && npx vitest run
