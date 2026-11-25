@@ -14,6 +14,7 @@
 #   DEFAULT_SANDBOX_URL - адрес MCP песочницы
 #   DEFAULT_TIMEOUT_SECONDS - таймаут одного вызова MCP
 #   REPO_ROOT - корень репозитория
+#   BACKEND_ROOT - каталог backend внутри репозитория
 #   DEFAULT_CA_BUNDLE - путь к бандлу сертификатов в репозитории
 # END_MODULE_MAP
 """Настройки процесса.
@@ -34,7 +35,10 @@ DEFAULT_SANDBOX_URL = "https://sandbox-invest-public-api.tbank.ru/mcp"
 DEFAULT_TIMEOUT_SECONDS = 20.0
 
 # backend/app/config.py -> backend/app -> backend -> корень репозитория
-REPO_ROOT = Path(__file__).resolve().parents[2]
+# Корень репозитория: по умолчанию вычисляется от файла; для не-editable установки
+# задаётся TINVEST_REPO_ROOT, иначе пути к certs/ и contract/ уедут в site-packages.
+REPO_ROOT = Path(os.environ.get("TINVEST_REPO_ROOT") or Path(__file__).resolve().parents[2]).resolve()
+BACKEND_ROOT = REPO_ROOT / "backend"
 DEFAULT_CA_BUNDLE = REPO_ROOT / "certs" / "ca-bundle.pem"
 
 

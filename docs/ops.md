@@ -33,6 +33,16 @@ cp .env.example .env   # вписать SANDBOX_TOKEN
 
 ## 4. Локальный запуск
 
+Зависимости закреплены в `backend/pyproject.toml`, полный набор версий включая транзитивные —
+`backend/constraints.txt`:
+
+```bash
+python3 -m pip install -e 'backend[dev]' -c backend/constraints.txt
+```
+
+Пакет рассчитан на editable-установку из репозитория: `certs/` и `contract/` считаются от корня.
+Для не-editable установки задайте `TINVEST_REPO_ROOT`.
+
 ```bash
 # бэкенд
 cd backend && python3 -m uvicorn app.main:app --port 8000
@@ -44,9 +54,6 @@ cd frontend && npm ci && npm run dev
 Фронт ходит относительными путями через прокси Vite. Адрес бэкенда задаётся в конфиге фронта, в коде не зашит.
 
 ## 5. Проверки
-
-Версии зависимостей закреплены в `backend/pyproject.toml`; бэкенд ставится как пакет
-с dev-набором: `python3 -m pip install -e 'backend[dev]'`.
 
 ```bash
 cd backend && python3 -m pytest -q

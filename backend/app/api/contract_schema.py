@@ -28,7 +28,9 @@ import re
 from pathlib import Path
 from typing import Any
 
-CONTRACT_DIR = Path(__file__).resolve().parents[2] / "contract"
+from app.config import BACKEND_ROOT
+
+CONTRACT_DIR = BACKEND_ROOT / "contract"
 
 SUPPORTED_KEYWORDS = {
     "$schema",

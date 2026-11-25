@@ -2,12 +2,13 @@
 name = "pretrade-guard-backend"
 version = "0.1.0"
 description = "Ядро pre-trade guard: /check, walk-the-book, IS, пять флагов"
-requires-python = ">=3.13,<3.14"
+requires-python = ">=3.13,<3.16"
 dependencies = [
   "fastapi==0.115.6",
   "pydantic==2.10.4",
   "httpx==0.28.1",
   "structlog==26.1.0",
+  "uvicorn==0.34.0",
 ]
 
 [project.optional-dependencies]
