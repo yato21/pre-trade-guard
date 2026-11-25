@@ -74,6 +74,25 @@ jobs:
       - name: grace lint
         run: '"$HOME/.bun/bin/grace" lint --path . --failOn errors'
 
+      # Эвристические предупреждения сборку не валят, но содержательное расхождение
+      # MODULE_MAP — дефект разметки: у него отдельный код, и он должен падать.
+      - name: "grace lint: MODULE_MAP против экспортов"
+        run: |
+          set -euo pipefail
+          "$HOME/.bun/bin/grace" lint --path . --format json > grace-lint.json
+          python3 - <<'PY'
+          import json
+          import sys
+
+          issues = json.load(open("grace-lint.json", encoding="utf-8"))["issues"]
+          bad = [i for i in issues if i["code"] == "analysis.heuristic-map-mismatch"]
+          for issue in bad:
+              print(f"::error file={issue['file']}::MODULE_MAP не совпадает с экспортами модуля")
+          if bad:
+              sys.exit(1)
+          print("MODULE_MAP совпадает с экспортами.")
+          PY
+
       # Дыра, которой нет в grace: один номер C-0NN может быть и в архиве, и в active.
       # Проверено на grace 4.2.1: не ловится ни префикс, ни полный дубль ID.
       - name: Номера изменений не переиспользуются
