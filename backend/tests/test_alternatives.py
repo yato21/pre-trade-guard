@@ -12,6 +12,7 @@ from app.execution.alternatives import (
     MAX_GRID_K,
     WARNING_UPPER_BOUND,
     build_alternative,
+    depth_facts,
     drift,
     expected_cost_bps,
     fill_probability,
@@ -136,3 +137,175 @@ def test_closed_market_or_no_candles_returns_none() -> None:
 
 def test_warning_text_is_stable() -> None:
     assert "верхняя граница" in WARNING_UPPER_BOUND
+
+
+def make_book_with_levels(bids: list[tuple[str, str]], asks: list[tuple[str, str]]) -> OrderBookView:
+    """Стакан с несколькими уровнями: нужен для проверки очереди и объёма на пути."""
+    bid_levels = tuple(Level(Decimal(price), Decimal(qty)) for price, qty in bids)
+    ask_levels = tuple(Level(Decimal(price), Decimal(qty)) for price, qty in asks)
+    best_bid = bid_levels[0].price
+    best_ask = ask_levels[0].price
+    return OrderBookView(
+        bids=bid_levels,
+        asks=ask_levels,
+        best_bid=best_bid,
+        best_ask=best_ask,
+        mid=(best_bid + best_ask) / 2,
+        spread_bps=Decimal(10000) * (best_ask - best_bid) / ((best_bid + best_ask) / 2),
+        limit_up=None,
+        limit_down=None,
+        orderbook_ts=BASE_TIME,
+        price_currency="rub",
+    )
+
+
+def test_depth_facts_splits_queue_from_the_wall() -> None:
+    """Уровни лучше цены идут в объём на пути, уровень ровно по цене — в очередь."""
+    book = make_book_with_levels(
+        bids=[("300.05", "100"), ("300.00", "40"), ("299.99", "10")],
+        asks=[("300.15", "100")],
+    )
+
+    facts = depth_facts(book, "buy", Decimal("300.00"))
+
+    assert facts.queue_ahead_lots == Decimal("40")
+    assert facts.volume_to_price_lots == Decimal("100"), "уровень ниже цены в путь не попадает"
+    assert facts.depth_truncated is False
+
+
+def test_depth_facts_reports_zero_queue_when_level_is_absent() -> None:
+    """Нет уровня по цене — очередь нулевая: это факт, а не предположение."""
+    book = make_book_with_levels(
+        bids=[("300.05", "100"), ("299.90", "10")],
+        asks=[("300.15", "100")],
+    )
+
+    facts = depth_facts(book, "buy", Decimal("300.00"))
+
+    assert facts.queue_ahead_lots == Decimal("0")
+    assert facts.volume_to_price_lots == Decimal("100")
+    assert facts.depth_truncated is False
+
+
+def test_depth_facts_marks_truncation_when_levels_run_out() -> None:
+    """Уровни кончились, не дойдя до цены: объём может быть больше видимого."""
+    book = make_book_with_levels(
+        bids=[("300.05", "100"), ("300.04", "50")],
+        asks=[("300.15", "100")],
+    )
+
+    facts = depth_facts(book, "buy", Decimal("299.00"))
+
+    assert facts.volume_to_price_lots == Decimal("150")
+    assert facts.queue_ahead_lots == Decimal("0")
+    assert facts.depth_truncated is True
+
+
+def test_depth_facts_uses_the_order_side() -> None:
+    """Покупка смотрит на биды, продажа — на аски."""
+    book = make_book_with_levels(
+        bids=[("300.05", "100"), ("300.00", "40")],
+        asks=[("300.15", "70"), ("300.20", "30")],
+    )
+
+    buy = depth_facts(book, "buy", Decimal("300.00"))
+    sell = depth_facts(book, "sell", Decimal("300.20"))
+
+    assert (buy.queue_ahead_lots, buy.volume_to_price_lots) == (Decimal("40"), Decimal("100"))
+    assert (sell.queue_ahead_lots, sell.volume_to_price_lots) == (Decimal("30"), Decimal("70"))
+    assert sell.depth_truncated is False
+
+
+def test_depth_facts_ignores_levels_worse_than_price() -> None:
+    """Уровни хуже цены в расчёт не идут: цена до них не относится."""
+    book = make_book_with_levels(
+        bids=[("300.05", "100"), ("300.00", "40"), ("299.50", "999")],
+        asks=[("300.15", "100")],
+    )
+
+    facts = depth_facts(book, "buy", Decimal("300.00"))
+
+    assert facts.volume_to_price_lots == Decimal("100")
+
+
+def test_build_alternative_carries_depth_facts_of_its_price() -> None:
+    """Факты в альтернативе описывают именно её цену."""
+    book = make_book_with_levels(
+        bids=[("300.05", "100"), ("300.00", "40"), ("299.95", "25")],
+        asks=[("300.15", "100")],
+    )
+    candles = make_candles(30, low="299.90", high="300.20")
+
+    alternative = build_alternative(
+        book,
+        candles,
+        side="buy",
+        tick=Decimal("0.05"),
+        horizon_minutes=5,
+        as_is_slippage_bps=Decimal("3"),
+    )
+
+    assert alternative is not None
+    expected = depth_facts(book, "buy", alternative.price)
+    assert alternative.queue_ahead_lots == expected.queue_ahead_lots
+    assert alternative.volume_to_price_lots == expected.volume_to_price_lots
+    assert alternative.depth_truncated == expected.depth_truncated
+
+
+def test_depth_facts_does_not_trust_level_order() -> None:
+    """Порядок уровней не гарантирован: расчёт обязан сортировать, а не верить входу."""
+    book = make_book_with_levels(
+        bids=[("299.95", "25"), ("300.05", "100"), ("300.00", "40")],
+        asks=[("300.20", "30"), ("300.15", "70")],
+    )
+
+    facts = depth_facts(book, "buy", Decimal("300.00"))
+
+    assert facts.queue_ahead_lots == Decimal("40")
+    assert facts.volume_to_price_lots == Decimal("100")
+    assert facts.depth_truncated is False
+
+
+def test_depth_facts_sums_duplicate_price_levels() -> None:
+    """Два уровня с одной ценой — это одна очередь, а не только первый уровень."""
+    book = make_book_with_levels(
+        bids=[("300.05", "100"), ("300.00", "40"), ("300.00", "15")],
+        asks=[("300.15", "100")],
+    )
+
+    facts = depth_facts(book, "buy", Decimal("300.00"))
+
+    assert facts.queue_ahead_lots == Decimal("55")
+
+
+def test_depth_facts_marks_empty_side_as_truncated() -> None:
+    """Пустая сторона — глубины не видели вовсе: это усечение, а не «до цены дошли»."""
+    book = make_book_with_levels(bids=[("300.05", "100")], asks=[("300.15", "100")])
+    empty = OrderBookView(
+        bids=(),
+        asks=book.asks,
+        best_bid=Decimal("300.05"),
+        best_ask=Decimal("300.15"),
+        mid=book.mid,
+        spread_bps=book.spread_bps,
+        limit_up=None,
+        limit_down=None,
+        orderbook_ts=BASE_TIME,
+        price_currency="rub",
+    )
+
+    facts = depth_facts(empty, "buy", Decimal("300.00"))
+
+    assert facts.queue_ahead_lots == Decimal("0")
+    assert facts.volume_to_price_lots == Decimal("0")
+    assert facts.depth_truncated is True
+
+
+def test_depth_facts_rejects_unknown_side() -> None:
+    """Сторона проверяется так же, как у соседних функций модуля."""
+    from app.execution.book import ExecutionError
+
+    book = make_book_with_levels(bids=[("300.05", "100")], asks=[("300.15", "100")])
+
+    with pytest.raises(ExecutionError):
+        depth_facts(book, "sideways", Decimal("300.00"))  # type: ignore[arg-type]

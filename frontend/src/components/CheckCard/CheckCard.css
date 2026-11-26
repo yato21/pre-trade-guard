@@ -275,6 +275,12 @@
   font-size: 14px;
 }
 
+.check-card__note {
+  margin: var(--space-2) 0 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
 @media (max-width: 480px) {
   .check-card {
     padding: var(--space-4);

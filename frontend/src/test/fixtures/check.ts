@@ -59,6 +59,9 @@ export const checkFixture: CheckResponse = {
     horizonMinutes: 5,
     gridSize: 25,
     estimated: true,
+    queueAheadLots: 40,
+    volumeToPriceLots: 180,
+    depthTruncated: false,
   },
   flags: [
     {

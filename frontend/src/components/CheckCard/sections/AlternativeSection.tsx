@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 
 import Button from "../../ui/Button";
 import type { Alternative } from "../../../api/types";
-import { formatNumber } from "../format";
+import { formatLots, formatNumber } from "../format";
 import MetricRow from "./MetricRow";
 
 export interface AlternativeSectionProps {
@@ -36,7 +36,18 @@ export default function AlternativeSection({
               value={formatNumber(alternative.deltaVsAsIsBps)}
               unit="б.п."
             />
+            <MetricRow
+              label="Перед тобой в очереди"
+              value={formatLots(alternative.queueAheadLots)}
+            />
+            <MetricRow label="До цены рынку пройти" value={formatLots(alternative.volumeToPriceLots)} />
           </dl>
+          <p className="check-card__note">
+            Объёмы — из стакана на момент проверки: это снимок, а не обещание исполнения.
+            {alternative.depthTruncated
+              ? " Видны не все уровни: объём на пути может быть больше."
+              : ""}
+          </p>
           <Button small disabled={applying} onClick={() => onApply?.(alternative.price)}>
             Применить
           </Button>

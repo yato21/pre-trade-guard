@@ -201,7 +201,10 @@
         "deltaVsAsIsBps",
         "horizonMinutes",
         "gridSize",
-        "estimated"
+        "estimated",
+        "queueAheadLots",
+        "volumeToPriceLots",
+        "depthTruncated"
       ],
       "properties": {
         "price": { "$ref": "#/$defs/Money" },
@@ -210,7 +213,10 @@
         "deltaVsAsIsBps": { "type": "number" },
         "horizonMinutes": { "type": "integer", "minimum": 1, "maximum": 60 },
         "gridSize": { "type": "integer", "minimum": 0 },
-        "estimated": { "type": "boolean" }
+        "estimated": { "type": "boolean" },
+        "queueAheadLots": { "type": "number", "minimum": 0 },
+        "volumeToPriceLots": { "type": "number", "minimum": 0 },
+        "depthTruncated": { "type": "boolean" }
       }
     },
     "Flag": {

@@ -56,7 +56,10 @@
     "deltaVsAsIsBps": 5.57,
     "horizonMinutes": 5,
     "gridSize": 11,
-    "estimated": true
+    "estimated": true,
+    "queueAheadLots": 40,
+    "volumeToPriceLots": 180,
+    "depthTruncated": false
   },
   "flags": [
     {

@@ -2,6 +2,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { CheckResponse } from "../../api/types";
 import { checkFixture } from "../../test/fixtures/check";
 
 import CheckCard, { type CheckCardProps } from "./CheckCard";
@@ -166,6 +167,8 @@ describe("CheckCard", () => {
       "Цена",
       "Ожидаемая стоимость",
       "Разница с текущим исполнением",
+      "Перед тобой в очереди",
+      "До цены рынку пройти",
     ]);
     // ADR-0005: вероятность не выводится числом, пока не откалибрована (C-007)
     expect(within(region).queryByText(/Вероятность/)).not.toBeInTheDocument();
@@ -173,6 +176,11 @@ describe("CheckCard", () => {
     expect(within(region).getByText("87.6")).toBeInTheDocument();
     expect(within(region).getByText("12.4")).toBeInTheDocument();
     expect(within(region).getByText("18.99")).toBeInTheDocument();
+    // C-013: факты стакана — снимок, а не оценка исполнения
+    expect(within(region).getByText("40 лотов")).toBeInTheDocument();
+    expect(within(region).getByText("180 лотов")).toBeInTheDocument();
+    expect(within(region).getByText(/это снимок, а не обещание исполнения/)).toBeInTheDocument();
+    expect(within(region).queryByText(/Видны не все уровни/)).not.toBeInTheDocument();
 
     await user.click(
       within(region).getByRole("button", { name: "Применить" }),
@@ -291,3 +299,25 @@ describe("CheckCard", () => {
     expect(screen.getByText("Достаточность, ×")).toBeInTheDocument();
     expect(screen.queryByText("Достаточность, %")).not.toBeInTheDocument();
   });
+
+describe("CheckCard: факты стакана", () => {
+  it("предупреждает, что видны не все уровни, когда стакан усечён", () => {
+    // Фикстура типизирована как CheckResponse, поэтому альтернативу проверяем явно:
+    // спред по nullable-полю сделал бы все её поля необязательными.
+    const alternative = checkFixture.alternative;
+    if (!alternative) {
+      throw new Error("фикстура должна содержать альтернативу");
+    }
+    const truncated: CheckResponse = {
+      ...checkFixture,
+      alternative: { ...alternative, depthTruncated: true },
+    };
+
+    renderCard({ check: truncated });
+
+    const region = screen.getByRole("region", { name: "Альтернатива" });
+    expect(
+      within(region).getByText(/Видны не все уровни: объём на пути может быть больше/),
+    ).toBeInTheDocument();
+  });
+});

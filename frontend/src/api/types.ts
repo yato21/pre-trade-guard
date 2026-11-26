@@ -70,6 +70,12 @@ export interface IsExecution {
 export interface Alternative {
   price: string;
   expectedFillProbability: number;
+  /** Объём лотов на цене альтернативы: факт снимка стакана, а не оценка исполнения. */
+  queueAheadLots: number;
+  /** Объём лотов на пути от лучшей цены до цены альтернативы. */
+  volumeToPriceLots: number;
+  /** Видны не все уровни: объём до цены может быть больше. */
+  depthTruncated: boolean;
   expectedCostBps: number;
   deltaVsAsIsBps: number;
   horizonMinutes: number;
