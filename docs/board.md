@@ -32,15 +32,14 @@
 
 ## Ждёт решения
 
-| Вопрос | Кто решает | Когда |
-| --- | --- | --- |
-| Какой облачный провайдер LLM берём первым | @yato21, @Slaik563 | вечер 24.11 |
+Открытых вопросов нет.
 
 ## Готово
 
 | Задача | Итог |
 | --- | --- |
 | C-006-LLM-ADAPTER | [evidence](evidence/C-006-LLM-ADAPTER.md); тесты адаптера и полный `pytest` зелёные |
+| Провайдер LLM | [ADR-0014](decisions/0014-llm-model-budget.md): модель из окружения, reasoning выключен на тексте; замеры — [state.md](state.md) |
 | Инфраструктура сборки | [`fix-env-reproducible`](evidence/fix-env-reproducible.md): пины, `constraints.txt`, uvicorn, lifespan; прогон в чистом venv зелёный |
 | Документация и C-006-CONTEXT-DRIFT | ветка `feat/docs-refactor` |
 | CODEOWNERS, доска, правила работы | зоны закреплены за @yato21 и @Slaik563 |
