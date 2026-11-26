@@ -1,4 +1,4 @@
-<GraceChangePlan graceVersion="4.0" status="approved">
+<GraceChangePlan graceVersion="4.0" status="applied">
   <C-012-LLM-ORCHESTRATOR>
     <IntentSummary>
       Подключить модель к карточке: ограниченный цикл выбирает read-only инструменты MCP и пишет текст
