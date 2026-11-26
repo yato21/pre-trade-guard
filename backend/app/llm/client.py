@@ -429,7 +429,7 @@ class FakeLLMResponse(LLMResponse):
         content: str | None = None,
         tool_calls: list[dict[str, Any]] | None = None,
         finish_reason: str | None = "stop",
-        usage: dict[str, int] | None = None,
+        usage: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(
             content=content,
