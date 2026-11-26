@@ -1,0 +1,405 @@
+"""Тесты оркестратора: каталог read-only инструментов и проверка выбора (C-012, T-002).
+
+Цикл «план → инструменты → текст» проверяется здесь же, в отдельных тестах ниже.
+"""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from app.llm.catalog import (
+    FORBIDDEN_ACTIONS,
+    MAX_CATALOG_SIZE,
+    TOOL_CATALOG,
+    CatalogError,
+    catalog_declarations,
+    catalog_names,
+    validate_call,
+)
+
+SIDE_EFFECT_TOOLS = (
+    "invest_create_order",
+    "invest_cancel_order",
+    "invest_replace_order",
+    "invest_create_stoporder",
+    "invest_cancel_stoporder",
+    "invest_edit_favorite_instruments",
+    "invest_delete_favorite_group",
+    "invest_deposit_sandbox_account",
+    "invest_close_sandbox_account",
+    "invest_open_sandbox_account",
+)
+
+
+def test_catalog_is_small_enough() -> None:
+    """Набор инструментов держим маленьким: с ростом набора падает точность выбора."""
+    assert 0 < len(TOOL_CATALOG) <= MAX_CATALOG_SIZE
+    assert MAX_CATALOG_SIZE <= 20
+
+
+def test_catalog_has_no_side_effects() -> None:
+    """В каталоге нет инструментов с действиями, меняющими состояние."""
+    for name in catalog_names():
+        lowered = name.lower()
+        for action in FORBIDDEN_ACTIONS:
+            assert action not in lowered, f"{name} содержит действие «{action}»"
+
+
+def test_catalog_rejects_side_effect_tools_by_name() -> None:
+    """Инструменты с эффектами из реального списка MCP каталогом не принимаются."""
+    for name in SIDE_EFFECT_TOOLS:
+        with pytest.raises(CatalogError):
+            validate_call(name, {"instrumentId": "SBER_TQBR"})
+
+
+def test_catalog_names_are_unique() -> None:
+    """Одно имя — один инструмент: дубль в каталоге сломал бы проверку выбора."""
+    names = catalog_names()
+    assert len(names) == len(set(names))
+
+
+def test_declarations_are_openai_tool_format() -> None:
+    """Объявления пригодны для запроса к модели и описывают назначение и аргументы."""
+    declarations = catalog_declarations()
+
+    assert len(declarations) == len(TOOL_CATALOG)
+    for declaration in declarations:
+        assert declaration["type"] == "function"
+        function = declaration["function"]
+        assert function["name"]
+        assert len(function["description"]) >= 40, "описание должно объяснять назначение"
+        parameters = function["parameters"]
+        assert parameters["type"] == "object"
+        assert parameters["additionalProperties"] is False
+        for field_name in parameters["required"]:
+            assert field_name in parameters["properties"]
+
+
+def test_validate_call_accepts_and_normalizes() -> None:
+    """Известный инструмент с полными аргументами проходит проверку."""
+    arguments = validate_call("invest_get_orderbook", {"instrumentId": "SBER_TQBR", "depth": 5})
+
+    assert arguments == {"instrumentId": "SBER_TQBR", "depth": 5}
+
+
+def test_validate_call_rejects_unknown_tool() -> None:
+    """Инструмент вне каталога отклоняется до исполнения."""
+    with pytest.raises(CatalogError):
+        validate_call("invest_list_signals", {})
+
+
+def test_validate_call_rejects_missing_required() -> None:
+    """Без обязательного поля вызов не исполняется."""
+    with pytest.raises(CatalogError):
+        validate_call("invest_get_orderbook", {"depth": 5})
+
+
+def test_validate_call_rejects_unknown_field() -> None:
+    """Лишнее поле означает, что модель придумала параметр: такой вызов не идёт дальше."""
+    with pytest.raises(CatalogError):
+        validate_call("invest_get_orderbook", {"instrumentId": "SBER_TQBR", "limit": 10})
+
+
+def test_validate_call_rejects_wrong_type() -> None:
+    """Типы аргументов проверяются до исполнения."""
+    with pytest.raises(CatalogError):
+        validate_call("invest_get_orderbook", {"instrumentId": "SBER_TQBR", "depth": "пять"})
+    with pytest.raises(CatalogError):
+        validate_call("invest_get_orderbook", {"instrumentId": 42})
+
+
+def test_validate_call_rejects_non_object_arguments() -> None:
+    """Аргументы не объектом — отказ, а не попытка угадать."""
+    with pytest.raises(CatalogError):
+        validate_call("invest_get_orderbook", "SBER_TQBR")
+
+
+# ── Цикл: план, инструменты, текст и проверка чисел (T-003) ────────────────────
+
+from app.llm.client import LLMResponse, LLMTimeout  # noqa: E402
+from app.llm.orchestrator import (  # noqa: E402
+    MAX_MODEL_CALLS,
+    NarrativeResult,
+    ToolResult,
+    numbers_in_text,
+    run_narrative,
+    template_text,
+)
+from fakes.llm import FakeLLM, FakeLLMResponse  # noqa: E402
+
+PAYLOAD = {
+    "instrument": {"ticker": "RNFT", "classCode": "TQBR"},
+    "order": {"direction": "buy", "quantity": 300, "price": "87.6"},
+    "execution": {"totalBps": 22.4, "totalRub": "1498.65"},
+    "alternative": {
+        "price": "87.30",
+        "expectedCostBps": 12.4,
+        "deltaVsAsIsBps": 18.99,
+        "queueAheadLots": 40,
+        "volumeToPriceLots": 180,
+    },
+}
+
+
+def tool_call(name: str, arguments: dict, call_id: str = "call_1") -> FakeLLMResponse:
+    return FakeLLMResponse(
+        content=None,
+        tool_calls=[{"id": call_id, "type": "function", "function": {"name": name, "arguments": arguments}}],
+        finish_reason="tool_calls",
+        ttft_ms=120.0,
+    )
+
+
+class RecordingExecutor:
+    """Исполнитель инструментов: записывает вызовы и отдаёт заготовленные ответы."""
+
+    def __init__(self, answers: dict[str, Any] | None = None, error: Exception | None = None) -> None:
+        self.answers = answers or {}
+        self.error = error
+        self.calls: list[tuple[str, dict]] = []
+
+    async def __call__(self, name: str, arguments: dict) -> ToolResult:
+        self.calls.append((name, arguments))
+        if self.error is not None:
+            raise self.error
+        return ToolResult(data=self.answers.get(name, {"ok": True}), cached=False)
+
+
+async def test_narrative_uses_tools_then_writes_text() -> None:
+    """Модель выбирает инструмент, получает результат и пишет текст без выдуманных чисел."""
+    llm = FakeLLM(
+        responses=[
+            tool_call("invest_get_candles", {"instrumentId": "RNFT_TQBR", "interval": "CANDLE_INTERVAL_1_MIN", "to": "2026-11-27T00:00:00Z"}),
+            FakeLLMResponse(content="Заявка на 300 лотов RNFT: издержки 22.4 б.п.", ttft_ms=140.0),
+        ]
+    )
+    executor = RecordingExecutor()
+
+    result = await run_narrative(llm, executor, PAYLOAD)
+
+    assert isinstance(result, NarrativeResult)
+    assert result.degraded is False
+    assert result.text.startswith("Заявка на 300 лотов RNFT")
+    assert result.model_calls == 2
+    assert result.ttft_ms == 120.0, "метрика берётся с первого обращения"
+    assert result.elapsed_ms is not None and result.elapsed_ms >= 0, "полное время текста измеряется"
+    assert executor.calls == [
+        ("invest_get_candles", {"instrumentId": "RNFT_TQBR", "interval": "CANDLE_INTERVAL_1_MIN", "to": "2026-11-27T00:00:00Z"})
+    ]
+    assert [source["tool"] for source in result.sources] == ["invest_get_candles"]
+    # Второй запрос к модели обязан нести результат инструмента и тот же каталог.
+    second = llm.recorded_calls()[1]
+    assert any(message.get("role") == "tool" for message in second["messages"])
+    assert second["tools"], "каталог передаётся при каждом обращении"
+    assert second["stream"] is True, "поток нужен ради времени до первого токена"
+
+
+async def test_tool_error_goes_back_to_the_model() -> None:
+    """Ошибка инструмента возвращается модели текстом, а не глотается."""
+    llm = FakeLLM(
+        responses=[
+            tool_call("invest_get_orderbook", {"instrumentId": "RNFT_TQBR"}),
+            FakeLLMResponse(content="Стакан недоступен, считаю по имеющимся данным: 40 лотов по цене."),
+        ]
+    )
+    executor = RecordingExecutor(error=RuntimeError("нет связи"))
+
+    result = await run_narrative(llm, executor, PAYLOAD)
+
+    assert result.degraded is False
+    tool_message = next(
+        message for message in llm.recorded_calls()[1]["messages"] if message.get("role") == "tool"
+    )
+    assert "нет связи" in json.loads(tool_message["content"])["error"]
+    assert result.model_calls == 2
+
+
+async def test_repeated_identical_call_is_not_executed_twice() -> None:
+    """Повторный вызов с теми же аргументами не исполняется второй раз."""
+    llm = FakeLLM(
+        responses=[
+            FakeLLMResponse(
+                content=None,
+                tool_calls=[
+                    {"id": "a", "type": "function", "function": {"name": "invest_get_orderbook", "arguments": {"instrumentId": "RNFT_TQBR"}}},
+                    {"id": "b", "type": "function", "function": {"name": "invest_get_orderbook", "arguments": {"instrumentId": "RNFT_TQBR"}}},
+                ],
+                finish_reason="tool_calls",
+            ),
+            FakeLLMResponse(content="Готово: 40 лотов по цене."),
+        ]
+    )
+    executor = RecordingExecutor()
+
+    result = await run_narrative(llm, executor, PAYLOAD)
+
+    assert len(executor.calls) == 1, "второй одинаковый вызов не исполняется"
+    assert result.degraded is False
+
+
+async def test_unknown_tool_is_rejected_before_execution() -> None:
+    """Инструмент вне каталога отклоняется, отказ уходит модели и попадает в источники."""
+    llm = FakeLLM(
+        responses=[
+            tool_call("invest_list_signals", {}),
+            FakeLLMResponse(content="Данных о сигналах нет, считаю по расчёту: 22.4 б.п."),
+        ]
+    )
+    executor = RecordingExecutor()
+
+    result = await run_narrative(llm, executor, PAYLOAD)
+
+    assert executor.calls == [], "вызов вне каталога не исполняется"
+    assert result.degraded is False
+    assert result.sources[0]["tool"] == "invest_list_signals"
+
+
+async def test_invented_number_replaces_text_with_template() -> None:
+    """Текст с числом, которого нет в расчёте, не показывается: клиент получает шаблон."""
+    llm = FakeLLM(
+        responses=[
+            FakeLLMResponse(content="Заявка исполнится на 87 процентов при 300 лотах RNFT."),
+        ]
+    )
+
+    result = await run_narrative(llm, RecordingExecutor(), PAYLOAD)
+
+    assert result.degraded is True
+    assert result.reason == "numbers"
+    assert result.text == template_text(PAYLOAD)
+
+
+async def test_model_error_gives_template_without_retries() -> None:
+    """Любая ошибка модели — шаблон, без повторов."""
+    llm = FakeLLM(responses=[LLMTimeout("нет ответа")])
+
+    result = await run_narrative(llm, RecordingExecutor(), PAYLOAD)
+
+    assert result.degraded is True
+    assert result.reason == "model:LLMTimeout"
+    assert result.model_calls == 1
+    assert len(llm.recorded_calls()) == 1, "повторов нет"
+    assert result.text == template_text(PAYLOAD)
+
+
+async def test_direct_text_without_tools_is_accepted() -> None:
+    """Ответ без вызовов инструментов принимается сразу."""
+    llm = FakeLLM(responses=[FakeLLMResponse(content="Издержки как есть: 22.4 б.п., альтернатива 87.30.")])
+
+    result = await run_narrative(llm, RecordingExecutor(), PAYLOAD)
+
+    assert result.degraded is False
+    assert result.model_calls == 1
+
+
+async def test_empty_text_gives_template() -> None:
+    """Пустой ответ модели — шаблон с пометкой."""
+    llm = FakeLLM(responses=[FakeLLMResponse(content="   ")])
+
+    result = await run_narrative(llm, RecordingExecutor(), PAYLOAD)
+
+    assert result.degraded is True
+    assert result.reason == "empty"
+
+
+async def test_model_call_bound_is_enforced() -> None:
+    """Модель не может бесконечно просить инструменты: цикл ограничен."""
+    llm = FakeLLM(
+        responses=[
+            tool_call("invest_get_orderbook", {"instrumentId": "RNFT_TQBR"}, call_id=f"call_{index}")
+            for index in range(MAX_MODEL_CALLS + 2)
+        ]
+    )
+
+    result = await run_narrative(llm, RecordingExecutor(), PAYLOAD)
+
+    assert result.model_calls == MAX_MODEL_CALLS
+    assert result.degraded is True
+    assert len(llm.recorded_calls()) == MAX_MODEL_CALLS
+
+
+def test_template_text_uses_only_payload_numbers() -> None:
+    """Шаблонный текст собирается из расчёта и не содержит чисел вне него."""
+    text = template_text(PAYLOAD)
+
+    assert "RNFT" in text and "300" in text
+    assert numbers_in_text(text) <= numbers_in_payload_numbers()
+
+
+def numbers_in_payload_numbers() -> set[str]:
+    from app.llm.orchestrator import numbers_in_payload
+
+    return numbers_in_payload(PAYLOAD)
+
+
+async def test_available_tools_filter_narrows_the_catalog() -> None:
+    """Каталог, переданный модели, можно сузить: модель видит только разрешённое."""
+    llm = FakeLLM(responses=[FakeLLMResponse(content="Данных достаточно: 22.4 б.п.")])
+
+    await run_narrative(llm, RecordingExecutor(), PAYLOAD, available_tools=["invest_get_orderbook"])
+
+    tools = llm.recorded_calls()[0]["tools"]
+    assert [tool["function"]["name"] for tool in tools] == ["invest_get_orderbook"]
+
+
+def test_separators_of_any_kind_do_not_create_invented_numbers() -> None:
+    """«1 000», «1 000» с узким пробелом и «1000» — одно и то же число."""
+    from app.llm.orchestrator import numbers_in_payload
+
+    payload = {"book": {"volume": 1000}}
+
+    for written in ("1000", "1 000", "1\u00a0000", "1\u202f000"):
+        assert numbers_in_text(written) <= numbers_in_payload(payload), written
+
+
+def test_negative_numbers_are_not_invented() -> None:
+    """Минус перед числом не делает его выдуманным: знак не проверяется осознанно."""
+    from app.llm.orchestrator import numbers_in_payload
+
+    payload = {"execution": {"totalBps": -3.5}}
+
+    for written in ("-3.5", "\u22123.5", "3.5", "-3,5"):
+        assert numbers_in_text(written) <= numbers_in_payload(payload), written
+
+
+def test_meta_fields_do_not_license_numbers() -> None:
+    """Идентификаторы и метки времени не дают права писать их цифры в тексте."""
+    from app.llm.orchestrator import numbers_in_payload
+
+    payload = {
+        "requestId": "7f1c2c9e-1a44-4b8e-9f3f-2d5a1c0b9e11",
+        "latencyMs": 429,
+        "snapshotAt": "2026-11-17T09:30:00Z",
+        "sources": [{"tool": "invest_get_orderbook", "at": "2026-11-17T09:30:00Z", "cached": False}],
+        "execution": {"totalBps": 22.4},
+    }
+
+    allowed = numbers_in_payload(payload)
+
+    assert "22.4" in allowed
+    assert "2026" not in allowed, "год из метки времени не должен становиться законным числом"
+    assert "429" not in allowed, "задержка ответа — не число расчёта"
+    assert not any("7" in value and len(value) > 4 for value in allowed), "цифры UUID не в счёт"
+
+
+def test_thousands_grouping_is_not_read_as_decimal() -> None:
+    """«1 500» — полторы тысячи, а не полтора: иначе проверка пропускает ошибку."""
+    from app.llm.orchestrator import numbers_in_payload
+
+    payload = {"order": {"quantity": 1500}}
+
+    assert numbers_in_text("1 500 лотов") <= numbers_in_payload(payload)
+    assert "1500" in numbers_in_text("1\u202f500 лотов")
+
+
+def test_parse_timeout_survives_garbage() -> None:
+    """Опечатка в LLM_TIMEOUT не должна ронять запрос: значение по умолчанию."""
+    from app.llm.client import DEFAULT_TIMEOUT_SECONDS, parse_timeout
+
+    assert parse_timeout("7.5") == 7.5
+    assert parse_timeout("пять") == DEFAULT_TIMEOUT_SECONDS
+    assert parse_timeout("") == DEFAULT_TIMEOUT_SECONDS
+    assert parse_timeout(None) == DEFAULT_TIMEOUT_SECONDS
+    assert parse_timeout("-1") == DEFAULT_TIMEOUT_SECONDS

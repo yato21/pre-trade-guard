@@ -321,3 +321,41 @@ describe("CheckCard: факты стакана", () => {
     ).toBeInTheDocument();
   });
 });
+
+describe("CheckCard: текст карточки", () => {
+  const narrative = {
+    contractVersion: 1,
+    requestId: "n-1",
+    text: "Издержки исполнения как есть: 22.4 б.п.",
+    degraded: false,
+    sources: [],
+  };
+
+  it("показывает ожидание, пока текст готовится", () => {
+    renderCard({ narrative: null, narrativeLoading: true });
+
+    const region = screen.getByRole("region", { name: "Что это значит" });
+    expect(within(region).getByText(/Текст готовится/)).toBeInTheDocument();
+  });
+
+  it("показывает текст модели без пометки о деградации", () => {
+    renderCard({ narrative, narrativeLoading: false });
+
+    const region = screen.getByRole("region", { name: "Что это значит" });
+    expect(within(region).getByText(narrative.text)).toBeInTheDocument();
+    expect(within(region).queryByText(/собран без модели/)).not.toBeInTheDocument();
+  });
+
+  it("помечает текст, собранный без модели", () => {
+    renderCard({ narrative: { ...narrative, degraded: true }, narrativeLoading: false });
+
+    const region = screen.getByRole("region", { name: "Что это значит" });
+    expect(within(region).getByText(/собран без модели/)).toBeInTheDocument();
+  });
+
+  it("не рисует блок текста, если текста нет", () => {
+    renderCard({ narrative: null, narrativeLoading: false });
+
+    expect(screen.queryByRole("region", { name: "Что это значит" })).not.toBeInTheDocument();
+  });
+});

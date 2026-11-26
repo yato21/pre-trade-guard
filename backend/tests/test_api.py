@@ -13,6 +13,7 @@ from app.api.contract_schema import load_schema, validate
 from app.main import create_app
 from app.mcp.client import MCPTimeout, MCPUnavailable, ToolResult
 from app.service.check_service import CheckService
+from fakes.llm import FakeLLM, FakeLLMResponse
 
 
 def q(units: str, nano: int = 0) -> dict[str, str | int]:
@@ -331,3 +332,114 @@ async def test_unknown_error_returns_internal_envelope(app_with, monkeypatch) ->
     assert response.status_code == 500
     assert response.json()["error"]["code"] == "INTERNAL"
     assert "секретный сбой" not in response.text
+
+
+# ── Текст карточки: отдельный запрос, шаблон и деградация (T-004) ─────────────
+
+
+async def call_narrative(app, body: dict[str, Any]) -> Any:
+    transport = ASGITransport(app=app, raise_app_exceptions=False)
+    async with AsyncClient(transport=transport, base_url="http://test") as http_client:
+        return await http_client.post("/check/narrative", json=body)
+
+
+def narrative_llm(*responses: Any) -> FakeLLM:
+    """Двойник модели для маршрута текста."""
+    return FakeLLM(responses=list(responses))
+
+
+async def test_narrative_returns_model_text_with_sources(app_with) -> None:
+    """Текст приходит отдельным запросом, а вызовы инструментов видны в источниках."""
+    app_with.state.llm_client = narrative_llm(
+        FakeLLMResponse(
+            content=None,
+            tool_calls=[
+                {
+                    "id": "call_1",
+                    "type": "function",
+                    "function": {"name": "invest_get_orderbook", "arguments": {"instrumentId": "SBER_TQBR"}},
+                }
+            ],
+            finish_reason="tool_calls",
+            ttft_ms=95.0,
+        ),
+        FakeLLMResponse(content="Сбербанк: издержки 3 б.п. по расчёту.", ttft_ms=110.0),
+    )
+
+    response = await call_narrative(app_with, request_body())
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["text"] == "Сбербанк: издержки 3 б.п. по расчёту."
+    assert body["degraded"] is False
+    assert [source["tool"] for source in body["sources"]] == ["invest_get_orderbook"]
+    assert body["ttftMs"] == 95.0
+    assert body["contractVersion"] == 1
+    # Проверка схемы возвращает список нарушений: пустой список означает соответствие.
+    assert validate(body, load_schema()) == []
+
+
+async def test_narrative_without_model_gives_template(app_with) -> None:
+    """Без настроенной модели карточка получает шаблонный текст и пометку деградации."""
+    app_with.state.llm_client = None
+
+    response = await call_narrative(app_with, request_body())
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["degraded"] is True
+    assert "SBER" in body["text"] and "Заявка" in body["text"]
+    assert body["sources"] == []
+
+
+async def test_narrative_rejects_invented_numbers(app_with) -> None:
+    """Число, которого нет в расчёте, отменяет текст модели: клиент получает шаблон."""
+    app_with.state.llm_client = narrative_llm(
+        FakeLLMResponse(content="Заявка исполнится с вероятностью 87 процентов.")
+    )
+
+    response = await call_narrative(app_with, request_body())
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["degraded"] is True
+    assert "87" not in body["text"]
+
+
+async def test_narrative_survives_model_error(app_with) -> None:
+    """Ошибка модели не ломает запрос: отдаётся шаблон с пометкой."""
+    app_with.state.llm_client = narrative_llm(MCPTimeout("модель молчит"))
+
+    response = await call_narrative(app_with, request_body())
+
+    assert response.status_code == 200, response.text
+    assert response.json()["degraded"] is True
+
+
+async def test_narrative_survives_broken_timeout_setting(app_with, monkeypatch) -> None:
+    """Мусор в LLM_TIMEOUT не превращает отказ модели в 500: маршрут передаёт дефолт.
+
+    Фабрика клиента подменяется: тест проверяет проводку, а не создаёт настоящий клиент
+    (иначе привязка логгера ломает тесты перехвата логов в соседнем файле).
+    """
+    from app.api import routes
+    from app.llm.client import DEFAULT_TIMEOUT_SECONDS
+
+    seen: dict[str, Any] = {}
+
+    def factory(**kwargs: Any) -> None:
+        seen.update(kwargs)
+        return None
+
+    monkeypatch.setattr(routes, "create_llm_client", factory)
+    monkeypatch.setenv("LLM_TIMEOUT", "пять секунд")
+    monkeypatch.setenv("LLM_BASE_URL", "https://example.invalid/v1")
+    monkeypatch.setenv("LLM_MODEL", "test-model")
+    if hasattr(app_with.state, "llm_client"):
+        del app_with.state.llm_client
+
+    response = await call_narrative(app_with, request_body())
+
+    assert response.status_code == 200, response.text
+    assert response.json()["degraded"] is True
+    assert seen["timeout_seconds"] == DEFAULT_TIMEOUT_SECONDS, "опечатка даёт значение по умолчанию"

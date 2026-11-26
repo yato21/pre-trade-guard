@@ -84,6 +84,8 @@ export default function App(): React.ReactElement {
             <CheckCard
               check={flow.check}
               applying={status === "checking"}
+              narrative={flow.narrative}
+              narrativeLoading={flow.narrativeLoading}
               onApplyAlternative={(price) => void flow.applyAlternative(price)}
             />
           ) : (

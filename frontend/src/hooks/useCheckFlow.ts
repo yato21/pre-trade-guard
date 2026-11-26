@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { ApiError, listAccounts, postCheck, postOrder } from "../api/client";
-import type { Account, CheckRequest, CheckResponse, OrderRequest, OrderResponse } from "../api/types";
+import { ApiError, fetchNarrative, listAccounts, postCheck, postOrder } from "../api/client";
+import type {
+  Account,
+  CheckRequest,
+  CheckResponse,
+  NarrativeResponse,
+  OrderRequest,
+  OrderResponse,
+} from "../api/types";
 import { accountLabel } from "../domain/account";
 import { DEFAULT_FORM, buildCheckRequest, classCodeFor, validateForm, type OrderFormValue } from "../domain/order";
 
@@ -15,6 +22,7 @@ export interface FlowError {
 export interface CheckApi {
   listAccounts: () => Promise<Account[]>;
   postCheck: (body: CheckRequest) => Promise<CheckResponse>;
+  fetchNarrative: (body: CheckRequest) => Promise<NarrativeResponse>;
   postOrder: (body: OrderRequest) => Promise<OrderResponse>;
 }
 
@@ -25,6 +33,8 @@ export interface UseCheckFlowResult {
   fieldErrors: Partial<Record<keyof OrderFormValue, string>>;
   status: FlowStatus;
   check: CheckResponse | null;
+  narrative: NarrativeResponse | null;
+  narrativeLoading: boolean;
   order: OrderResponse | null;
   error: FlowError | null;
   setField: (patch: Partial<OrderFormValue>) => void;
@@ -45,13 +55,22 @@ function toFlowError(failure: unknown, fallback: string): FlowError {
 }
 
 export function useCheckFlow(api: Partial<CheckApi> = {}): UseCheckFlowResult {
-  const client = useRef<CheckApi>({ listAccounts, postCheck, postOrder, ...api }).current;
+  const client = useRef<CheckApi>({
+    listAccounts,
+    postCheck,
+    fetchNarrative,
+    postOrder,
+    ...api,
+  }).current;
   const [form, setForm] = useState<OrderFormValue>(DEFAULT_FORM);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [accountsError, setAccountsError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof OrderFormValue, string>>>({});
   const [status, setStatus] = useState<FlowStatus>("idle");
   const [check, setCheck] = useState<CheckResponse | null>(null);
+  // Текст приходит отдельным запросом: числа показываются сразу, текст доезжает следом.
+  const [narrative, setNarrative] = useState<NarrativeResponse | null>(null);
+  const [narrativeLoading, setNarrativeLoading] = useState(false);
   const [order, setOrder] = useState<OrderResponse | null>(null);
   const [error, setError] = useState<FlowError | null>(null);
 
@@ -128,6 +147,8 @@ export function useCheckFlow(api: Partial<CheckApi> = {}): UseCheckFlowResult {
       failedActionRef.current = null;
       setStatus("checking");
       setError(null);
+      setNarrative(null);
+      setNarrativeLoading(false);
       try {
         const result = await client.postCheck(buildCheckRequest(current));
         // Ответ старого запроса не должен переводить изменённую форму в checked.
@@ -137,6 +158,25 @@ export function useCheckFlow(api: Partial<CheckApi> = {}): UseCheckFlowResult {
         sendKeyRef.current = newKey();
         setCheck(result);
         setStatus("checked");
+        setNarrativeLoading(true);
+        // Текст не должен задерживать карточку и не должен её ломать при отказе.
+        void client
+          .fetchNarrative(buildCheckRequest(current))
+          .then((text) => {
+            if (token === checkTokenRef.current) {
+              setNarrative(text);
+            }
+          })
+          .catch(() => {
+            if (token === checkTokenRef.current) {
+              setNarrative(null);
+            }
+          })
+          .finally(() => {
+            if (token === checkTokenRef.current) {
+              setNarrativeLoading(false);
+            }
+          });
       } catch (failure) {
         if (token !== checkTokenRef.current) {
           return;
@@ -213,6 +253,8 @@ export function useCheckFlow(api: Partial<CheckApi> = {}): UseCheckFlowResult {
     fieldErrors,
     status,
     check,
+    narrative,
+    narrativeLoading,
     order,
     error,
     setField,

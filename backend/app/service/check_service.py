@@ -10,6 +10,7 @@
 # START_MODULE_MAP
 #   CheckService - сервис проверки заявки с внедряемыми клиентом, порогами и часами
 #   CheckService.check - собрать ответ контракта или бросить ApiError
+#   CheckService.narrative - собрать текст карточки поверх посчитанных чисел
 #   require_qualification - квалификационный шлюз до остальных рыночных данных
 #   to_response - собрать CheckResponse из снимков и расчётов
 #   DEFAULT_TOTAL_TIMEOUT_SECONDS - общий таймаут сбора снимков
@@ -66,6 +67,7 @@ from app.checks.flags import (
 from app.checks.thresholds import Thresholds
 from app.execution.alternatives import WARNING_UPPER_BOUND, Alternative, build_alternative
 from app.execution.book import ExecutionError, WalkResult, walk_the_book
+from app.llm.orchestrator import NarrativeResult, ToolResult, run_narrative
 from app.execution.is_cost import IsBreakdown, decompose_is
 from app.execution.price import validate_limit_price
 from app.market.snapshot import (
@@ -235,6 +237,23 @@ class CheckService:
         if instrument is None or not instrument.ticker:
             raise InstrumentMissing("Инструмент не найден по переданной идентификации")
         return instrument, sources
+
+    # START_CONTRACT: CheckService.narrative
+    #   PURPOSE: Собрать текст карточки поверх уже посчитанных чисел: инструменты модели исполняются
+    #     тем же клиентом MCP, что и расчёт, а числа берутся из ответа проверки.
+    #   INPUTS: { request: CheckRequest - заявка, llm: клиент модели с complete() }
+    #   OUTPUTS: { NarrativeResult - текст, деградация, источники и метрики времени }
+    #   SIDE_EFFECTS: [сетевые вызовы MCP и модели]
+    # END_CONTRACT: CheckService.narrative
+    async def narrative(self, request: CheckRequest, llm: Any) -> NarrativeResult:
+        response = await self.check(request)
+        payload = response.model_dump(by_alias=True, mode="json")
+
+        async def call_tool(name: str, arguments: dict[str, Any]) -> ToolResult:
+            result = await self.client.call_tool(name, dict(arguments))
+            return ToolResult(data=result.data, cached=result.cached)
+
+        return await run_narrative(llm, call_tool, payload)
 
     async def _call(
         self, tool: str, arguments: Mapping[str, Any], sources: list[Mapping[str, Any]]

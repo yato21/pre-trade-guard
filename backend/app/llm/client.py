@@ -2,7 +2,7 @@
 #   PURPOSE: Асинхронный адаптер OpenAI-совместимого LLM API: один вызов complete()
 #     возвращает ответ ассистента с текстом и tool_calls; конфиг из окружения;
 #     типизированные ошибки; детерминированный фейк для тестов.
-#   SCOPE: complete(), разбор ответа и ошибок, чтение конфигурации, FakeLLM.
+#   SCOPE: complete() с потоком, разбор ответа и ошибок, чтение конфигурации и таймаута.
 #     Оркестрация, системный промпт, исполнение инструментов, проверка чисел
 #     и шаблонный фолбэк — вне адаптера.
 #   DEPENDS: none
@@ -10,7 +10,7 @@
 # END_MODULE_CONTRACT
 #
 # START_MODULE_MAP
-#   LLMResponse - ответ модели с content, tool_calls, finish_reason и usage
+#   LLMResponse - ответ модели с content, tool_calls, finish_reason, usage и временем до первого токена
 #   LLMError - базовый класс ошибок LLM
 #   LLMTimeout - таймаут вызова
 #   LLMUnavailable - сервис недоступен
@@ -19,10 +19,9 @@
 #   LLMAuthenticationError - ошибка аутентификации (401)
 #   LLMValidationError - ошибка валидации запроса (400)
 #   LLMConfigError - неполная или некорректная конфигурация клиента
+#   parse_timeout - разбор таймаута из строки с безопасным значением по умолчанию
 #   DEFAULT_TIMEOUT_SECONDS - таймаут вызова по умолчанию
 #   LLMClient - асинхронный клиент chat/completions с поддержкой инструментов
-#   FakeLLMResponse - детерминированный ответ FakeLLM
-#   FakeLLM - фикстурный клиент с очередью ответов и записью вызовов
 #   create_llm_client - клиент с явными параметрами или из окружения
 #   log - логгер адаптера: создание клиента и каждый отказ
 #   RESERVED_PAYLOAD_KEYS - ключи запроса, которые нельзя переопределять через options
@@ -42,6 +41,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from collections.abc import Mapping
 from typing import Any
 
@@ -69,10 +69,13 @@ class LLMResponse:
         tool_calls: list[dict[str, Any]] | None,
         finish_reason: str | None,
         usage: dict[str, Any] | None,
+        ttft_ms: float | None = None,
     ) -> None:
         self.content = content
         self.tool_calls = tool_calls or []
         self.finish_reason = finish_reason
+        # Время до первого непустого текстового фрагмента: заполняется только на потоке.
+        self.ttft_ms = ttft_ms
         self.usage = usage or {}
 
 
@@ -122,8 +125,12 @@ class LLMConfigError(LLMError):
 # ── Конфигурация ──────────────────────────────────────────────────────────
 
 
-def _env_timeout(value: str | None) -> float:
-    """Разобрать LLM_TIMEOUT, не роняя приложение из-за опечатки."""
+def parse_timeout(value: str | None) -> float:
+    """Разобрать таймаут из окружения, не роняя приложение из-за опечатки.
+
+    Мусор и неположительные значения дают значение по умолчанию: настройка не должна
+    превращать отказ модели в 500, потому что по спеке любой сбой даёт шаблон.
+    """
     if not value:
         return DEFAULT_TIMEOUT_SECONDS
     try:
@@ -138,7 +145,7 @@ def _config_from_env() -> tuple[str | None, str | None, float, str | None]:
     return (
         os.environ.get("LLM_BASE_URL") or None,
         os.environ.get("LLM_MODEL") or None,
-        _env_timeout(os.environ.get("LLM_TIMEOUT")),
+        parse_timeout(os.environ.get("LLM_TIMEOUT")),
         os.environ.get("LLM_API_KEY"),
     )
 
@@ -226,6 +233,7 @@ class LLMClient:
         tools: list[dict[str, Any]] | None = None,
         *,
         options: Mapping[str, Any] | None = None,
+        stream: bool = False,
     ) -> LLMResponse:
         """Вызвать модель один раз и вернуть ответ.
 
@@ -237,15 +245,17 @@ class LLMClient:
                 ``{"reasoning": {"enabled": False}, "max_tokens": 200}``.
                 Их собирает оркестратор из своей конфигурации, а не пользователь.
                 Ключи model, messages, stream и tools переопределять нельзя.
+            stream: Читать ответ потоком. Нужен ради времени до первого токена:
+                на нестриминговом пути его измерить нечем.
 
         Returns:
-            LLMResponse с полями content, tool_calls, finish_reason, usage.
+            LLMResponse с полями content, tool_calls, finish_reason, usage и ttft_ms.
 
         Raises:
             LLMTimeout: если ответ не получен за отведённое время.
             LLMUnavailable: при сетевых ошибках или 5xx.
             LLMRateLimited: при 429.
-            LLMProtocolError: если ответ нельзя разобрать.
+            LLMProtocolError: если ответ нельзя разобрать или поток оборван.
             LLMAuthenticationError: если вернулась 401.
             LLMValidationError: если вернулась 400.
             ValueError: если options пытаются переопределить ключи запроса.
@@ -254,7 +264,7 @@ class LLMClient:
         payload: dict[str, Any] = {
             "model": self.model,
             "messages": messages,
-            "stream": False,
+            "stream": stream,
         }
         if tools:
             payload["tools"] = tools
@@ -267,6 +277,8 @@ class LLMClient:
             payload.update(options)
 
         try:
+            if stream:
+                return await self._complete_streaming(url, payload)
             response = await self._http_client.post(url, json=payload)
         except httpx.TimeoutException as error:
             log.warning("llm_error", kind="timeout", timeout_seconds=self.timeout_seconds)
@@ -284,6 +296,15 @@ class LLMClient:
                 f"HTTP-ошибка при вызове LLM: {error}"
             ) from error
 
+        self._raise_for_status(response)
+        try:
+            return self._parse_response(response)
+        except LLMProtocolError as error:
+            log.warning("llm_error", kind="protocol", detail=str(error)[:200])
+            raise
+
+    def _raise_for_status(self, response: httpx.Response) -> None:
+        """Перевести статус провайдера в типизированную ошибку адаптера."""
         if response.status_code == 401:
             log.warning("llm_error", kind="auth", status=401)
             raise LLMAuthenticationError(
@@ -314,11 +335,135 @@ class LLMClient:
                 f"{self._safe_detail(response.text)}"
             )
 
-        try:
-            return self._parse_response(response)
-        except LLMProtocolError as error:
+    async def _complete_streaming(
+        self, url: str, payload: Mapping[str, Any]
+    ) -> LLMResponse:
+        """Прочитать поток и собрать из дельт тот же ответ, что даёт обычный путь."""
+        started = time.monotonic()
+        content_parts: list[str] = []
+        tool_fragments: dict[int, dict[str, Any]] = {}
+        state: dict[str, Any] = {
+            "finished": False,
+            "finish_reason": None,
+            "usage": None,
+            "ttft_ms": None,
+            "protocol_error": None,
+        }
+
+        def apply_line(raw_line: str) -> None:
+            """Разобрать одну строку потока: вызывается и для хвоста без перевода строки."""
+            line = raw_line.strip()
+            if not line.startswith("data:"):
+                return
+            data = line[len("data:") :].strip()
+            if data == "[DONE]":
+                state["finished"] = True
+                return
+            try:
+                parsed = self._parse_chunk(data)
+            except LLMProtocolError as error:
+                # Не бросаем сразу: сначала дочитываем поток, иначе не закрыть генератор.
+                state["protocol_error"] = error
+                state["finished"] = True
+                return
+            choices = parsed.get("choices") or []
+            if choices:
+                choice = choices[0] if isinstance(choices[0], dict) else {}
+                delta = choice.get("delta") or {}
+                piece = delta.get("content")
+                if isinstance(piece, str) and piece:
+                    if state["ttft_ms"] is None:
+                        state["ttft_ms"] = (time.monotonic() - started) * 1000
+                    content_parts.append(piece)
+                self._accumulate_tool_calls(tool_fragments, delta.get("tool_calls"))
+                reason = choice.get("finish_reason")
+                if isinstance(reason, str):
+                    state["finish_reason"] = reason
+            if isinstance(parsed.get("usage"), dict):
+                state["usage"] = parsed["usage"]
+
+        async with self._http_client.stream("POST", url, json=dict(payload)) as response:
+            if response.status_code >= 400:
+                # Тело потокового ответа не прочитано: без этого текст ошибки недоступен,
+                # и типизированная ошибка подменяется ошибкой чтения.
+                await response.aread()
+            self._raise_for_status(response)
+            buffer = ""
+            async for chunk in response.aiter_bytes():
+                if state["finished"]:
+                    continue
+                buffer += chunk.decode("utf-8", errors="replace")
+                while "\n" in buffer:
+                    raw_line, buffer = buffer.split("\n", 1)
+                    apply_line(raw_line)
+            # Последний фрагмент может прийти без завершающего перевода строки.
+            if buffer.strip() and not state["finished"]:
+                apply_line(buffer)
+
+        if state["protocol_error"] is not None:
+            error = state["protocol_error"]
             log.warning("llm_error", kind="protocol", detail=str(error)[:200])
-            raise
+            raise error
+
+        if state["finish_reason"] is None and not state["finished"]:
+            log.warning("llm_error", kind="protocol", detail="stream ended without finish")
+            raise LLMProtocolError("Поток LLM оборван без признака завершения")
+
+        return LLMResponse(
+            content="".join(content_parts) if content_parts else None,
+            tool_calls=self._parse_tool_calls(self._collect_tool_calls(tool_fragments)),
+            finish_reason=state["finish_reason"],
+            usage=self._validate_usage(state["usage"]),
+            ttft_ms=state["ttft_ms"],
+        )
+
+    def _parse_chunk(self, data: str) -> dict[str, Any]:
+        try:
+            chunk = json.loads(data)
+        except (json.JSONDecodeError, ValueError) as error:
+            raise LLMProtocolError(f"Битый фрагмент потока LLM: {data[:120]}") from error
+        if not isinstance(chunk, dict):
+            raise LLMProtocolError("Фрагмент потока LLM не является объектом")
+        return chunk
+
+    @staticmethod
+    def _accumulate_tool_calls(
+        fragments: dict[int, dict[str, Any]], raw_calls: Any
+    ) -> None:
+        """Склеить вызовы инструментов: аргументы приходят фрагментами строки."""
+        if not isinstance(raw_calls, list):
+            return
+        for raw_call in raw_calls:
+            if not isinstance(raw_call, dict):
+                continue
+            index = raw_call.get("index")
+            position = index if isinstance(index, int) else len(fragments)
+            slot = fragments.setdefault(
+                position, {"id": "", "type": "", "name": "", "arguments": ""}
+            )
+            # Провайдер может повторить идентификатор и имя в каждой дельте: дописывать
+            # их нельзя, иначе получится «call_7call_7» и вызов уйдёт в отказ каталога.
+            if isinstance(raw_call.get("id"), str) and not slot["id"]:
+                slot["id"] = raw_call["id"]
+            if isinstance(raw_call.get("type"), str) and not slot["type"]:
+                slot["type"] = raw_call["type"]
+            function = raw_call.get("function")
+            if isinstance(function, dict):
+                if isinstance(function.get("name"), str) and not slot["name"]:
+                    slot["name"] = function["name"]
+                if isinstance(function.get("arguments"), str):
+                    slot["arguments"] += function["arguments"]
+
+    @staticmethod
+    def _collect_tool_calls(fragments: dict[int, dict[str, Any]]) -> list[dict[str, Any]]:
+        return [
+            {
+                "id": slot["id"],
+                "type": slot["type"],
+                "function": {"name": slot["name"], "arguments": slot["arguments"]},
+            }
+            for _, slot in sorted(fragments.items())
+        ]
 
     def _parse_response(self, response: httpx.Response) -> LLMResponse:
         """Разобрать тело ответа в LLMResponse: любое отклонение формы — LLMProtocolError."""
@@ -354,18 +499,7 @@ class LLMClient:
         tool_calls = self._parse_tool_calls(raw_tool_calls)
 
         finish_reason = choice.get("finish_reason")
-        usage = data.get("usage")
-        if usage is not None and not isinstance(usage, dict):
-            raise LLMProtocolError("Поле usage не является объектом")
-        if usage is not None:
-            for counter in ("prompt_tokens", "completion_tokens", "total_tokens"):
-                value = usage.get(counter)
-                if value is None:
-                    continue
-                if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-                    raise LLMProtocolError(
-                        f"usage.{counter} не является неотрицательным целым числом"
-                    )
+        usage = self._validate_usage(data.get("usage"))
 
         return LLMResponse(
             content=content,
@@ -373,6 +507,23 @@ class LLMClient:
             finish_reason=finish_reason if isinstance(finish_reason, str) else None,
             usage=usage,
         )
+
+    @staticmethod
+    def _validate_usage(usage: Any) -> dict[str, Any] | None:
+        """Проверить счётчики использования: вложенные детали провайдера не трогаем."""
+        if usage is None:
+            return None
+        if not isinstance(usage, dict):
+            raise LLMProtocolError("Поле usage не является объектом")
+        for counter in ("prompt_tokens", "completion_tokens", "total_tokens"):
+            value = usage.get(counter)
+            if value is None:
+                continue
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise LLMProtocolError(
+                    f"usage.{counter} не является неотрицательным целым числом"
+                )
+        return usage
 
     @staticmethod
     def _parse_tool_calls(raw_tool_calls: Any) -> list[dict[str, Any]]:
@@ -438,93 +589,6 @@ class LLMClient:
         if self._httpx_client is not None:
             await self._httpx_client.aclose()
             self._httpx_client = None
-
-
-# ── FakeLLM для тестов ────────────────────────────────────────────────────
-
-
-class FakeLLMResponse(LLMResponse):
-    """Ответ FakeLLM — детерминирован для тестов."""
-
-    def __init__(
-        self,
-        content: str | None = None,
-        tool_calls: list[dict[str, Any]] | None = None,
-        finish_reason: str | None = "stop",
-        usage: dict[str, Any] | None = None,
-    ) -> None:
-        super().__init__(
-            content=content,
-            tool_calls=tool_calls,
-            finish_reason=finish_reason,
-            usage=usage
-            or {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
-        )
-
-
-class FakeLLM:
-    """Детерминированный фикстурный LLM для тестов оркестратора.
-
-    Хранит очередь предварительно заданных ответов или исключений. Каждый
-    вызов complete() отдаёт следующий элемент очереди и записывает вызов
-    (messages, tools) для последующей проверки.
-    """
-
-    def __init__(
-        self,
-        responses: list[LLMResponse | Exception] | None = None,
-        *,
-        fallback_content: str | None = None,
-        fallback_tool_calls: list[dict[str, Any]] | None = None,
-        fallback_finish_reason: str = "stop",
-    ) -> None:
-        self._initial_queue: list[LLMResponse | Exception] = list(responses or [])
-        self._queue: list[LLMResponse | Exception] = list(self._initial_queue)
-        self._fallback_content = fallback_content
-        self._fallback_tool_calls = fallback_tool_calls
-        self._fallback_finish_reason = fallback_finish_reason
-        self._call_log: list[dict[str, Any]] = []
-
-    async def complete(
-        self,
-        messages: list[dict[str, Any]],
-        tools: list[dict[str, Any]] | None = None,
-        *,
-        options: Mapping[str, Any] | None = None,
-    ) -> LLMResponse:
-        """Вернуть следующий ответ из очереди, бросить заданную ошибку или фолбэк."""
-        self._call_log.append(
-            {
-                "messages": messages,
-                "tools": tools,
-                "options": dict(options) if options else None,
-                "call_count": len(self._call_log) + 1,
-            }
-        )
-
-        if self._queue:
-            item = self._queue.pop(0)
-            if isinstance(item, Exception):
-                raise item
-            return item
-
-        if self._fallback_content is not None:
-            return FakeLLMResponse(
-                content=self._fallback_content,
-                tool_calls=self._fallback_tool_calls,
-                finish_reason=self._fallback_finish_reason,
-            )
-
-        return FakeLLMResponse()
-
-    def recorded_calls(self) -> list[dict[str, Any]]:
-        """Вернуть записанные вызовы для проверок в тестах."""
-        return list(self._call_log)
-
-    def reset(self) -> None:
-        """Вернуть очередь в исходное состояние и очистить журнал вызовов."""
-        self._queue = list(self._initial_queue)
-        self._call_log.clear()
 
 
 # ── Фабрики ───────────────────────────────────────────────────────────────

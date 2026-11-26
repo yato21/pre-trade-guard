@@ -1,0 +1,239 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-012-LLM-ORCHESTRATOR>
+    <IntentSummary>
+      Подключить модель к карточке: ограниченный цикл выбирает read-only инструменты MCP и пишет текст
+      по уже посчитанным числам, код проверяет каждое число из текста, текст приходит отдельным запросом,
+      адаптер учится читать поток ради времени до первого токена, решения фиксируются отдельным ADR.
+    </IntentSummary>
+
+    <BaselineAssertions>
+      <MustExist>
+        <Value>.grace/changes/active/C-012-LLM-ORCHESTRATOR/spec.xml</Value>
+        <Value>.grace/changes/active/C-012-LLM-ORCHESTRATOR/design-context.xml</Value>
+        <Value>docs/research/agent-orchestration.md</Value>
+        <Value>backend/app/llm/client.py</Value>
+        <Value>backend/app/api/routes.py</Value>
+        <Value>backend/app/api/schemas.py</Value>
+        <Value>backend/app/service/check_service.py</Value>
+        <Value>backend/contract/check.schema.json</Value>
+        <Value>backend/tests/test_llm_client.py</Value>
+        <Value>frontend/src/components/CheckCard/CheckCard.tsx</Value>
+        <Value>frontend/src/hooks/useCheckFlow.ts</Value>
+        <Value>.grace/graph/main.xml</Value>
+        <Value>.grace/verification/main.xml</Value>
+      </MustExist>
+      <MustContain>
+        <File>backend/app/llm/client.py</File>
+        <Text>stream</Text>
+      </MustContain>
+      <MustContain>
+        <File>.grace/graph/main.xml</File>
+        <Text>M-LLM-CLIENT</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/api/routes.py</File>
+        <Text>/check</Text>
+      </MustContain>
+    </BaselineAssertions>
+
+    <TargetAssertions>
+      <MustVerify>
+        <Module>M-LLM-CLIENT</Module>
+        <Module>M-LLM-ORCHESTRATOR</Module>
+        <Module>M-CHECK-API</Module>
+        <Module>M-CHECK-UI</Module>
+      </MustVerify>
+      <MustExist>
+        <Value>backend/app/llm/catalog.py</Value>
+        <Value>backend/app/llm/orchestrator.py</Value>
+        <Value>backend/tests/test_llm_orchestrator.py</Value>
+        <Value>backend/tests/fakes/llm.py</Value>
+        <Value>docs/decisions/0016-orchestrator-boundaries.md</Value>
+        <Value>docs/evidence/C-012.md</Value>
+        <Value>backend/artifacts/narrative-c012.json</Value>
+      </MustExist>
+      <MustContain>
+        <File>backend/app/llm/catalog.py</File>
+        <Text>read-only</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/api/routes.py</File>
+        <Text>/check/narrative</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/contract/check.schema.json</File>
+        <Text>degraded</Text>
+      </MustContain>
+      <MustContain>
+        <File>.grace/graph/main.xml</File>
+        <Text>M-LLM-ORCHESTRATOR</Text>
+      </MustContain>
+      <MustContain>
+        <File>docs/evidence/C-012.md</File>
+        <Text>TTFT</Text>
+      </MustContain>
+      <MustNotContain>
+        <File>backend/app/llm/catalog.py</File>
+        <Text>invest_create_order</Text>
+      </MustNotContain>
+      <MustPassCommand>
+        <Command budgetSeconds="300">cd backend &amp;&amp; pytest -q</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="300">cd frontend &amp;&amp; npx vitest run</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="300">cd frontend &amp;&amp; npx tsc -p tsconfig.json</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+
+    <DurableScope>
+      <GraphAnchors>
+        <M-LLM-ORCHESTRATOR />
+      </GraphAnchors>
+      <VerificationAnchors>
+        <V-M-LLM-CLIENT />
+        <V-M-LLM-ORCHESTRATOR />
+        <V-M-CHECK-API />
+        <V-M-CHECK-UI />
+      </VerificationAnchors>
+    </DurableScope>
+
+    <ObservedWriteScope>
+      <File>backend/app/llm/client.py</File>
+      <File>backend/app/llm/catalog.py</File>
+      <File>backend/app/llm/orchestrator.py</File>
+      <File>backend/app/llm/__init__.py</File>
+      <File>backend/app/api/routes.py</File>
+      <File>backend/app/api/schemas.py</File>
+      <File>backend/app/service/check_service.py</File>
+      <File>backend/contract/check.schema.json</File>
+      <File>backend/tests/test_llm_client.py</File>
+      <File>backend/tests/test_llm_orchestrator.py</File>
+      <File>backend/tests/test_llm_fake.py</File>
+      <File>backend/tests/test_api.py</File>
+      <File>backend/tests/fakes/llm.py</File>
+      <File>backend/tests/fakes/__init__.py</File>
+      <File>backend/artifacts/narrative-c012.json</File>
+      <File>frontend/src/api/types.ts</File>
+      <File>frontend/src/api/client.ts</File>
+      <File>frontend/src/hooks/useCheckFlow.ts</File>
+      <File>frontend/src/components/CheckCard/CheckCard.tsx</File>
+      <File>frontend/src/components/CheckCard/sections/NarrativeSection.tsx</File>
+      <File>frontend/src/components/CheckCard/CheckCard.test.tsx</File>
+      <File>frontend/src/test/fixtures/check.ts</File>
+      <File>docs/decisions/0016-orchestrator-boundaries.md</File>
+      <File>docs/evidence/C-012.md</File>
+      <File>docs/state.md</File>
+      <File>docs/roadmap.md</File>
+      <File>docs/board.md</File>
+      <File>.grace/graph/main.xml</File>
+      <File>.grace/verification/main.xml</File>
+    </ObservedWriteScope>
+
+    <ImplementationPlan>
+      <T-001>
+        <Title>Поток и время до первого токена в адаптере</Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>Адаптер умеет запрашивать поток и разбирать его: текст собирается из дельт, вызовы инструментов склеиваются из фрагментов аргументов.</Criterion>
+          <Criterion>Время до первого токена измеряется как время до первой непустой текстовой дельты и возвращается в ответе.</Criterion>
+          <Criterion>Нестриминговый путь не меняется: существующие вызовы и тесты работают как раньше.</Criterion>
+          <Criterion>Обрыв потока и ошибка внутри потока дают типизированную ошибку, а не частичный ответ.</Criterion>
+          <Criterion>Тесты на записанных ответах потока покрывают обычный ответ, вызов инструмента и обрыв.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_llm_client.py</Command>
+        </Verification>
+      </T-001>
+
+      <T-002>
+        <Title>Каталог read-only инструментов и проверка выбора</Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>Каталог объявлен в коде и содержит не больше двадцати инструментов с описанием назначения и параметров.</Criterion>
+          <Criterion>В каталоге нет инструментов с побочными эффектами: тест проверяет имена на запрещённые действия создания, отмены, замены, правки, пополнения и закрытия.</Criterion>
+          <Criterion>Выбор модели проверяется по каталогу до исполнения; неизвестный инструмент отклоняется и попадает в источники как отказ.</Criterion>
+          <Criterion>Аргументы вызова проверяются по схеме инструмента до исполнения.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_llm_orchestrator.py</Command>
+        </Verification>
+      </T-002>
+
+      <T-003>
+        <Title>Цикл оркестратора: план, инструменты, текст</Title>
+        <DependsOn>T-001, T-002</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>Цикл делает не больше трёх обращений к модели и останавливается при первой же ошибке или исчерпании.</Criterion>
+          <Criterion>Ошибка инструмента возвращается модели читаемым результатом с пометкой ошибки; повторный вызов того же инструмента сверх лимита не выполняется.</Criterion>
+          <Criterion>Каждое число из текста присутствует в ответе расчёта; иначе текст отбрасывается, возвращается шаблон и пометка деградации.</Criterion>
+          <Criterion>При недоступной модели, отключённой настройкой, 429, 5xx, таймауте и ошибке протокола возвращается шаблон без повторов.</Criterion>
+          <Criterion>Фактические вызовы инструментов попадают в источники с временем и признаком кеша.</Criterion>
+          <Criterion>Время до первого токена и полное время текста возвращаются вместе с результатом.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_llm_orchestrator.py</Command>
+        </Verification>
+      </T-003>
+
+      <T-004>
+        <Title>Запрос за текстом</Title>
+        <DependsOn>T-003</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>Появляется отдельный запрос, возвращающий текст, признак деградации, источники и время до первого токена.</Criterion>
+          <Criterion>Поля добавлены в схему контракта аддитивно, версия контракта не изменилась.</Criterion>
+          <Criterion>Проверка чисел работает как раньше и не ждёт модель: её время не выросло.</Criterion>
+          <Criterion>Типы фронтенда описывают ответ; тесты API покрывают успешный ответ, деградацию и ошибку входа.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_api.py</Command>
+        </Verification>
+      </T-004>
+
+      <T-005>
+        <Title>Текст в карточке</Title>
+        <DependsOn>T-004</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>Карточка запрашивает текст после чисел и показывает состояние «текст готовится».</Criterion>
+          <Criterion>После ответа показывается текст; при деградации — шаблон и видимая пометка, что текст собран без модели.</Criterion>
+          <Criterion>Ошибка запроса текста не ломает карточку: числа и флаги остаются, состояние переходит в шаблон.</Criterion>
+          <Criterion>Тесты карточки покрывают ожидание, текст, деградацию и ошибку запроса.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd frontend &amp;&amp; npx vitest run src/components/CheckCard</Command>
+        </Verification>
+      </T-005>
+
+      <T-006>
+        <Title>ADR, документация, замеры и доказательства</Title>
+        <DependsOn>T-003, T-005</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>ADR фиксирует границы цикла, белый список read-only, отсутствие повторов и проверку чисел кодом, со ссылками на практики вендоров и исследование.</Criterion>
+          <Criterion>Прогон на двадцати заявках записан в артефакт: текст, фактические вызовы, результат проверки чисел.</Criterion>
+          <Criterion>Время до первого токена и полное время текста записаны в состояние с датой; время проверки до и после измерено.</Criterion>
+          <Criterion>Состояние, дорожная карта и доска отражают выполнение; живые числа только в состоянии.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; python3 -m app.tools.bench_latency --requests 25 --fixtures-mode --output artifacts/latency-c012.json</Command>
+          <Command>grep -q "TTFT" docs/evidence/C-012.md</Command>
+        </Verification>
+      </T-006>
+
+      <T-007>
+        <Title>Durable: модуль, сценарии и перенос тестового двойника</Title>
+        <DependsOn>T-001, T-003</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>Модуль оркестратора описан в графе: назначение, путь, зависимости.</Criterion>
+          <Criterion>Появляется запись верификации оркестратора со сценариями плана, инструментов, проверки чисел и деградации.</Criterion>
+          <Criterion>Сценарии адаптера дополнены потоком и временем до первого токена; существующие не удалены.</Criterion>
+          <Criterion>Тестовый двойник модели переехал из продакшн-модуля в тесты; записи верификации, ссылающиеся на его файлы, обновлены.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>grep -q "M-LLM-ORCHESTRATOR" .grace/graph/main.xml</Command>
+          <Command>grep -q "V-M-LLM-ORCHESTRATOR" .grace/verification/main.xml</Command>
+        </Verification>
+      </T-007>
+    </ImplementationPlan>
+  </C-012-LLM-ORCHESTRATOR>
+</GraceChangePlan>

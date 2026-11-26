@@ -7,11 +7,33 @@
       <Scenario>Битый JSON arguments даёт LLMProtocolError, а 429, 5xx, 401, 400, таймаут и пустой choices — разные типы ошибок</Scenario>
       <Scenario>Пустые LLM_BASE_URL или LLM_MODEL не создают клиент; пустой ключ не отправляет Authorization и не попадает в repr и ошибки</Scenario>
       <Scenario>FakeLLM отдаёт очередь ответов и исключений, записывает messages/tools и восстанавливает очередь по reset</Scenario>
+      <Scenario>Поток собирается в тот же ответ: текст из дельт, вызов инструмента из фрагментов, время до первого токена по первой непустой дельте; битый фрагмент и обрыв без завершения — ошибка протокола</Scenario>
       <TestFiles>
         <File>backend/tests/test_llm_client.py</File>
         <File>backend/tests/test_llm_fake.py</File>
       </TestFiles>
     </V-M-LLM-CLIENT>
+    <V-M-LLM-ORCHESTRATOR>
+      <Priority>critical</Priority>
+      <Command>cd backend &amp;&amp; pytest -q tests/test_llm_orchestrator.py</Command>
+      <Scenario>Каталог содержит только read-only инструменты, не больше двадцати, и отклоняет вызов вне каталога, лишние поля и неверные типы</Scenario>
+      <Scenario>Цикл просит план, исполняет выбранные инструменты и пишет текст; ошибка инструмента возвращается модели, повторный одинаковый вызов не исполняется</Scenario>
+      <Scenario>Текст с числом вне расчёта заменяется шаблоном с пометкой деградации; при ошибке модели и при выключенной модели карточка получает шаблон без повторов</Scenario>
+      <Scenario>Число обращений к модели ограничено, каталог передаётся при каждом обращении, фактические вызовы попадают в источники</Scenario>
+      <TestFiles>
+        <File>backend/tests/test_llm_orchestrator.py</File>
+      </TestFiles>
+    </V-M-LLM-ORCHESTRATOR>
+    <V-M-LLM-CATALOG>
+      <Priority>critical</Priority>
+      <Command>cd backend &amp;&amp; pytest -q tests/test_llm_orchestrator.py</Command>
+      <Scenario>Каталог не длиннее двадцати инструментов и содержит только read-only: имена сверяются с запрещёнными действиями при импорте и тестом</Scenario>
+      <Scenario>Выбор модели проверяется до исполнения: инструмент вне каталога, лишнее поле, неверный тип и отсутствие обязательного поля отклоняются</Scenario>
+      <Scenario>Объявления инструментов пригодны для запроса к модели: тип функции, непустое описание, схема объекта с запретом лишних полей</Scenario>
+      <TestFiles>
+        <File>backend/tests/test_llm_orchestrator.py</File>
+      </TestFiles>
+    </V-M-LLM-CATALOG>
     <V-M-MCP-CLIENT>
       <Priority>critical</Priority>
       <Command>cd backend &amp;&amp; pytest -q tests/test_mcp_client.py</Command>

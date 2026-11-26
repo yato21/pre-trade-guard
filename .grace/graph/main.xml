@@ -1,9 +1,17 @@
 <GraceGraphDocument graceVersion="4.0">
   <GD-MAIN>
     <M-LLM-CLIENT>
-      <Summary>Асинхронный адаптер OpenAI-совместимого chat/completions: конфиг из окружения, tool_calls, типизированные ошибки и FakeLLM</Summary>
+      <Summary>Асинхронный адаптер OpenAI-совместимого chat/completions: конфиг из окружения, tool_calls, поток, типизированные ошибки</Summary>
       <Path>backend/app/llm/client.py</Path>
     </M-LLM-CLIENT>
+    <M-LLM-ORCHESTRATOR>
+      <Summary>Ограниченный цикл «план — инструменты — текст»: каталог read-only инструментов MCP, проверка чисел кодом, шаблонный фолбэк без повторов</Summary>
+      <Path>backend/app/llm/orchestrator.py</Path>
+    </M-LLM-ORCHESTRATOR>
+    <M-LLM-CATALOG>
+      <Summary>Белый список read-only инструментов MCP: описания, схемы аргументов и проверка вызова до исполнения</Summary>
+      <Path>backend/app/llm/catalog.py</Path>
+    </M-LLM-CATALOG>
     <M-MCP-CLIENT>
       <Summary>Клиент T-Invest MCP: вызов инструментов, кэш TTL, таймауты, разбор JSON и SSE</Summary>
       <Path>backend/app/mcp/client.py</Path>

@@ -92,6 +92,28 @@ export interface Flag {
   estimated: boolean;
 }
 
+export interface NarrativeSourceRef extends SourceRef {
+  /** Истина, если вызов отклонён каталогом или инструмент вернул ошибку. */
+  error?: boolean;
+}
+
+export interface NarrativeResponse {
+  contractVersion: number;
+  requestId: string;
+  /** Текст карточки: собран моделью либо шаблоном, если модель недоступна. */
+  text: string;
+  /** Истина, когда текст собран без модели или отклонён проверкой чисел. */
+  degraded: boolean;
+  /** Причина деградации: почему текст не от модели. */
+  reason?: string | null;
+  /** Фактические вызовы инструментов, сделанные по выбору модели. */
+  sources: NarrativeSourceRef[];
+  /** Время до первого токена: заполняется только при работе модели. */
+  ttftMs?: number | null;
+  /** Полное время сборки текста. */
+  elapsedMs?: number | null;
+}
+
 export interface CheckResponse {
   contractVersion: number;
   requestId: string;

@@ -1,7 +1,7 @@
 import { useId } from "react";
 import type { ReactElement } from "react";
 
-import type { CheckResponse, Flag } from "../../api/types";
+import type { CheckResponse, Flag, NarrativeResponse } from "../../api/types";
 import { FLAG_ORDER } from "../../domain/check";
 import { currencyUnit } from "./format";
 import Header from "./sections/Header";
@@ -9,6 +9,7 @@ import ExecutionSection from "./sections/ExecutionSection";
 import IsSection from "./sections/IsSection";
 import FlagsSection from "./sections/FlagsSection";
 import AlternativeSection from "./sections/AlternativeSection";
+import NarrativeSection from "./sections/NarrativeSection";
 import WarningsSection from "./sections/WarningsSection";
 import "./CheckCard.css";
 
@@ -16,12 +17,16 @@ export interface CheckCardProps {
   check: CheckResponse;
   onApplyAlternative?: (price: string) => void;
   applying?: boolean;
+  narrative?: NarrativeResponse | null;
+  narrativeLoading?: boolean;
 }
 
 export default function CheckCard({
   check,
   onApplyAlternative,
   applying = false,
+  narrative = null,
+  narrativeLoading = false,
 }: CheckCardProps): ReactElement {
   const titleId = useId();
   const priceUnit = currencyUnit(check.instrument.priceCurrency);
@@ -42,6 +47,7 @@ export default function CheckCard({
         applying={applying}
         onApply={onApplyAlternative}
       />
+      <NarrativeSection narrative={narrative} loading={narrativeLoading} />
       <WarningsSection warnings={check.warnings} />
     </section>
   );
