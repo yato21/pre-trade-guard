@@ -166,6 +166,8 @@ describe("CheckCard", () => {
       "Цена",
       "Ожидаемая стоимость",
       "Разница с текущим исполнением",
+      "Перед тобой в очереди",
+      "До цены рынку пройти",
     ]);
     // ADR-0005: вероятность не выводится числом, пока не откалибрована (C-007)
     expect(within(region).queryByText(/Вероятность/)).not.toBeInTheDocument();
@@ -173,6 +175,11 @@ describe("CheckCard", () => {
     expect(within(region).getByText("87.6")).toBeInTheDocument();
     expect(within(region).getByText("12.4")).toBeInTheDocument();
     expect(within(region).getByText("18.99")).toBeInTheDocument();
+    // C-013: факты стакана — снимок, а не оценка исполнения
+    expect(within(region).getByText("40 лотов")).toBeInTheDocument();
+    expect(within(region).getByText("180 лотов")).toBeInTheDocument();
+    expect(within(region).getByText(/это снимок, а не обещание исполнения/)).toBeInTheDocument();
+    expect(within(region).queryByText(/Видны не все уровни/)).not.toBeInTheDocument();
 
     await user.click(
       within(region).getByRole("button", { name: "Применить" }),
@@ -291,3 +298,19 @@ describe("CheckCard", () => {
     expect(screen.getByText("Достаточность, ×")).toBeInTheDocument();
     expect(screen.queryByText("Достаточность, %")).not.toBeInTheDocument();
   });
+
+describe("CheckCard: факты стакана", () => {
+  it("предупреждает, что видны не все уровни, когда стакан усечён", () => {
+    const truncated = {
+      ...checkFixture,
+      alternative: { ...checkFixture.alternative, depthTruncated: true },
+    };
+
+    renderCard({ check: truncated });
+
+    const region = screen.getByRole("region", { name: "Альтернатива" });
+    expect(
+      within(region).getByText(/Видны не все уровни: объём на пути может быть больше/),
+    ).toBeInTheDocument();
+  });
+});

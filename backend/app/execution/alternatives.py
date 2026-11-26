@@ -8,6 +8,8 @@
 #
 # START_MODULE_MAP
 #   Alternative - альтернативная цена с вероятностью исполнения и ожидаемыми издержками
+#   DepthFacts - факты стакана для цены: очередь на уровне и объём на пути до него
+#   depth_facts - посчитать факты стакана для цены и стороны
 #   FillEstimate - вероятность исполнения и число окон
 #   fill_probability - доля неперекрывающихся окон, где цена достижима
 #   drift - неблагоприятный дрейф в б.п. с линейной интерполяцией таблицы
@@ -60,6 +62,15 @@ class FillEstimate:
 
 
 @dataclass(frozen=True)
+class DepthFacts:
+    """Факты снимка стакана для конкретной цены: очередь на уровне и объём на пути до него."""
+
+    queue_ahead_lots: Decimal
+    volume_to_price_lots: Decimal
+    depth_truncated: bool
+
+
+@dataclass(frozen=True)
 class Alternative:
     price: Decimal
     expected_fill_probability: Decimal
@@ -68,6 +79,39 @@ class Alternative:
     horizon_minutes: int
     grid_size: int
     estimated: bool = True
+    queue_ahead_lots: Decimal = ZERO
+    volume_to_price_lots: Decimal = ZERO
+    depth_truncated: bool = False
+
+
+# START_CONTRACT: depth_facts
+#   PURPOSE: Посчитать по снимку стакана, сколько лотов лежит по цене и сколько рынку пройти
+#     до неё. Это факты снимка, а не оценка исполнения: лежащий объём не равен будущему потоку.
+#   INPUTS: { book: OrderBookView - снимок стакана, side: buy | sell - сторона заявки,
+#             price: Decimal - цена альтернативы }
+#   OUTPUTS: { DepthFacts - объём на цене, объём на пути, признак усечения }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: depth_facts
+def depth_facts(book: OrderBookView, side: Side, price: Decimal) -> DepthFacts:
+    levels = book.bids if side == "buy" else book.asks
+    queue_ahead = ZERO
+    volume_to_price = ZERO
+    # Пока не встретили уровень на цене или хуже неё, мы не знаем, где кончается стенка.
+    depth_truncated = bool(levels)
+    for level in levels:
+        better = level.price > price if side == "buy" else level.price < price
+        if better:
+            volume_to_price += level.quantity
+            continue
+        if level.price == price:
+            queue_ahead += level.quantity
+        depth_truncated = False
+        break
+    return DepthFacts(
+        queue_ahead_lots=queue_ahead,
+        volume_to_price_lots=volume_to_price,
+        depth_truncated=depth_truncated,
+    )
 
 
 # START_CONTRACT: fill_probability
@@ -195,6 +239,7 @@ def build_alternative(
     if best_price is None or best_cost is None:
         return None
 
+    facts = depth_facts(book, side, best_price)
     return Alternative(
         price=best_price,
         expected_fill_probability=best_probability,
@@ -203,4 +248,7 @@ def build_alternative(
         horizon_minutes=horizon_minutes,
         grid_size=len(prices),
         estimated=True,
+        queue_ahead_lots=facts.queue_ahead_lots,
+        volume_to_price_lots=facts.volume_to_price_lots,
+        depth_truncated=facts.depth_truncated,
     )

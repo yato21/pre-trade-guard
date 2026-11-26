@@ -192,6 +192,9 @@ class Alternative(ContractModel):
     horizon_minutes: int = Field(alias="horizonMinutes", ge=1, le=60)
     grid_size: int = Field(alias="gridSize", ge=0)
     estimated: bool
+    queue_ahead_lots: float = Field(alias="queueAheadLots", ge=0)
+    volume_to_price_lots: float = Field(alias="volumeToPriceLots", ge=0)
+    depth_truncated: bool = Field(alias="depthTruncated")
 
 
 class Flag(ContractModel):

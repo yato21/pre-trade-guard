@@ -452,4 +452,7 @@ def _alternative_model(alternative: Alternative | None) -> AlternativeModel | No
         horizonMinutes=alternative.horizon_minutes,
         gridSize=alternative.grid_size,
         estimated=alternative.estimated,
+        queueAheadLots=float(alternative.queue_ahead_lots),
+        volumeToPriceLots=float(alternative.volume_to_price_lots),
+        depthTruncated=alternative.depth_truncated,
     )

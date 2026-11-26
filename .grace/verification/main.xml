@@ -88,6 +88,7 @@
       <Scenario>Вероятность считается по неперекрывающимся окнам, пустые свечи дают ноль и отсутствие альтернативы</Scenario>
       <Scenario>Дрейф интерполируется по таблице и продолжается с наклоном за десять тиков</Scenario>
       <Scenario>Сетка уважает limitUp и limitDown, p* детерминирован, estimated выставлен</Scenario>
+      <Scenario>Факты стакана: объём ровно по цене идёт в очередь, объём лучше цены — в путь до неё, усечение помечается</Scenario>
       <TestFiles>
         <File>backend/tests/test_alternatives.py</File>
       </TestFiles>
@@ -156,6 +157,7 @@
       <Scenario>Повтор после ошибки отправки использует тот же idempotencyKey, поздний ответ не делает форму checked</Scenario>
       <Scenario>Состояния checking, error и sent показывают skeleton, сообщение и orderId</Scenario>
       <Scenario>Карточка не выводит вероятность исполнения процентом: число скрыто до калибровки (ADR-0005, C-007)</Scenario>
+      <Scenario>Карточка показывает объёмы стакана в лотах и предупреждает, когда видны не все уровни</Scenario>
       <TestFiles>
         <File>frontend/src/App.test.tsx</File>
         <File>frontend/src/components/CheckCard/CheckCard.test.tsx</File>
