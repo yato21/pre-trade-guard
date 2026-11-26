@@ -9,13 +9,14 @@
 # END_MODULE_CONTRACT
 #
 # START_MODULE_MAP
-#   NarrativeResult - текст карточки, признак деградации, источники и метрики времени
+#   NarrativeResult - текст карточки, признак деградации, источники, метрики времени и отклонённые числа
 #   ToolResult - результат вызова инструмента: данные и признак попадания в кеш
 #   ToolExecutor - тип исполнителя инструмента, передаваемого в цикл
 #   MAX_MODEL_CALLS - предел обращений к модели за один текст
 #   MAX_TOOL_CALLS_PER_CALL - предел вызовов инструментов в одном ответе модели
 #   SYSTEM_PROMPT - системная инструкция оркестратора
 #   NUMBER_PATTERN - шаблон числа в тексте для сверки с расчётом
+#   META_KEYS - метаполя ответа, чьи цифры не считаются числами расчёта
 #   log - логгер оркестратора: отказ инструмента, отказ модели, отклонённые числа
 #   numbers_in_text - нормализованные числа, которые видит клиент
 #   numbers_in_payload - все числа, которые есть в ответе расчёта
@@ -64,7 +65,11 @@ SYSTEM_PROMPT = (
 )
 
 # Числа в тексте и в расчёте сравниваются в нормализованном виде: «1 234,50» и «1234.5» — одно число.
-NUMBER_PATTERN = re.compile(r"\d[\d\s]*(?:[.,]\d+)?")
+# Разделитель разрядов — пробел между группами по три цифры: «1 000» это одно число,
+# а «40 180» как два числа не разбирается. Знак захватываем, чтобы не терять минус.
+NUMBER_PATTERN = re.compile(r"[-\u2212+]?\d+(?:[ \u00a0\u202f]\d{3})*(?:[.,]\d+)?")
+# Метаполя не участвуют в проверке: иначе «2026» из даты и цифры из UUID становятся законными.
+META_KEYS = frozenset({"requestId", "latencyMs", "snapshotAt", "sources", "warnings"})
 
 
 @dataclass(frozen=True)
@@ -89,15 +94,19 @@ class NarrativeResult:
     elapsed_ms: float | None = None
     model_calls: int = 0
     reason: str | None = None
+    request_id: str | None = None
+    # Числа из текста модели, которых нет в расчёте: нужны для разбора, в контракт не идут.
+    invented_numbers: list[str] = field(default_factory=list)
 
 
 def _normalise_number(raw: str) -> str:
-    # Разделители разрядов бывают обычным пробелом, неразрывным и узким неразрывным:
-    # снимаем любые пробельные символы, иначе «1 000» не совпадёт с «1000» из расчёта.
-    cleaned = re.sub(r"\s+", "", raw).replace(",", ".")
+    # Разделители разрядов бывают обычным пробелом, неразрывным и узким неразрывным.
+    cleaned = re.sub(r"[ \u00a0\u202f]", "", raw.replace("\u2212", "-")).replace(",", ".")
     if "." in cleaned:
         cleaned = cleaned.rstrip("0").rstrip(".")
-    return cleaned or "0"
+    # Знак не проверяем осознанно: ворота ловят выдуманные значения, а не путаницу знаков.
+    # Проверка знака — отдельная задача качества текста, и в шаблоне она не решается.
+    return cleaned.lstrip("-") or "0"
 
 
 def numbers_in_text(text: str) -> set[str]:
@@ -106,12 +115,14 @@ def numbers_in_text(text: str) -> set[str]:
 
 
 def numbers_in_payload(payload: Any) -> set[str]:
-    """Все числа, которые есть в ответе расчёта: любые вложенные значения."""
+    """Числа ответа расчёта без метаполей: идентификаторы и метки времени числа не разрешают."""
     found: set[str] = set()
 
     def walk(node: Any) -> None:
         if isinstance(node, Mapping):
-            for value in node.values():
+            for key, value in node.items():
+                if key in META_KEYS:
+                    continue
                 walk(value)
         elif isinstance(node, (list, tuple)):
             for value in node:
@@ -154,11 +165,13 @@ def template_text(payload: Mapping[str, Any]) -> str:
     return " ".join(parts)
 
 
-def _sources_entry(tool: str, cached: bool) -> dict[str, Any]:
+def _sources_entry(tool: str, cached: bool, error: bool = False) -> dict[str, Any]:
+    """Запись источника: отказ отличается от успешного вызова признаком ошибки."""
     return {
         "tool": tool,
         "at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "cached": cached,
+        "error": error,
     }
 
 
@@ -195,6 +208,7 @@ async def run_narrative(
     available_tools: Sequence[str] | None = None,
 ) -> NarrativeResult:
     started = time.monotonic()
+    request_id = str(payload.get("requestId") or "") or None
     if llm is None:
         # Модель не настроена: это штатный путь, карточка собирается шаблоном.
         return NarrativeResult(
@@ -202,8 +216,11 @@ async def run_narrative(
             degraded=True,
             elapsed_ms=0.0,
             reason="disabled",
+            request_id=request_id,
         )
     sources: list[dict[str, Any]] = []
+    # Числа считаются только по ответу расчёта. Данные, которые модель добирает инструментами,
+    # в набор не входят: иначе проверка разрешала бы любые числа, пришедшие извне расчёта.
     allowed_numbers = numbers_in_payload(payload)
     tools = catalog_declarations()
     if available_tools is not None:
@@ -245,10 +262,17 @@ async def run_narrative(
                     "tool_calls": response.tool_calls,
                 }
             )
-            for call in response.tool_calls[:MAX_TOOL_CALLS_PER_CALL]:
+            for index, call in enumerate(response.tool_calls):
                 name = str((call.get("function") or {}).get("name") or "")
                 arguments = (call.get("function") or {}).get("arguments")
                 call_id = str(call.get("id") or "")
+                if index >= MAX_TOOL_CALLS_PER_CALL:
+                    # На каждый вызов из ответа модели обязан быть ответ, иначе строгий
+                    # провайдер отклонит следующий запрос как несогласованный.
+                    messages.append(
+                        _tool_message(call_id, name, {"error": "Слишком много вызовов в одном ответе"})
+                    )
+                    continue
                 signature = f"{name}:{json.dumps(arguments, sort_keys=True, default=str)}"
                 if signature in executed:
                     messages.append(
@@ -258,14 +282,14 @@ async def run_narrative(
                 try:
                     checked = validate_call(name, arguments)
                 except CatalogError as error:
-                    sources.append(_sources_entry(name or "unknown", False))
+                    sources.append(_sources_entry(name or "unknown", False, error=True))
                     messages.append(_tool_message(call_id, name, {"error": str(error)}))
                     continue
                 executed.add(signature)
                 try:
                     result = await call_tool(name, checked)
                 except Exception as error:  # noqa: BLE001 - ошибка инструмента уходит модели текстом
-                    sources.append(_sources_entry(name, False))
+                    sources.append(_sources_entry(name, False, error=True))
                     log.warning("orchestrator_tool_error", tool=name, error=str(error)[:200])
                     messages.append(
                         _tool_message(call_id, name, {"error": f"Инструмент вернул ошибку: {error}"})
@@ -282,6 +306,7 @@ async def run_narrative(
             ttft_ms=ttft_ms,
             elapsed_ms=(time.monotonic() - started) * 1000,
             model_calls=model_calls,
+            request_id=request_id,
             reason=f"model:{type(error).__name__}",
         )
     except Exception as error:  # noqa: BLE001 - текст карточки не должен падать из-за клиента модели
@@ -293,6 +318,7 @@ async def run_narrative(
             ttft_ms=ttft_ms,
             elapsed_ms=(time.monotonic() - started) * 1000,
             model_calls=model_calls,
+            request_id=request_id,
             reason=f"unexpected:{type(error).__name__}",
         )
 
@@ -305,6 +331,7 @@ async def run_narrative(
             ttft_ms=ttft_ms,
             elapsed_ms=(time.monotonic() - started) * 1000,
             model_calls=model_calls,
+            request_id=request_id,
             reason="empty",
         )
 
@@ -318,7 +345,9 @@ async def run_narrative(
             ttft_ms=ttft_ms,
             elapsed_ms=(time.monotonic() - started) * 1000,
             model_calls=model_calls,
+            request_id=request_id,
             reason="numbers",
+            invented_numbers=invented,
         )
 
     return NarrativeResult(
@@ -328,4 +357,5 @@ async def run_narrative(
         ttft_ms=ttft_ms,
         elapsed_ms=(time.monotonic() - started) * 1000,
         model_calls=model_calls,
+        request_id=request_id,
     )

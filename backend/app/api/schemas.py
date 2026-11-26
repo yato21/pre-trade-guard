@@ -26,6 +26,7 @@
 #   Alternative - альтернативная цена с вероятностью исполнения
 #   Flag - флаг проверки с числами и источниками
 #   NarrativeResponse - ответ отдельного запроса за текстом карточки
+#   NarrativeSource - источник текста с признаком отказа инструмента
 #   CheckResponse - полный ответ контракта
 #   ErrorDetail - тело ошибки с кодом
 #   ErrorEnvelope - конверт ошибки
@@ -207,12 +208,22 @@ class Flag(ContractModel):
     estimated: bool
 
 
+class NarrativeSource(ContractModel):
+    """Источник текста карточки: тот же вызов, но с признаком отказа."""
+
+    tool: str = Field(min_length=1)
+    at: str
+    cached: bool
+    error: bool = False
+
+
 class NarrativeResponse(ContractModel):
     contract_version: Literal[1] = Field(alias="contractVersion")
     request_id: str = Field(alias="requestId", min_length=1)
     text: str = Field(min_length=1)
     degraded: bool
-    sources: list[SourceRecord]
+    reason: str | None = None
+    sources: list[NarrativeSource]
     ttft_ms: float | None = Field(alias="ttftMs", default=None, ge=0)
     elapsed_ms: float | None = Field(alias="elapsedMs", default=None, ge=0)
 

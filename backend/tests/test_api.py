@@ -13,6 +13,7 @@ from app.api.contract_schema import load_schema, validate
 from app.main import create_app
 from app.mcp.client import MCPTimeout, MCPUnavailable, ToolResult
 from app.service.check_service import CheckService
+from fakes.llm import FakeLLM, FakeLLMResponse
 
 
 def q(units: str, nano: int = 0) -> dict[str, str | int]:
@@ -342,25 +343,13 @@ async def call_narrative(app, body: dict[str, Any]) -> Any:
         return await http_client.post("/check/narrative", json=body)
 
 
-def narrative_llm(*responses: Any):
+def narrative_llm(*responses: Any) -> FakeLLM:
     """Двойник модели для маршрута текста."""
-    import sys
-    from pathlib import Path
-
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from fakes.llm import FakeLLM  # noqa: PLC0415
-
     return FakeLLM(responses=list(responses))
 
 
 async def test_narrative_returns_model_text_with_sources(app_with) -> None:
     """Текст приходит отдельным запросом, а вызовы инструментов видны в источниках."""
-    import sys
-    from pathlib import Path
-
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from fakes.llm import FakeLLMResponse  # noqa: PLC0415
-
     app_with.state.llm_client = narrative_llm(
         FakeLLMResponse(
             content=None,
@@ -405,12 +394,6 @@ async def test_narrative_without_model_gives_template(app_with) -> None:
 
 async def test_narrative_rejects_invented_numbers(app_with) -> None:
     """Число, которого нет в расчёте, отменяет текст модели: клиент получает шаблон."""
-    import sys
-    from pathlib import Path
-
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from fakes.llm import FakeLLMResponse  # noqa: PLC0415
-
     app_with.state.llm_client = narrative_llm(
         FakeLLMResponse(content="Заявка исполнится с вероятностью 87 процентов.")
     )
@@ -431,3 +414,32 @@ async def test_narrative_survives_model_error(app_with) -> None:
 
     assert response.status_code == 200, response.text
     assert response.json()["degraded"] is True
+
+
+async def test_narrative_survives_broken_timeout_setting(app_with, monkeypatch) -> None:
+    """Мусор в LLM_TIMEOUT не превращает отказ модели в 500: маршрут передаёт дефолт.
+
+    Фабрика клиента подменяется: тест проверяет проводку, а не создаёт настоящий клиент
+    (иначе привязка логгера ломает тесты перехвата логов в соседнем файле).
+    """
+    from app.api import routes
+    from app.llm.client import DEFAULT_TIMEOUT_SECONDS
+
+    seen: dict[str, Any] = {}
+
+    def factory(**kwargs: Any) -> None:
+        seen.update(kwargs)
+        return None
+
+    monkeypatch.setattr(routes, "create_llm_client", factory)
+    monkeypatch.setenv("LLM_TIMEOUT", "пять секунд")
+    monkeypatch.setenv("LLM_BASE_URL", "https://example.invalid/v1")
+    monkeypatch.setenv("LLM_MODEL", "test-model")
+    if hasattr(app_with.state, "llm_client"):
+        del app_with.state.llm_client
+
+    response = await call_narrative(app_with, request_body())
+
+    assert response.status_code == 200, response.text
+    assert response.json()["degraded"] is True
+    assert seen["timeout_seconds"] == DEFAULT_TIMEOUT_SECONDS, "опечатка даёт значение по умолчанию"

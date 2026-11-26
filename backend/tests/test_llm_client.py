@@ -795,3 +795,41 @@ async def test_stream_reads_error_body_before_raising() -> None:
         await client.complete([{"role": "user", "content": "Hi"}], stream=True)
 
     assert "Rate Limit" in str(error.value)
+
+
+@pytest.mark.asyncio
+async def test_stream_does_not_double_identifier_and_name() -> None:
+    """Повторяющиеся id, type и name в дельтах не удваиваются, а аргументы дописываются."""
+    handler = lambda request: sse(  # noqa: E731
+        json.dumps({"choices": [{"delta": {"tool_calls": [
+            {"index": 0, "id": "call_7", "type": "function",
+             "function": {"name": "get_orderbook", "arguments": "{\"ticker\""}}]}}]}),
+        json.dumps({"choices": [{"delta": {"tool_calls": [
+            {"index": 0, "id": "call_7", "type": "function",
+             "function": {"name": "get_orderbook", "arguments": ": \"SBER\"}"}}]}}]}),
+        json.dumps({"choices": [{"delta": {}, "finish_reason": "tool_calls"}]}),
+        "[DONE]",
+    )
+    client = make_client(handler)
+
+    response = await client.complete([{"role": "user", "content": "Hi"}], stream=True)
+
+    call = response.tool_calls[0]
+    assert call["id"] == "call_7", "идентификатор не должен склеиваться сам с собой"
+    assert call["type"] == "function"
+    assert call["function"]["name"] == "get_orderbook"
+    assert call["function"]["arguments"] == {"ticker": "SBER"}
+
+
+@pytest.mark.asyncio
+async def test_stream_parses_tail_without_trailing_newline() -> None:
+    """Последний фрагмент без перевода строки не теряется и не выглядит обрывом."""
+    body = 'data: {"choices": [{"delta": {"content": "хвост"}, "finish_reason": "stop"}]}'
+    client = make_client(lambda request: httpx.Response(
+        200, content=body.encode("utf-8"), headers={"content-type": "text/event-stream"}))
+
+    response = await client.complete([{"role": "user", "content": "Hi"}], stream=True)
+
+    assert response.content == "хвост"
+    assert response.finish_reason == "stop"
+    assert response.ttft_ms is not None

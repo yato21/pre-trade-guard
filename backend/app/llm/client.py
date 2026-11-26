@@ -2,7 +2,7 @@
 #   PURPOSE: Асинхронный адаптер OpenAI-совместимого LLM API: один вызов complete()
 #     возвращает ответ ассистента с текстом и tool_calls; конфиг из окружения;
 #     типизированные ошибки; детерминированный фейк для тестов.
-#   SCOPE: complete(), разбор ответа и ошибок, чтение конфигурации, FakeLLM.
+#   SCOPE: complete() с потоком, разбор ответа и ошибок, чтение конфигурации и таймаута.
 #     Оркестрация, системный промпт, исполнение инструментов, проверка чисел
 #     и шаблонный фолбэк — вне адаптера.
 #   DEPENDS: none
@@ -19,6 +19,7 @@
 #   LLMAuthenticationError - ошибка аутентификации (401)
 #   LLMValidationError - ошибка валидации запроса (400)
 #   LLMConfigError - неполная или некорректная конфигурация клиента
+#   parse_timeout - разбор таймаута из строки с безопасным значением по умолчанию
 #   DEFAULT_TIMEOUT_SECONDS - таймаут вызова по умолчанию
 #   LLMClient - асинхронный клиент chat/completions с поддержкой инструментов
 #   create_llm_client - клиент с явными параметрами или из окружения
@@ -124,8 +125,12 @@ class LLMConfigError(LLMError):
 # ── Конфигурация ──────────────────────────────────────────────────────────
 
 
-def _env_timeout(value: str | None) -> float:
-    """Разобрать LLM_TIMEOUT, не роняя приложение из-за опечатки."""
+def parse_timeout(value: str | None) -> float:
+    """Разобрать таймаут из окружения, не роняя приложение из-за опечатки.
+
+    Мусор и неположительные значения дают значение по умолчанию: настройка не должна
+    превращать отказ модели в 500, потому что по спеке любой сбой даёт шаблон.
+    """
     if not value:
         return DEFAULT_TIMEOUT_SECONDS
     try:
@@ -140,7 +145,7 @@ def _config_from_env() -> tuple[str | None, str | None, float, str | None]:
     return (
         os.environ.get("LLM_BASE_URL") or None,
         os.environ.get("LLM_MODEL") or None,
-        _env_timeout(os.environ.get("LLM_TIMEOUT")),
+        parse_timeout(os.environ.get("LLM_TIMEOUT")),
         os.environ.get("LLM_API_KEY"),
     )
 
@@ -337,11 +342,45 @@ class LLMClient:
         started = time.monotonic()
         content_parts: list[str] = []
         tool_fragments: dict[int, dict[str, Any]] = {}
-        finish_reason: str | None = None
-        usage: dict[str, Any] | None = None
-        ttft_ms: float | None = None
-        finished = False
-        protocol_error: LLMProtocolError | None = None
+        state: dict[str, Any] = {
+            "finished": False,
+            "finish_reason": None,
+            "usage": None,
+            "ttft_ms": None,
+            "protocol_error": None,
+        }
+
+        def apply_line(raw_line: str) -> None:
+            """Разобрать одну строку потока: вызывается и для хвоста без перевода строки."""
+            line = raw_line.strip()
+            if not line.startswith("data:"):
+                return
+            data = line[len("data:") :].strip()
+            if data == "[DONE]":
+                state["finished"] = True
+                return
+            try:
+                parsed = self._parse_chunk(data)
+            except LLMProtocolError as error:
+                # Не бросаем сразу: сначала дочитываем поток, иначе не закрыть генератор.
+                state["protocol_error"] = error
+                state["finished"] = True
+                return
+            choices = parsed.get("choices") or []
+            if choices:
+                choice = choices[0] if isinstance(choices[0], dict) else {}
+                delta = choice.get("delta") or {}
+                piece = delta.get("content")
+                if isinstance(piece, str) and piece:
+                    if state["ttft_ms"] is None:
+                        state["ttft_ms"] = (time.monotonic() - started) * 1000
+                    content_parts.append(piece)
+                self._accumulate_tool_calls(tool_fragments, delta.get("tool_calls"))
+                reason = choice.get("finish_reason")
+                if isinstance(reason, str):
+                    state["finish_reason"] = reason
+            if isinstance(parsed.get("usage"), dict):
+                state["usage"] = parsed["usage"]
 
         async with self._http_client.stream("POST", url, json=dict(payload)) as response:
             if response.status_code >= 400:
@@ -349,59 +388,33 @@ class LLMClient:
                 # и типизированная ошибка подменяется ошибкой чтения.
                 await response.aread()
             self._raise_for_status(response)
-            # Читаем байты и режем строки сами: вложенные генераторы httpx при раннем
-            # выходе остаются незакрытыми, а мы всё равно должны дочитать поток до конца.
             buffer = ""
             async for chunk in response.aiter_bytes():
-                if finished:
+                if state["finished"]:
                     continue
                 buffer += chunk.decode("utf-8", errors="replace")
                 while "\n" in buffer:
                     raw_line, buffer = buffer.split("\n", 1)
-                    line = raw_line.strip()
-                    if not line.startswith("data:"):
-                        continue
-                    data = line[len("data:") :].strip()
-                    if data == "[DONE]":
-                        finished = True
-                        continue
-                    try:
-                        parsed = self._parse_chunk(data)
-                    except LLMProtocolError as error:
-                        # Не бросаем сразу: сначала дочитываем поток, иначе не закрыть генератор.
-                        protocol_error = error
-                        finished = True
-                        continue
-                    choices = parsed.get("choices") or []
-                    if choices:
-                        choice = choices[0] if isinstance(choices[0], dict) else {}
-                        delta = choice.get("delta") or {}
-                        piece = delta.get("content")
-                        if isinstance(piece, str) and piece:
-                            if ttft_ms is None:
-                                ttft_ms = (time.monotonic() - started) * 1000
-                            content_parts.append(piece)
-                        self._accumulate_tool_calls(tool_fragments, delta.get("tool_calls"))
-                        reason = choice.get("finish_reason")
-                        if isinstance(reason, str):
-                            finish_reason = reason
-                    if isinstance(parsed.get("usage"), dict):
-                        usage = parsed["usage"]
+                    apply_line(raw_line)
+            # Последний фрагмент может прийти без завершающего перевода строки.
+            if buffer.strip() and not state["finished"]:
+                apply_line(buffer)
 
-        if protocol_error is not None:
-            log.warning("llm_error", kind="protocol", detail=str(protocol_error)[:200])
-            raise protocol_error
+        if state["protocol_error"] is not None:
+            error = state["protocol_error"]
+            log.warning("llm_error", kind="protocol", detail=str(error)[:200])
+            raise error
 
-        if finish_reason is None and not finished:
+        if state["finish_reason"] is None and not state["finished"]:
             log.warning("llm_error", kind="protocol", detail="stream ended without finish")
             raise LLMProtocolError("Поток LLM оборван без признака завершения")
 
         return LLMResponse(
             content="".join(content_parts) if content_parts else None,
             tool_calls=self._parse_tool_calls(self._collect_tool_calls(tool_fragments)),
-            finish_reason=finish_reason,
-            usage=self._validate_usage(usage),
-            ttft_ms=ttft_ms,
+            finish_reason=state["finish_reason"],
+            usage=self._validate_usage(state["usage"]),
+            ttft_ms=state["ttft_ms"],
         )
 
     def _parse_chunk(self, data: str) -> dict[str, Any]:
@@ -428,14 +441,16 @@ class LLMClient:
             slot = fragments.setdefault(
                 position, {"id": "", "type": "", "name": "", "arguments": ""}
             )
-            if isinstance(raw_call.get("id"), str):
-                slot["id"] += raw_call["id"]
-            if isinstance(raw_call.get("type"), str):
-                slot["type"] += raw_call["type"]
+            # Провайдер может повторить идентификатор и имя в каждой дельте: дописывать
+            # их нельзя, иначе получится «call_7call_7» и вызов уйдёт в отказ каталога.
+            if isinstance(raw_call.get("id"), str) and not slot["id"]:
+                slot["id"] = raw_call["id"]
+            if isinstance(raw_call.get("type"), str) and not slot["type"]:
+                slot["type"] = raw_call["type"]
             function = raw_call.get("function")
             if isinstance(function, dict):
-                if isinstance(function.get("name"), str):
-                    slot["name"] += function["name"]
+                if isinstance(function.get("name"), str) and not slot["name"]:
+                    slot["name"] = function["name"]
                 if isinstance(function.get("arguments"), str):
                     slot["arguments"] += function["arguments"]
 

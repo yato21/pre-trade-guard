@@ -24,6 +24,16 @@
         <File>backend/tests/test_llm_orchestrator.py</File>
       </TestFiles>
     </V-M-LLM-ORCHESTRATOR>
+    <V-M-LLM-CATALOG>
+      <Priority>critical</Priority>
+      <Command>cd backend &amp;&amp; pytest -q tests/test_llm_orchestrator.py</Command>
+      <Scenario>Каталог не длиннее двадцати инструментов и содержит только read-only: имена сверяются с запрещёнными действиями при импорте и тестом</Scenario>
+      <Scenario>Выбор модели проверяется до исполнения: инструмент вне каталога, лишнее поле, неверный тип и отсутствие обязательного поля отклоняются</Scenario>
+      <Scenario>Объявления инструментов пригодны для запроса к модели: тип функции, непустое описание, схема объекта с запретом лишних полей</Scenario>
+      <TestFiles>
+        <File>backend/tests/test_llm_orchestrator.py</File>
+      </TestFiles>
+    </V-M-LLM-CATALOG>
     <V-M-MCP-CLIENT>
       <Priority>critical</Priority>
       <Command>cd backend &amp;&amp; pytest -q tests/test_mcp_client.py</Command>

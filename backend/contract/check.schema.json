@@ -39,6 +39,17 @@
       "type": "string",
       "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
     },
+    "NarrativeSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tool", "at", "cached"],
+      "properties": {
+        "tool": { "type": "string", "minLength": 1 },
+        "at": { "$ref": "#/$defs/Timestamp" },
+        "cached": { "type": "boolean" },
+        "error": { "type": "boolean" }
+      }
+    },
     "NarrativeResponse": {
       "type": "object",
       "additionalProperties": false,
@@ -48,7 +59,8 @@
         "requestId": { "type": "string", "minLength": 1 },
         "text": { "type": "string", "minLength": 1 },
         "degraded": { "type": "boolean" },
-        "sources": { "type": "array", "items": { "$ref": "#/$defs/SourceRecord" } },
+        "reason": { "type": ["string", "null"] },
+        "sources": { "type": "array", "items": { "$ref": "#/$defs/NarrativeSource" } },
         "ttftMs": { "type": ["number", "null"], "minimum": 0 },
         "elapsedMs": { "type": ["number", "null"], "minimum": 0 }
       }

@@ -8,6 +8,10 @@
       <Summary>Ограниченный цикл «план — инструменты — текст»: каталог read-only инструментов MCP, проверка чисел кодом, шаблонный фолбэк без повторов</Summary>
       <Path>backend/app/llm/orchestrator.py</Path>
     </M-LLM-ORCHESTRATOR>
+    <M-LLM-CATALOG>
+      <Summary>Белый список read-only инструментов MCP: описания, схемы аргументов и проверка вызова до исполнения</Summary>
+      <Path>backend/app/llm/catalog.py</Path>
+    </M-LLM-CATALOG>
     <M-MCP-CLIENT>
       <Summary>Клиент T-Invest MCP: вызов инструментов, кэш TTL, таймауты, разбор JSON и SSE</Summary>
       <Path>backend/app/mcp/client.py</Path>

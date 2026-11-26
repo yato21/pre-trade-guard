@@ -5,6 +5,7 @@
       <Owns>
         <V-M-LLM-CLIENT />
         <V-M-LLM-ORCHESTRATOR />
+        <V-M-LLM-CATALOG />
         <V-M-MCP-CLIENT />
         <V-M-ORDERBOOK-STORE />
         <V-M-ORDERBOOK-COLLECTOR />

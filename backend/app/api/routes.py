@@ -35,10 +35,10 @@ import uuid
 import structlog
 
 from app.api.contract_schema import ContractViolation, load_schema, validate_or_raise
-from app.api.schemas import CheckRequest, CheckResponse, NarrativeResponse, SourceRecord
+from app.api.schemas import CheckRequest, CheckResponse, NarrativeResponse, NarrativeSource
 from app.orders.send import ORDER_SCHEMA, OrderRequest, OrderResponse, OrderSender
 from app.service.check_service import CheckService
-from app.llm.client import create_llm_client
+from app.llm.client import create_llm_client, parse_timeout
 from app.config import REPO_ROOT, load_env_file
 from app.mcp.client import MCPError, MCPTimeout, MCPUnavailable
 from app.service.errors import ApiError, InternalFailure, McpDown, McpTimedOut
@@ -58,11 +58,11 @@ def llm_client(app: Any) -> Any:
         return app.state.llm_client
     env: dict[str, str] = dict(load_env_file(REPO_ROOT / ".env"))
     env.update(os.environ)
-    timeout = env.get("LLM_TIMEOUT")
     client = create_llm_client(
         base_url=env.get("LLM_BASE_URL"),
         model=env.get("LLM_MODEL"),
-        timeout_seconds=float(timeout) if timeout else None,
+        # Разбор таймаута — в адаптере: опечатка в настройке не должна давать 500.
+        timeout_seconds=parse_timeout(env.get("LLM_TIMEOUT")),
         api_key=env.get("LLM_API_KEY"),
     )
     app.state.llm_client = client
@@ -106,10 +106,11 @@ async def narrative(request: CheckRequest, http_request: Request) -> NarrativeRe
     result = await service.narrative(request, llm_client(http_request.app))
     response = NarrativeResponse(
         contractVersion=1,
-        requestId=str(uuid.uuid4()),
+        requestId=result.request_id or str(uuid.uuid4()),
         text=result.text,
         degraded=result.degraded,
-        sources=[SourceRecord(**source) for source in result.sources],
+        reason=result.reason,
+        sources=[NarrativeSource(**source) for source in result.sources],
         ttftMs=result.ttft_ms,
         elapsedMs=result.elapsed_ms,
     )

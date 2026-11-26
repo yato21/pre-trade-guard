@@ -352,3 +352,54 @@ def test_separators_of_any_kind_do_not_create_invented_numbers() -> None:
 
     for written in ("1000", "1 000", "1\u00a0000", "1\u202f000"):
         assert numbers_in_text(written) <= numbers_in_payload(payload), written
+
+
+def test_negative_numbers_are_not_invented() -> None:
+    """Минус перед числом не делает его выдуманным: знак не проверяется осознанно."""
+    from app.llm.orchestrator import numbers_in_payload
+
+    payload = {"execution": {"totalBps": -3.5}}
+
+    for written in ("-3.5", "\u22123.5", "3.5", "-3,5"):
+        assert numbers_in_text(written) <= numbers_in_payload(payload), written
+
+
+def test_meta_fields_do_not_license_numbers() -> None:
+    """Идентификаторы и метки времени не дают права писать их цифры в тексте."""
+    from app.llm.orchestrator import numbers_in_payload
+
+    payload = {
+        "requestId": "7f1c2c9e-1a44-4b8e-9f3f-2d5a1c0b9e11",
+        "latencyMs": 429,
+        "snapshotAt": "2026-11-17T09:30:00Z",
+        "sources": [{"tool": "invest_get_orderbook", "at": "2026-11-17T09:30:00Z", "cached": False}],
+        "execution": {"totalBps": 22.4},
+    }
+
+    allowed = numbers_in_payload(payload)
+
+    assert "22.4" in allowed
+    assert "2026" not in allowed, "год из метки времени не должен становиться законным числом"
+    assert "429" not in allowed, "задержка ответа — не число расчёта"
+    assert not any("7" in value and len(value) > 4 for value in allowed), "цифры UUID не в счёт"
+
+
+def test_thousands_grouping_is_not_read_as_decimal() -> None:
+    """«1 500» — полторы тысячи, а не полтора: иначе проверка пропускает ошибку."""
+    from app.llm.orchestrator import numbers_in_payload
+
+    payload = {"order": {"quantity": 1500}}
+
+    assert numbers_in_text("1 500 лотов") <= numbers_in_payload(payload)
+    assert "1500" in numbers_in_text("1\u202f500 лотов")
+
+
+def test_parse_timeout_survives_garbage() -> None:
+    """Опечатка в LLM_TIMEOUT не должна ронять запрос: значение по умолчанию."""
+    from app.llm.client import DEFAULT_TIMEOUT_SECONDS, parse_timeout
+
+    assert parse_timeout("7.5") == 7.5
+    assert parse_timeout("пять") == DEFAULT_TIMEOUT_SECONDS
+    assert parse_timeout("") == DEFAULT_TIMEOUT_SECONDS
+    assert parse_timeout(None) == DEFAULT_TIMEOUT_SECONDS
+    assert parse_timeout("-1") == DEFAULT_TIMEOUT_SECONDS
