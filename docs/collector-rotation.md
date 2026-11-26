@@ -4,52 +4,60 @@
 
 Сервер сборщика держит только буфер: полная база перед ротацией выгружается на рабочую машину
 ([ADR-0013](decisions/0013-server-buffer.md)). Автоматизации нет — процедуру выполняет оператор
-или агент по шагам ниже. **Удалять на сервере можно только после шага 5.**
+или агент по шагам ниже. **Удалять на сервере можно только после шага 4.**
 
 ## Чек-лист
 
 ```bash
-# 1. процесс есть
-pgrep -af "[t]ools.collector"
+SSH='ssh hostzcx@141.8.192.231'
+ARCHIVE=".backups/$(date +%F)"
 
-# 2. остановить и снять keepalive с cron, чтобы не поднялся в середине копирования
-pkill -f "[t]ools.collector"
-crontab -l > /tmp/cron.bak
-crontab -l | grep -v keepalive.sh | crontab -
+# 1. процесс есть — на сервере
+$SSH 'pgrep -af "[t]ools.collector"'
+
+# 2. остановить сборщик и снять keepalive с cron — тоже на сервере,
+#    иначе процесс продолжит писать, пока шаг 3 копирует, и шаг 5 удалит базу под ним
+$SSH 'pkill -f "[t]ools.collector"; crontab -l > /tmp/cron.bak; crontab -l | grep -v keepalive.sh | crontab -'
 
 # 3. забрать файлы к себе
-mkdir -p .backups/$(date +%F)
-scp hostzcx@141.8.192.231:~/pretrade/orderbook.sqlite* .backups/$(date +%F)/
+mkdir -p "$ARCHIVE"
+scp hostzcx@141.8.192.231:~/pretrade/orderbook.sqlite* "$ARCHIVE"/
 
-# 4. сверить sha256 (файл и wal) и проверить копию
-sha256sum .backups/$(date +%F)/orderbook.sqlite*
-python3 -c "import sqlite3,sys;c=sqlite3.connect(f'file:{sys.argv[1]}?mode=ro',uri=True);\
-print(c.execute('pragma quick_check').fetchone());\
-print(c.execute('select count(*), max(received_at) from snapshots').fetchone())" .backups/$(date +%F)/orderbook.sqlite
+# 4. сверить sha256 и проверить копию
+sha256sum "$ARCHIVE"/orderbook.sqlite*
+python3 - "$ARCHIVE/orderbook.sqlite" <<'PY'
+import sqlite3, sys
+c = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True)
+print("quick_check:", c.execute("PRAGMA quick_check").fetchone()[0])
+print("снимков, последний:", c.execute("select count(*), max(received_at) from snapshots").fetchone())
+PY
 
-# 5. ТОЛЬКО ЕСЛИ ХЕШИ И ПРОВЕРКА СОШЛИСЬ: заменить базу на пустой шаблон
-ssh hostzcx@141.8.192.231 'cd ~/pretrade && rm -f orderbook.sqlite*'
+# 5. ТОЛЬКО ЕСЛИ ШАГ 4 СОШЁЛСЯ: удалить на сервере и поставить пустой шаблон
+$SSH 'cd ~/pretrade && rm -f orderbook.sqlite orderbook.sqlite-wal orderbook.sqlite-shm'
 scp .backups/orderbook-empty.sqlite hostzcx@141.8.192.231:~/pretrade/orderbook.sqlite
 
 # 6. вернуть cron и поднять сборщик
-ssh hostzcx@141.8.192.231 'crontab /tmp/cron.bak && cd ~/pretrade && ./keepalive.sh'
-# через минуту: процесс жив, база открывается, last_received_at свежий (в торговые часы)
+$SSH 'crontab /tmp/cron.bak && cd ~/pretrade && ./keepalive.sh'
+# через минуту: процесс жив, база открывается; last_received_at свежий только в торговые часы
 ```
 
 ## Шаблон пустой базы
 
 `.backups/orderbook-empty.sqlite` — 36 КБ, `page_size=4096`, схема как у сборщика, `schema_version=1`.
 Готовый шаблон нужен потому, что SQLite 3.7.17 на сервере создаёт новый файл с 1 КБ страницами,
-а это вдвое больше объёма на тех же данных. Шаблон в git не хранится — он бинарный; если его нет,
-создать копию рабочей базы и очистить:
+а это вдвое больше объёма на тех же данных. В git шаблон не хранится — он бинарный; если его нет,
+собрать из свежего архива (`ARCHIVE` — как в шаге 3):
 
 ```bash
-python3 - <<'PY'
-import sqlite3, shutil
-shutil.copyfile(".backups/orderbook.sqlite", ".backups/orderbook-empty.sqlite")
+python3 - "$ARCHIVE/orderbook.sqlite" <<'PY'
+import sqlite3, shutil, sys
+shutil.copyfile(sys.argv[1], ".backups/orderbook-empty.sqlite")
 c = sqlite3.connect(".backups/orderbook-empty.sqlite")
-c.execute("DELETE FROM levels"); c.execute("DELETE FROM snapshots"); c.commit()
-c.execute("VACUUM"); c.close()
+c.execute("DELETE FROM levels")
+c.execute("DELETE FROM snapshots")
+c.commit()
+c.execute("VACUUM")
+c.close()
 PY
 ```
 
@@ -57,5 +65,5 @@ PY
 
 Выгрузка идёт на рабочую машину, которая не всегда включена; ошибка в автоматическом удалении
 необратима. Поэтому гарантия — на операторе: шаг 5 не выполняется, пока не сошлись хеши и
-`quick_check`. Защита от забывчивости — в C-010: сборщик останавливает запись на пороге размера
-и пишет ошибку, а не упирается молча в квоту.
+`quick_check`. Защита от забывчивости появится в C-010: сборщик **должен** останавливать запись
+на пороге размера и писать ошибку, а не упираться молча в квоту.
