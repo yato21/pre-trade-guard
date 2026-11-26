@@ -1,0 +1,190 @@
+<GraceChangePlan graceVersion="4.0" status="draft">
+  <C-013-DEPTH-FACTS>
+    <IntentSummary>
+      Добавить в альтернативу два факта из стакана — объём лотов на её цене и объём на пути до неё —
+      вместе с пометкой усечения, показать их в карточке, привести контракт и руководство по
+      интерфейсу в соответствие и записать в ADR, почему показываются факты, а не оценка исполнения.
+    </IntentSummary>
+
+    <BaselineAssertions>
+      <MustExist>
+        <Value>.grace/changes/active/C-013-DEPTH-FACTS/spec.xml</Value>
+        <Value>.grace/changes/active/C-013-DEPTH-FACTS/design-context.xml</Value>
+        <Value>backend/app/execution/alternatives.py</Value>
+        <Value>backend/app/api/schemas.py</Value>
+        <Value>backend/app/service/check_service.py</Value>
+        <Value>backend/contract/check.schema.json</Value>
+        <Value>backend/tests/test_alternatives.py</Value>
+        <Value>frontend/src/api/types.ts</Value>
+        <Value>frontend/src/components/CheckCard/sections/AlternativeSection.tsx</Value>
+        <Value>.grace/context/ux-guidelines.xml</Value>
+      </MustExist>
+      <MustContain>
+        <File>backend/contract/check.schema.json</File>
+        <Text>expectedFillProbability</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/execution/alternatives.py</File>
+        <Text>grid_prices</Text>
+      </MustContain>
+      <MustContain>
+        <File>.grace/context/ux-guidelines.xml</File>
+        <Text>Brier skill</Text>
+      </MustContain>
+    </BaselineAssertions>
+
+    <TargetAssertions>
+      <MustVerify>
+        <Module>M-EXECUTION-ALTERNATIVES</Module>
+        <Module>M-CHECK-API</Module>
+        <Module>M-CHECK-UI</Module>
+      </MustVerify>
+      <MustExist>
+        <Value>docs/decisions/0015-depth-facts.md</Value>
+        <Value>docs/evidence/C-013.md</Value>
+        <Value>backend/artifacts/latency-c013.json</Value>
+      </MustExist>
+      <MustContain>
+        <File>backend/contract/check.schema.json</File>
+        <Text>queueAheadLots</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/contract/check.schema.json</File>
+        <Text>volumeToPriceLots</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/execution/alternatives.py</File>
+        <Text>queue_ahead_lots</Text>
+      </MustContain>
+      <MustContain>
+        <File>frontend/src/components/CheckCard/sections/AlternativeSection.tsx</File>
+        <Text>depthTruncated</Text>
+      </MustContain>
+      <MustContain>
+        <File>docs/decisions/0015-depth-facts.md</File>
+        <Text>факты</Text>
+      </MustContain>
+      <MustNotContain>
+        <File>frontend/src/components/CheckCard/sections/AlternativeSection.tsx</File>
+        <Text>Вероятность исполнения</Text>
+      </MustNotContain>
+      <MustNotContain>
+        <File>.grace/context/ux-guidelines.xml</File>
+        <Text>пока Brier skill остаётся отрицательным</Text>
+      </MustNotContain>
+      <MustPassCommand>
+        <Command budgetSeconds="300">cd backend &amp;&amp; pytest -q</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="300">cd frontend &amp;&amp; npx vitest run</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+
+    <DurableScope>
+      <VerificationAnchors>
+        <V-M-EXECUTION-ALTERNATIVES />
+        <V-M-CHECK-UI />
+      </VerificationAnchors>
+      <ContextArtifacts>
+        <ContextArtifact>ux-guidelines.xml</ContextArtifact>
+      </ContextArtifacts>
+    </DurableScope>
+
+    <ObservedWriteScope>
+      <File>backend/app/execution/alternatives.py</File>
+      <File>backend/app/api/schemas.py</File>
+      <File>backend/app/service/check_service.py</File>
+      <File>backend/contract/check.schema.json</File>
+      <File>backend/tests/test_alternatives.py</File>
+      <File>backend/tests/test_contract.py</File>
+      <File>backend/artifacts/latency-c013.json</File>
+      <File>frontend/src/api/types.ts</File>
+      <File>frontend/src/components/CheckCard/sections/AlternativeSection.tsx</File>
+      <File>frontend/src/components/CheckCard/CheckCard.test.tsx</File>
+      <File>frontend/src/test/fixtures/check.ts</File>
+      <File>docs/decisions/0015-depth-facts.md</File>
+      <File>docs/evidence/C-013.md</File>
+      <File>docs/state.md</File>
+      <File>docs/roadmap.md</File>
+      <File>docs/board.md</File>
+      <File>.grace/context/ux-guidelines.xml</File>
+      <File>.grace/verification/main.xml</File>
+    </ObservedWriteScope>
+
+    <ImplementationPlan>
+      <T-001>
+        <Title>Расчёт фактов стакана</Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>Функция расчёта принимает снимок стакана, сторону и цену и возвращает три значения: объём на цене, объём на пути до цены, признак усечения.</Criterion>
+          <Criterion>Объём на цене — уровни ровно по этой цене; объём на пути — уровни строго лучше цены; уровни хуже цены не учитываются; двойного счёта нет.</Criterion>
+          <Criterion>Сторона учитывается: покупка смотрит на биды, продажа — на аски.</Criterion>
+          <Criterion>Отсутствие уровня по цене даёт нулевой объём на цене, а не ошибку.</Criterion>
+          <Criterion>Усечение истинно, если видимые уровни нужной стороны кончились, не дойдя до цены; ложно, если до цены дошли.</Criterion>
+          <Criterion>Оценок исполнения, порогов и процентов покрытия функция не возвращает.</Criterion>
+          <Criterion>У функции есть контракт и запись в карте модуля; тесты покрывают очередь, путь, отсутствие уровня, оба случая усечения и сторону.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_alternatives.py</Command>
+        </Verification>
+      </T-001>
+
+      <T-002>
+        <Title>Поля контракта и заполнение ответа</Title>
+        <DependsOn>T-001</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>В схеме контракта и в модели ответа есть три обязательных поля: объём на цене, объём на пути, признак усечения; объёмы — неотрицательные числа, признак — булев.</Criterion>
+          <Criterion>Поля заполняются из расчёта по снимку, который уже получен для проверки; новых запросов к MCP нет.</Criterion>
+          <Criterion>Версия контракта не изменилась.</Criterion>
+          <Criterion>Типы фронтенда описывают новые поля.</Criterion>
+          <Criterion>Тесты контракта и API зелёные; ответ по-прежнему проходит схему.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_contract.py tests/test_api.py</Command>
+        </Verification>
+      </T-002>
+
+      <T-003>
+        <Title>Показ фактов в карточке</Title>
+        <DependsOn>T-002</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>Блок альтернативы показывает оба объёма в лотах с семантикой снимка: видно, что это данные стакана на момент проверки, а не обещание исполнения.</Criterion>
+          <Criterion>При усечении выводится пометка, что видны не все уровни и объём может быть больше.</Criterion>
+          <Criterion>Процент вероятности не выводится.</Criterion>
+          <Criterion>Тест карточки проверяет оба объёма, пометку усечения и отсутствие процента; фикстура обновлена.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd frontend &amp;&amp; npx vitest run src/components/CheckCard</Command>
+        </Verification>
+      </T-003>
+
+      <T-004>
+        <Title>ADR, руководство по интерфейсу, документация и замер</Title>
+        <DependsOn>T-002</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>ADR фиксирует: показываем факты, а не оценку исполнения; существующий проход по стакану не подходит, потому что описывает немедленное исполнение; контракт расширен аддитивно, версия не поднималась.</Criterion>
+          <Criterion>Руководство по интерфейсу описывает фактический состав блока альтернативы и не содержит условия про знак Brier skill.</Criterion>
+          <Criterion>Замер времени ответа на записанных ответах до и после: медиана не выросла заметно, артефакт и числа лежат в доказательствах и state.</Criterion>
+          <Criterion>Доказательства изменения записаны; живые числа остаются только в state; roadmap и board отражают выполнение.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; python3 -m app.tools.bench_latency --requests 25 --fixtures-mode --output artifacts/latency-c013.json</Command>
+          <Command>grep -q "факты" docs/decisions/0015-depth-facts.md</Command>
+        </Verification>
+      </T-004>
+
+      <T-005>
+        <Title>Сценарии верификации</Title>
+        <DependsOn>T-001, T-003</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>В записи о расчёте альтернатив добавлен сценарий про факты стакана: очередь на цене, объём на пути и усечение.</Criterion>
+          <Criterion>В записи о карточке добавлен сценарий про показ обоих объёмов и пометки усечения.</Criterion>
+          <Criterion>Существующие сценарии обеих записей не удалены и не переписаны.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>grep -q "факты стакана" .grace/verification/main.xml</Command>
+        </Verification>
+      </T-005>
+    </ImplementationPlan>
+  </C-013-DEPTH-FACTS>
+</GraceChangePlan>
