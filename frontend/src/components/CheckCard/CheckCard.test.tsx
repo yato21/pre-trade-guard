@@ -164,12 +164,13 @@ describe("CheckCard", () => {
         .map((term) => term.textContent),
     ).toEqual([
       "Цена",
-      "Вероятность исполнения",
       "Ожидаемая стоимость",
       "Разница с текущим исполнением",
     ]);
+    // ADR-0005: вероятность не выводится числом, пока не откалибрована (C-007)
+    expect(within(region).queryByText(/Вероятность/)).not.toBeInTheDocument();
+    expect(within(region).queryByText("62%")).not.toBeInTheDocument();
     expect(within(region).getByText("87.6")).toBeInTheDocument();
-    expect(within(region).getByText("62%")).toBeInTheDocument();
     expect(within(region).getByText("12.4")).toBeInTheDocument();
     expect(within(region).getByText("18.99")).toBeInTheDocument();
 

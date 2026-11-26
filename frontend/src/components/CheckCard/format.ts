@@ -32,10 +32,6 @@ export function formatCoverage(coverage: number): string {
   return `${(coverage * 100).toFixed(1)}%`;
 }
 
-export function formatProbability(probability: number): string {
-  return `${(probability * 100).toFixed(1).replace(/\.0$/, "")}%`;
-}
-
 export function formatNumber(value: number): string {
   return String(value);
 }
