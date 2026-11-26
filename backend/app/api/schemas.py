@@ -25,6 +25,7 @@
 #   Execution - пара asIs и is
 #   Alternative - альтернативная цена с вероятностью исполнения
 #   Flag - флаг проверки с числами и источниками
+#   NarrativeResponse - ответ отдельного запроса за текстом карточки
 #   CheckResponse - полный ответ контракта
 #   ErrorDetail - тело ошибки с кодом
 #   ErrorEnvelope - конверт ошибки
@@ -204,6 +205,16 @@ class Flag(ContractModel):
     message: str = Field(min_length=1)
     sources: list[SourceRecord] = Field(min_length=1)
     estimated: bool
+
+
+class NarrativeResponse(ContractModel):
+    contract_version: Literal[1] = Field(alias="contractVersion")
+    request_id: str = Field(alias="requestId", min_length=1)
+    text: str = Field(min_length=1)
+    degraded: bool
+    sources: list[SourceRecord]
+    ttft_ms: float | None = Field(alias="ttftMs", default=None, ge=0)
+    elapsed_ms: float | None = Field(alias="elapsedMs", default=None, ge=0)
 
 
 class CheckResponse(ContractModel):

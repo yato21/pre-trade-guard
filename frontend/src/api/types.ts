@@ -92,6 +92,21 @@ export interface Flag {
   estimated: boolean;
 }
 
+export interface NarrativeResponse {
+  contractVersion: number;
+  requestId: string;
+  /** Текст карточки: собран моделью либо шаблоном, если модель недоступна. */
+  text: string;
+  /** Истина, когда текст собран без модели или отклонён проверкой чисел. */
+  degraded: boolean;
+  /** Фактические вызовы инструментов, сделанные по выбору модели. */
+  sources: SourceRef[];
+  /** Время до первого токена: заполняется только при работе модели. */
+  ttftMs?: number | null;
+  /** Полное время сборки текста. */
+  elapsedMs?: number | null;
+}
+
 export interface CheckResponse {
   contractVersion: number;
   requestId: string;

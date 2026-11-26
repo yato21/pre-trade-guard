@@ -331,3 +331,103 @@ async def test_unknown_error_returns_internal_envelope(app_with, monkeypatch) ->
     assert response.status_code == 500
     assert response.json()["error"]["code"] == "INTERNAL"
     assert "секретный сбой" not in response.text
+
+
+# ── Текст карточки: отдельный запрос, шаблон и деградация (T-004) ─────────────
+
+
+async def call_narrative(app, body: dict[str, Any]) -> Any:
+    transport = ASGITransport(app=app, raise_app_exceptions=False)
+    async with AsyncClient(transport=transport, base_url="http://test") as http_client:
+        return await http_client.post("/check/narrative", json=body)
+
+
+def narrative_llm(*responses: Any):
+    """Двойник модели для маршрута текста."""
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from fakes.llm import FakeLLM  # noqa: PLC0415
+
+    return FakeLLM(responses=list(responses))
+
+
+async def test_narrative_returns_model_text_with_sources(app_with) -> None:
+    """Текст приходит отдельным запросом, а вызовы инструментов видны в источниках."""
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from fakes.llm import FakeLLMResponse  # noqa: PLC0415
+
+    app_with.state.llm_client = narrative_llm(
+        FakeLLMResponse(
+            content=None,
+            tool_calls=[
+                {
+                    "id": "call_1",
+                    "type": "function",
+                    "function": {"name": "invest_get_orderbook", "arguments": {"instrumentId": "SBER_TQBR"}},
+                }
+            ],
+            finish_reason="tool_calls",
+            ttft_ms=95.0,
+        ),
+        FakeLLMResponse(content="Сбербанк: издержки 3 б.п. по расчёту.", ttft_ms=110.0),
+    )
+
+    response = await call_narrative(app_with, request_body())
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["text"] == "Сбербанк: издержки 3 б.п. по расчёту."
+    assert body["degraded"] is False
+    assert [source["tool"] for source in body["sources"]] == ["invest_get_orderbook"]
+    assert body["ttftMs"] == 95.0
+    assert body["contractVersion"] == 1
+    # Проверка схемы возвращает список нарушений: пустой список означает соответствие.
+    assert validate(body, load_schema()) == []
+
+
+async def test_narrative_without_model_gives_template(app_with) -> None:
+    """Без настроенной модели карточка получает шаблонный текст и пометку деградации."""
+    app_with.state.llm_client = None
+
+    response = await call_narrative(app_with, request_body())
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["degraded"] is True
+    assert "SBER" in body["text"] and "Заявка" in body["text"]
+    assert body["sources"] == []
+
+
+async def test_narrative_rejects_invented_numbers(app_with) -> None:
+    """Число, которого нет в расчёте, отменяет текст модели: клиент получает шаблон."""
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from fakes.llm import FakeLLMResponse  # noqa: PLC0415
+
+    app_with.state.llm_client = narrative_llm(
+        FakeLLMResponse(content="Заявка исполнится с вероятностью 87 процентов.")
+    )
+
+    response = await call_narrative(app_with, request_body())
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["degraded"] is True
+    assert "87" not in body["text"]
+
+
+async def test_narrative_survives_model_error(app_with) -> None:
+    """Ошибка модели не ломает запрос: отдаётся шаблон с пометкой."""
+    app_with.state.llm_client = narrative_llm(MCPTimeout("модель молчит"))
+
+    response = await call_narrative(app_with, request_body())
+
+    assert response.status_code == 200, response.text
+    assert response.json()["degraded"] is True

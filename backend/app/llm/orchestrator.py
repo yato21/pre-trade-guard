@@ -193,6 +193,14 @@ async def run_narrative(
     available_tools: Sequence[str] | None = None,
 ) -> NarrativeResult:
     started = time.monotonic()
+    if llm is None:
+        # Модель не настроена: это штатный путь, карточка собирается шаблоном.
+        return NarrativeResult(
+            text=template_text(payload),
+            degraded=True,
+            elapsed_ms=0.0,
+            reason="disabled",
+        )
     sources: list[dict[str, Any]] = []
     allowed_numbers = numbers_in_payload(payload)
     tools = catalog_declarations()
@@ -273,6 +281,17 @@ async def run_narrative(
             elapsed_ms=(time.monotonic() - started) * 1000,
             model_calls=model_calls,
             reason=f"model:{type(error).__name__}",
+        )
+    except Exception as error:  # noqa: BLE001 - текст карточки не должен падать из-за клиента модели
+        log.warning("orchestrator_unexpected_error", kind=type(error).__name__)
+        return NarrativeResult(
+            text=template_text(payload),
+            degraded=True,
+            sources=sources,
+            ttft_ms=ttft_ms,
+            elapsed_ms=(time.monotonic() - started) * 1000,
+            model_calls=model_calls,
+            reason=f"unexpected:{type(error).__name__}",
         )
 
     text = (last_text or "").strip()

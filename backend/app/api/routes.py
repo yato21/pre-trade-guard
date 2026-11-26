@@ -8,6 +8,8 @@
 # START_MODULE_MAP
 #   router - маршруты API
 #   check - POST /check
+#   narrative - POST /check/narrative: текст карточки поверх посчитанных чисел
+#   llm_client - ленивый клиент модели из окружения и .env
 #   create_order - POST /orders
 #   list_accounts - GET /accounts
 #   api_error_handler - ApiError в конверт ошибки с кодом и статусом
@@ -27,16 +29,44 @@ from typing import Any
 from fastapi import APIRouter, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+import os
+import uuid
+
 import structlog
 
 from app.api.contract_schema import ContractViolation, load_schema, validate_or_raise
-from app.api.schemas import CheckRequest, CheckResponse
+from app.api.schemas import CheckRequest, CheckResponse, NarrativeResponse, SourceRecord
 from app.orders.send import ORDER_SCHEMA, OrderRequest, OrderResponse, OrderSender
 from app.service.check_service import CheckService
+from app.llm.client import create_llm_client
+from app.config import REPO_ROOT, load_env_file
 from app.mcp.client import MCPError, MCPTimeout, MCPUnavailable
 from app.service.errors import ApiError, InternalFailure, McpDown, McpTimedOut
 
 router = APIRouter()
+
+
+# START_CONTRACT: llm_client
+#   PURPOSE: Отдать клиента модели, создав его один раз лениво: адрес и модель берутся из окружения,
+#     а значения из .env подмешиваются, потому что они не экспортируются в процесс.
+#   INPUTS: { app: FastAPI - приложение с состоянием }
+#   OUTPUTS: { LLMClient | None - клиент или None, если модель не настроена }
+#   SIDE_EFFECTS: [чтение .env, создание httpx-клиента, запись в app.state]
+# END_CONTRACT: llm_client
+def llm_client(app: Any) -> Any:
+    if hasattr(app.state, "llm_client"):
+        return app.state.llm_client
+    env: dict[str, str] = dict(load_env_file(REPO_ROOT / ".env"))
+    env.update(os.environ)
+    timeout = env.get("LLM_TIMEOUT")
+    client = create_llm_client(
+        base_url=env.get("LLM_BASE_URL"),
+        model=env.get("LLM_MODEL"),
+        timeout_seconds=float(timeout) if timeout else None,
+        api_key=env.get("LLM_API_KEY"),
+    )
+    app.state.llm_client = client
+    return client
 
 
 # START_CONTRACT: check
@@ -53,6 +83,36 @@ async def check(request: CheckRequest, http_request: Request) -> CheckResponse:
 
     response = await service.check(request)
 
+    try:
+        validate_or_raise(response.model_dump(by_alias=True, mode="json"))
+    except ContractViolation as error:
+        raise InternalFailure(f"Ответ не соответствует схеме контракта: {error}") from error
+    return response
+
+
+# START_CONTRACT: narrative
+#   PURPOSE: Отдать текст карточки по тем же параметрам заявки: числа считает сервис, текст собирает
+#     оркестратор, ответ проверяется схемой контракта.
+#   INPUTS: { request: CheckRequest - заявка, http_request: Request - запрос с app.state }
+#   OUTPUTS: { NarrativeResponse - текст, признак деградации, источники и метрики }
+#   SIDE_EFFECTS: [сетевые вызовы MCP и модели]
+# END_CONTRACT: narrative
+@router.post("/check/narrative", response_model=NarrativeResponse)
+async def narrative(request: CheckRequest, http_request: Request) -> NarrativeResponse:
+    service: CheckService = getattr(http_request.app.state, "check_service", None)
+    if service is None:
+        service = CheckService(client=http_request.app.state.resolve_client())
+
+    result = await service.narrative(request, llm_client(http_request.app))
+    response = NarrativeResponse(
+        contractVersion=1,
+        requestId=str(uuid.uuid4()),
+        text=result.text,
+        degraded=result.degraded,
+        sources=[SourceRecord(**source) for source in result.sources],
+        ttftMs=result.ttft_ms,
+        elapsedMs=result.elapsed_ms,
+    )
     try:
         validate_or_raise(response.model_dump(by_alias=True, mode="json"))
     except ContractViolation as error:
