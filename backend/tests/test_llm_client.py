@@ -633,3 +633,35 @@ async def test_malformed_responses_are_protocol_errors(payload: dict[str, Any]) 
 
     with pytest.raises(LLMProtocolError):
         await client.complete(messages=[{"role": "user", "content": "Hi"}])
+
+
+@pytest.mark.asyncio
+async def test_options_are_merged_into_request_payload() -> None:
+    """options доходят до провайдера: reasoning выключен, длина ответа ограничена."""
+    captured: dict[str, Any] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.update(json.loads(request.content))
+        return json_response(ok_payload())
+
+    client = make_client(handler)
+    await client.complete(
+        [{"role": "user", "content": "Hi"}],
+        options={"reasoning": {"enabled": False}, "max_tokens": 200, "temperature": 0},
+    )
+
+    assert captured["reasoning"] == {"enabled": False}
+    assert captured["max_tokens"] == 200
+    assert captured["temperature"] == 0
+    assert captured["model"] == "test-model"
+    assert captured["messages"] == [{"role": "user", "content": "Hi"}]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("key", ["model", "messages", "stream", "tools"])
+async def test_reserved_options_are_rejected(key: str) -> None:
+    """Через options нельзя подменить модель, историю, режим потока или инструменты."""
+    client = make_client(lambda request: json_response(ok_payload()))
+
+    with pytest.raises(ValueError):
+        await client.complete([{"role": "user", "content": "Hi"}], options={key: "x"})
