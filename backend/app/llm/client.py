@@ -214,7 +214,9 @@ class LLMClient:
     # START_CONTRACT: complete
     #   PURPOSE: Один HTTP POST на chat/completions и разбор ответа.
     #   INPUTS: { messages: list[dict] - история диалога,
-    #             tools: list[dict] | None - инструменты }
+    #             tools: list[dict] | None - инструменты,
+    #             options: Mapping | None - доп. поля запроса (reasoning, max_tokens, temperature);
+    #               model, messages, stream и tools переопределять нельзя }
     #   OUTPUTS: { LLMResponse - content, tool_calls, finish_reason, usage }
     #   SIDE_EFFECTS: [HTTP POST]
     # END_CONTRACT: complete
@@ -233,6 +235,7 @@ class LLMClient:
                 обрабатывает tool_calls; адаптер только возвращает их.
             options: Дополнительные поля запроса провайдеру, например
                 ``{"reasoning": {"enabled": False}, "max_tokens": 200}``.
+                Их собирает оркестратор из своей конфигурации, а не пользователь.
                 Ключи model, messages, stream и tools переопределять нельзя.
 
         Returns:

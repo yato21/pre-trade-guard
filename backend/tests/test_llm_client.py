@@ -10,6 +10,7 @@ import pytest
 
 from app.llm.client import (
     LLMConfigError,
+    LLMError,
     LLMAuthenticationError,
     LLMClient,
     LLMProtocolError,
@@ -661,7 +662,16 @@ async def test_options_are_merged_into_request_payload() -> None:
 @pytest.mark.parametrize("key", ["model", "messages", "stream", "tools"])
 async def test_reserved_options_are_rejected(key: str) -> None:
     """Через options нельзя подменить модель, историю, режим потока или инструменты."""
-    client = make_client(lambda request: json_response(ok_payload()))
+    sent: list[int] = []
 
-    with pytest.raises(ValueError):
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(1)
+        return json_response(ok_payload())
+
+    client = make_client(handler)
+
+    with pytest.raises(ValueError) as error:
         await client.complete([{"role": "user", "content": "Hi"}], options={key: "x"})
+
+    assert not isinstance(error.value, LLMError), "ошибка вызова — не отказ провайдера"
+    assert sent == [], "запрос не должен уходить при неверных options"
