@@ -342,3 +342,13 @@ async def test_available_tools_filter_narrows_the_catalog() -> None:
 
     tools = llm.recorded_calls()[0]["tools"]
     assert [tool["function"]["name"] for tool in tools] == ["invest_get_orderbook"]
+
+
+def test_separators_of_any_kind_do_not_create_invented_numbers() -> None:
+    """«1 000», «1 000» с узким пробелом и «1000» — одно и то же число."""
+    from app.llm.orchestrator import numbers_in_payload
+
+    payload = {"book": {"volume": 1000}}
+
+    for written in ("1000", "1 000", "1\u00a0000", "1\u202f000"):
+        assert numbers_in_text(written) <= numbers_in_payload(payload), written

@@ -782,3 +782,16 @@ async def test_stream_validates_usage_counters() -> None:
     response = await client.complete([{"role": "user", "content": "Hi"}], stream=True)
 
     assert response.usage is not None and response.usage["completion_tokens"] == 2
+
+
+@pytest.mark.asyncio
+async def test_stream_reads_error_body_before_raising() -> None:
+    """На потоке тело ошибки читается до разбора: иначе 429 подменяется ошибкой чтения."""
+    client = make_client(
+        lambda request: httpx.Response(429, json={"error": {"message": "много запросов"}})
+    )
+
+    with pytest.raises(LLMRateLimited) as error:
+        await client.complete([{"role": "user", "content": "Hi"}], stream=True)
+
+    assert "Rate Limit" in str(error.value)

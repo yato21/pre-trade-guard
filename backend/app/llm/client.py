@@ -344,6 +344,10 @@ class LLMClient:
         protocol_error: LLMProtocolError | None = None
 
         async with self._http_client.stream("POST", url, json=dict(payload)) as response:
+            if response.status_code >= 400:
+                # Тело потокового ответа не прочитано: без этого текст ошибки недоступен,
+                # и типизированная ошибка подменяется ошибкой чтения.
+                await response.aread()
             self._raise_for_status(response)
             # Читаем байты и режем строки сами: вложенные генераторы httpx при раннем
             # выходе остаются незакрытыми, а мы всё равно должны дочитать поток до конца.

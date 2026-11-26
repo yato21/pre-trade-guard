@@ -64,7 +64,7 @@ SYSTEM_PROMPT = (
 )
 
 # Числа в тексте и в расчёте сравниваются в нормализованном виде: «1 234,50» и «1234.5» — одно число.
-NUMBER_PATTERN = re.compile(r"\d[\d\s\u00a0]*(?:[.,]\d+)?")
+NUMBER_PATTERN = re.compile(r"\d[\d\s]*(?:[.,]\d+)?")
 
 
 @dataclass(frozen=True)
@@ -92,7 +92,9 @@ class NarrativeResult:
 
 
 def _normalise_number(raw: str) -> str:
-    cleaned = raw.replace("\u00a0", "").replace(" ", "").replace(",", ".")
+    # Разделители разрядов бывают обычным пробелом, неразрывным и узким неразрывным:
+    # снимаем любые пробельные символы, иначе «1 000» не совпадёт с «1000» из расчёта.
+    cleaned = re.sub(r"\s+", "", raw).replace(",", ".")
     if "." in cleaned:
         cleaned = cleaned.rstrip("0").rstrip(".")
     return cleaned or "0"
