@@ -115,6 +115,7 @@
         <Title>Прогон на живых свечах, артефакт и решение</Title>
         <DependsOn>T-002</DependsOn>
         <AcceptanceCriteria>
+          <Criterion>Период замера — три месяца (с 01.09.2026): проверено 26.11.2026, что история минутных свечей доступна минимум на три месяца назад, поэтому берётся длинный ряд; период и число наблюдений фиксируются в артефакте и доказательствах.</Criterion>
           <Criterion>Артефакт содержит период, когорты с составом, число наблюдений и метрики по трём вариантам (исправленный, абсолютная цена, с незакрытой свечой) для горизонта 5 минут и диагностику для 15.</Criterion>
           <Criterion>Облигации посчитаны отдельной когортой из ликвидных выпусков (ОФЗ, класс TQOB): по ним есть плотная история свечей. Корпоративные облигации TQCB отдельной задачей не берутся — по проверке 26.11.2026 у них 21–50 свечей в сутки, для статистики мало; если добавляются, то как иллюстрация разреженности данных.</Criterion>
           <Criterion>Покрытие данными по каждой когорте зафиксировано; если оно ниже минимума из скрипта, решение по когорте — «остаётся скрытым».</Criterion>
@@ -122,7 +123,7 @@
           <Criterion>Если данных для когорты меньше минимума наблюдений, это записано как результат с числами, и решение по ней — «остаётся скрытым».</Criterion>
         </AcceptanceCriteria>
         <Verification>
-          <Command>cd backend &amp;&amp; python3 -m app.tools.calibrate_probability --from 2026-10-27 --to 2026-11-26 --cohort blue=SBER_TQBR,GAZP_TQBR,LKOH_TQBR,ROSN_TQBR --cohort tier2=RNFT_TQBR,MBNK_TQBR --cohort tier3=RUAL_TQBR,UGLD_TQBR --cohort bonds=SU26243RMFS4_TQOB,SU29029RMFS4_TQOB,SU29031RMFS0_TQOB --horizons 5,15 --output artifacts/calibration-c007.json</Command>
+          <Command>cd backend &amp;&amp; python3 -m app.tools.calibrate_probability --from 2026-09-01 --to 2026-11-26 --cohort blue=SBER_TQBR,GAZP_TQBR,LKOH_TQBR,ROSN_TQBR --cohort tier2=RNFT_TQBR,MBNK_TQBR --cohort tier3=RUAL_TQBR,UGLD_TQBR --cohort bonds=SU26243RMFS4_TQOB,SU29029RMFS4_TQOB,SU29031RMFS0_TQOB --horizons 5,15 --output artifacts/calibration-c007.json</Command>
           <Command>cd backend &amp;&amp; python3 -c "import json;d=json.load(open('artifacts/calibration-c007.json'));assert len(d['cohorts'])&gt;=2;assert {'brier','skill','slope'} &lt;= set(d['cohorts'][0]['horizons']['5'])"</Command>
         </Verification>
       </T-003>
