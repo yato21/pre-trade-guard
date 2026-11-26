@@ -445,3 +445,39 @@ def test_cache_write_keeps_previously_cached_instruments(tmp_path) -> None:
     _write_cache(path, cached, fetched)
 
     assert json.loads(path.read_text(encoding="utf-8")).keys() == {"SBER_TQBR", "GAZP_TQBR"}
+
+
+def test_leaked_window_does_not_depend_on_input_order() -> None:
+    """Помощник ищет свечу решения по времени: порядок входа не должен менять окно."""
+    import random as system_random
+
+    from app.tools.calibrate_probability import _leaked_window
+
+    prices = [Decimal("100")] * 10
+    lows = [Decimal("99.50") if index % 3 == 0 else Decimal("99.99") for index in range(10)]
+    candles = series(prices, lows=lows)
+    windows, _ = build_windows(candles, 2)
+
+    shuffled = list(candles)
+    system_random.Random(7).shuffle(shuffled)
+
+    for window in windows:
+        expected = _leaked_window(candles, window, 2)
+        actual = _leaked_window(shuffled, window, 2)
+        assert actual.lowest == expected.lowest
+        assert actual.highest == expected.highest
+
+
+def test_measure_instrument_is_order_independent() -> None:
+    """Прогон по перемешанному ряду даёт те же наблюдения: ряд сортируется внутри."""
+    import random as system_random
+
+    prices = [Decimal(str(100 + index % 5)) for index in range(60)]
+    candles = series(prices)
+    shuffled = list(candles)
+    system_random.Random(11).shuffle(shuffled)
+
+    straight = measure_instrument(candles, TICK, [5], side="buy")
+    mixed = measure_instrument(shuffled, TICK, [5], side="buy")
+
+    assert json.dumps(straight, sort_keys=True) == json.dumps(mixed, sort_keys=True)

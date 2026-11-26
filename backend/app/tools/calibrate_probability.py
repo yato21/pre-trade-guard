@@ -303,9 +303,17 @@ def build_windows(candles: Sequence[CandlePoint], horizon: int) -> tuple[list[Wi
 
 
 def _leaked_window(candles: Sequence[CandlePoint], window: Window, horizon: int) -> Window:
-    """Окно, включающее свечу решения: воспроизведение ошибки «незакрытая свеча»."""
-    start = window.decision_index
-    window_candles = list(candles[start : start + horizon])
+    """Окно, включающее свечу решения: воспроизведение ошибки «незакрытая свеча».
+
+    Свечу решения ищем по времени, а не по индексу: индекс имеет смысл только внутри отсортированного
+    ряда, и опираться на него в помощнике — латентная ошибка для любого другого входа.
+    """
+    ordered = sorted(candles, key=lambda item: item.at)
+    positions = {candle.at: index for index, candle in enumerate(ordered)}
+    start = positions.get(window.at)
+    if start is None:
+        return window
+    window_candles = ordered[start : start + horizon]
     if len(window_candles) < horizon:
         return window
     return Window(
