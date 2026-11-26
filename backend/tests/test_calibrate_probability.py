@@ -316,3 +316,50 @@ async def test_tick_size_falls_back_to_bond() -> None:
 
     assert tick == Decimal("0.001")
     assert [name for name, _ in client.calls] == ["invest_get_share", "invest_get_bond"]
+
+
+class _FlakyMCP:
+    """Заглушка, которая падает заданное число раз, а затем отвечает."""
+
+    def __init__(self, failures: int, payload: dict) -> None:
+        self._left = failures
+        self._payload = payload
+        self.attempts = 0
+
+    async def call_tool(self, name: str, arguments: dict) -> object:
+        from types import SimpleNamespace
+
+        self.attempts += 1
+        if self._left > 0:
+            self._left -= 1
+            from app.mcp.client import MCPTimeout
+
+            raise MCPTimeout("нет ответа")
+        return SimpleNamespace(data=self._payload)
+
+
+async def test_load_candles_retries_transient_failures(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Сетевой сбой отдельного запроса не обнуляет замер: попытки повторяются."""
+    from app.tools import calibrate_probability as module
+
+    monkeypatch.setattr(module, "MCP_RETRY_BACKOFF_SECONDS", 0.0)
+    client = _FlakyMCP(failures=2, payload={"candles": []})
+
+    points, failed = await module.load_candles(client, "SBER_TQBR", START, START + timedelta(days=1))  # type: ignore[arg-type]
+
+    assert points == []
+    assert failed == 0, "после повторов сутки считаются загруженными"
+    assert client.attempts == 3, "две неудачи и успешная попытка"
+
+
+async def test_load_candles_counts_failed_days_instead_of_aborting(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Если сутки не загрузились после всех попыток, они считаются пропущенными, а не падением."""
+    from app.tools import calibrate_probability as module
+
+    monkeypatch.setattr(module, "MCP_RETRY_BACKOFF_SECONDS", 0.0)
+    client = _FlakyMCP(failures=10, payload={"candles": []})
+
+    points, failed = await module.load_candles(client, "SBER_TQBR", START, START + timedelta(days=2))  # type: ignore[arg-type]
+
+    assert points == []
+    assert failed == 2, "обе суток отмечены пропущенными"

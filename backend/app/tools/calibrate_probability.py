@@ -13,6 +13,9 @@
 #   BOOTSTRAP_ITERATIONS - число итераций бутстрэпа
 #   BOOTSTRAP_SEED - зерно детерминированного бутстрэпа
 #   CANDLE_CHUNK_DAYS - размер окна запроса свечей
+#   MCP_RETRY_ATTEMPTS - число попыток вызова инструмента MCP
+#   MCP_RETRY_BACKOFF_SECONDS - база паузы между попытками
+#   call_with_retries - вызов инструмента MCP с повторами
 #   CandlePoint - минутная свеча с Decimal-ценами
 #   DeterministicRandom - воспроизводимый ГПСЧ для бутстрэпа
 #   HOLDOUT_SHARE - доля отложенной части по времени
@@ -62,7 +65,7 @@ from typing import Any
 from app.config import REPO_ROOT, Settings
 from app.execution.alternatives import MAX_GRID_K
 from app.market.snapshot import Candle, parse_candles, parse_quotation
-from app.mcp.client import MCPClient
+from app.mcp.client import MCPClient, MCPError
 
 # ── Константы правила решения: фиксируются до прогона, не подбираются по результату ──
 
@@ -86,6 +89,8 @@ VARIANTS = ("fixed", "absolute", "open_candle")
 TICK_GRID = tuple(range(MAX_GRID_K + 1))
 CANDLE_CHUNK_DAYS = 1
 SECONDS_IN_MINUTE = 60
+MCP_RETRY_ATTEMPTS = 4
+MCP_RETRY_BACKOFF_SECONDS = 1.0
 
 
 # ── Типы ──────────────────────────────────────────────────────────────────────────────
@@ -150,35 +155,72 @@ def _iso(moment: datetime) -> str:
     return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+# START_CONTRACT: call_with_retries
+#   PURPOSE: Вызвать инструмент MCP с ограниченными повторами: замер делает около тысячи запросов,
+#     и один сетевой сбой не должен обнулять прогон.
+#   INPUTS: { client: MCPClient - клиент, tool: str - имя инструмента, arguments: Mapping - аргументы,
+#             attempts: int - число попыток, backoff: float - база паузы в секундах }
+#   OUTPUTS: { Any - ответ инструмента }
+#   SIDE_EFFECTS: [HTTP-вызовы к MCP, паузы между попытками]
+# END_CONTRACT: call_with_retries
+async def call_with_retries(
+    client: MCPClient,
+    tool: str,
+    arguments: Mapping[str, Any],
+    attempts: int | None = None,
+    backoff: float | None = None,
+):
+    # Значения читаются в момент вызова: константы остаются настраиваемыми и проверяемыми.
+    attempts = MCP_RETRY_ATTEMPTS if attempts is None else attempts
+    backoff = MCP_RETRY_BACKOFF_SECONDS if backoff is None else backoff
+    last_error: Exception | None = None
+    for attempt in range(attempts):
+        try:
+            return await client.call_tool(tool, dict(arguments))
+        except MCPError as error:
+            last_error = error
+            if attempt < attempts - 1 and backoff > 0:
+                await asyncio.sleep(backoff * (2**attempt))
+    raise last_error if last_error else RuntimeError(f"{tool}: нет ответа")
+
+
 # START_CONTRACT: load_candles
-#   PURPOSE: Загрузить минутные свечи за период, разбив запрос по суткам.
+#   PURPOSE: Загрузить минутные свечи за период, разбив запрос по суткам; неудачные сутки считаются
+#     пропущенными, а не обнуляют замер.
 #   INPUTS: { client: MCPClient - клиент MCP, instrument_id: str - бумага,
 #             start: datetime - начало периода, end: datetime - конец периода }
-#   OUTPUTS: { list[CandlePoint] - свечи по возрастанию времени без дублей }
+#   OUTPUTS: { tuple[list[CandlePoint], int] - свечи по возрастанию времени и число неудачных суток }
 #   SIDE_EFFECTS: [HTTP-вызовы к MCP]
 # END_CONTRACT: load_candles
 async def load_candles(
     client: MCPClient, instrument_id: str, start: datetime, end: datetime
-) -> list[CandlePoint]:
+) -> tuple[list[CandlePoint], int]:
     points: dict[datetime, CandlePoint] = {}
+    failed = 0
     cursor = start
     while cursor < end:
         chunk_end = min(cursor + timedelta(days=CANDLE_CHUNK_DAYS), end)
-        result = await client.call_tool(
-            "invest_get_candles",
-            {
-                "instrumentId": instrument_id,
-                "interval": "CANDLE_INTERVAL_1_MIN",
-                "from": _iso(cursor),
-                "to": _iso(chunk_end),
-            },
-        )
+        try:
+            result = await call_with_retries(
+                client,
+                "invest_get_candles",
+                {
+                    "instrumentId": instrument_id,
+                    "interval": "CANDLE_INTERVAL_1_MIN",
+                    "from": _iso(cursor),
+                    "to": _iso(chunk_end),
+                },
+            )
+        except MCPError:
+            failed += 1
+            cursor = chunk_end
+            continue
         payload = result.data or {}
         if payload.get("candles"):
             for candle in parse_candles(payload):
                 points[candle.at] = CandlePoint.from_candle(candle)
         cursor = chunk_end
-    return [points[at] for at in sorted(points)]
+    return [points[at] for at in sorted(points)], failed
 
 
 # START_CONTRACT: load_tick_size
@@ -191,7 +233,8 @@ async def load_candles(
 async def load_tick_size(client: MCPClient, instrument_id: str) -> Decimal:
     for tool in ("invest_get_share", "invest_get_bond"):
         try:
-            result = await client.call_tool(
+            result = await call_with_retries(
+                client,
                 tool,
                 {
                     "instrumentId": instrument_id,
@@ -598,13 +641,24 @@ async def run(
             coverage: dict[str, list[dict[str, Any]]] = {str(h): [] for h in horizons}
             for instrument in instruments:
                 points = [_candle_from_dict(item) for item in cached.get(instrument, [])]
+                failed_chunks = 0
                 if not points:
-                    points = await load_candles(client, instrument, start, end)
-                fetched[instrument] = [_candle_to_dict(point) for point in points]
+                    points, failed_chunks = await load_candles(client, instrument, start, end)
+                    fetched[instrument] = [_candle_to_dict(point) for point in points]
+                    if cache:
+                        # Кэш пишем после каждой бумаги: прогон на тысячу запросов переживает обрыв.
+                        cache.parent.mkdir(parents=True, exist_ok=True)
+                        cache.write_text(json.dumps(fetched, ensure_ascii=False), encoding="utf-8")
                 if len(points) < max(horizons) + 2:
                     for horizon in horizons:
                         coverage[str(horizon)].append(
-                            {"instrument": instrument, "windows": 0, "share": 0.0, "reason": "мало свечей"}
+                            {
+                                "instrument": instrument,
+                                "windows": 0,
+                                "share": 0.0,
+                                "reason": "мало свечей",
+                                "failed_days": failed_chunks,
+                            }
                         )
                     continue
                 tick = await load_tick_size(client, instrument)
@@ -612,7 +666,11 @@ async def run(
                 for horizon in horizons:
                     records[str(horizon)].extend(measured["records"][str(horizon)])
                     coverage[str(horizon)].append(
-                        {"instrument": instrument, **measured["coverage"][str(horizon)]}
+                        {
+                            "instrument": instrument,
+                            "failed_days": failed_chunks,
+                            **measured["coverage"][str(horizon)],
+                        }
                     )
             cohort["horizons"] = {
                 str(horizon): summarize(records[str(horizon)], horizon) for horizon in horizons
