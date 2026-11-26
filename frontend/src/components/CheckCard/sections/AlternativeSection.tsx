@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 
 import Button from "../../ui/Button";
 import type { Alternative } from "../../../api/types";
-import { formatNumber, formatProbability } from "../format";
+import { formatNumber } from "../format";
 import MetricRow from "./MetricRow";
 
 export interface AlternativeSectionProps {
@@ -30,7 +30,6 @@ export default function AlternativeSection({
         <div className="check-card__alternative">
           <dl className="check-card__list">
             <MetricRow label="Цена" value={alternative.price} unit={priceUnit} />
-            <MetricRow label="Вероятность исполнения" value={formatProbability(alternative.expectedFillProbability)} />
             <MetricRow label="Ожидаемая стоимость" value={formatNumber(alternative.expectedCostBps)} unit="б.п." />
             <MetricRow
               label="Разница с текущим исполнением"
