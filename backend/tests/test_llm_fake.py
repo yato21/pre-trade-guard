@@ -1,4 +1,8 @@
-"""Тесты FakeLLM — детерминированного клиента для оркестратора."""
+"""Тесты FakeLLM — детерминированного двойника для тестов оркестратора.
+
+Проверяется поведение, на которое опирается оркестратор: очередь ответов и ошибок,
+фолбэк при исчерпании очереди, запись вызовов и сброс между кейсами.
+"""
 
 from __future__ import annotations
 
@@ -6,193 +10,78 @@ from typing import Any
 
 import pytest
 
-from app.llm.client import (
-    FakeLLM,
-    FakeLLMResponse,
-    LLMProtocolError,
-    LLMResponse,
-    LLMTimeout,
-)
+from app.llm.client import FakeLLM, FakeLLMResponse, LLMResponse, LLMTimeout
 
 
-def make_response(
-    content: str | None = None,
-    tool_calls: list[dict[str, Any]] | None = None,
-) -> FakeLLMResponse:
-    return FakeLLMResponse(
-        content=content,
-        tool_calls=tool_calls or [],
-        finish_reason="stop",
-        usage={"prompt_tokens": 10, "completion_tokens": 20, "total_tokens": 30},
-    )
+def response(content: str | None = "Ответ", **fields: Any) -> FakeLLMResponse:
+    return FakeLLMResponse(content=content, **fields)
 
 
-def test_fake_llm_initialization_with_responses() -> None:
-    """FakeLLM создаётся с очередью ответов."""
-    responses = [
-        make_response("Hello"),
-        make_response(
-            tool_calls=[
-                {
-                    "id": "c1",
-                    "type": "function",
-                    "function": {"name": "f", "arguments": {}},
-                }
-            ]
-        ),
-    ]
+async def test_returns_queued_responses_in_order_and_raises_configured_errors() -> None:
+    """Очередь отдаётся по порядку, заданное исключение бросается вместо ответа."""
+    fake = FakeLLM(responses=[response("первый"), LLMTimeout("нет ответа"), response("третий")])
 
-    fake = FakeLLM(responses=responses)
-
-    assert len(fake._queue) == 2
+    assert (await fake.complete([])).content == "первый"
+    with pytest.raises(LLMTimeout):
+        await fake.complete([])
+    assert (await fake.complete([])).content == "третий"
 
 
-def test_fake_llm_initialization_default() -> None:
-    """FakeLLM создаётся с пустой очередью."""
+async def test_empty_queue_without_fallback_returns_empty_answer() -> None:
+    """Без фолбэка исчерпанная очередь даёт пустой ответ с finish_reason=stop."""
     fake = FakeLLM()
 
-    assert fake._queue == []
-    assert fake.recorded_calls() == []
+    answer = await fake.complete([])
+
+    assert isinstance(answer, LLMResponse), "FakeLLM должен отдавать LLMResponse"
+    assert answer.content is None
+    assert answer.tool_calls == []
+    assert answer.finish_reason == "stop"
+    assert answer.usage["total_tokens"] == 0
 
 
-def test_fake_llm_fallback_content() -> None:
-    """FakeLLM с фолбэк-контентом при пустой очереди."""
-    fake = FakeLLM(fallback_content="Fallback text")
-
-    assert fake._fallback_content == "Fallback text"
-
-
-@pytest.mark.asyncio
-async def test_fake_llm_complete_with_responses() -> None:
-    """complete() отдаёт следующий ответ из очереди, затем фолбэк."""
+async def test_fallback_is_used_when_queue_is_empty() -> None:
+    """Фолбэк отдаётся с заданными tool_calls и finish_reason."""
     fake = FakeLLM(
-        responses=[
-            make_response("First answer"),
-            make_response(
-                tool_calls=[
-                    {
-                        "id": "c1",
-                        "type": "function",
-                        "function": {"name": "f", "arguments": {}},
-                    }
-                ]
-            ),
+        responses=[response("единственный")],
+        fallback_content="шаблон",
+        fallback_tool_calls=[
+            {"id": "c1", "type": "function", "function": {"name": "f", "arguments": {}}}
         ],
-        fallback_content="Fallback text",
+        fallback_finish_reason="tool_calls",
     )
 
-    response1 = await fake.complete(messages=[{"role": "user", "content": "Hi"}])
-    assert response1.content == "First answer"
-    assert response1.tool_calls == []
+    await fake.complete([])
+    answer = await fake.complete([])
 
-    response2 = await fake.complete(messages=[{"role": "user", "content": "Hi"}])
-    assert response2.content is None
-    assert len(response2.tool_calls) == 1
-
-    response3 = await fake.complete(messages=[{"role": "user", "content": "Hi"}])
-    assert response3.content == "Fallback text"
-    assert response3.tool_calls == []
+    assert answer.content == "шаблон"
+    assert answer.finish_reason == "tool_calls"
+    assert answer.tool_calls[0]["function"]["name"] == "f"
 
 
-@pytest.mark.asyncio
-async def test_fake_llm_complete_records_call() -> None:
-    """complete() записывает messages, tools и номер вызова."""
-    fake = FakeLLM(responses=[make_response("ok")])
+async def test_records_each_call_with_messages_and_tools() -> None:
+    """Каждый вызов пишется в журнал вместе с messages и tools."""
+    fake = FakeLLM()
     messages = [{"role": "user", "content": "Hi"}]
     tools = [{"type": "function", "function": {"name": "f"}}]
 
-    await fake.complete(messages=messages, tools=tools)
+    await fake.complete(messages, tools)
+    await fake.complete([{"role": "user", "content": "Ещё"}])
 
     calls = fake.recorded_calls()
-    assert len(calls) == 1
+    assert [call["call_count"] for call in calls] == [1, 2]
     assert calls[0]["messages"] == messages
     assert calls[0]["tools"] == tools
-    assert calls[0]["call_count"] == 1
+    assert calls[1]["tools"] is None
 
 
-@pytest.mark.asyncio
-async def test_fake_llm_raises_configured_error() -> None:
-    """Очередь может содержать исключение: оно бросается как есть."""
-    fake = FakeLLM(
-        responses=[
-            make_response("before error"),
-            LLMTimeout("timeout"),
-            LLMProtocolError("bad protocol"),
-        ]
-    )
+async def test_reset_restores_queue_and_clears_log() -> None:
+    """reset() возвращает очередь в исходное состояние и чистит журнал."""
+    fake = FakeLLM(responses=[response("раз"), response("два")])
 
-    assert (await fake.complete(messages=[])).content == "before error"
+    await fake.complete([])
+    fake.reset()
 
-    with pytest.raises(LLMTimeout):
-        await fake.complete(messages=[])
-
-    with pytest.raises(LLMProtocolError):
-        await fake.complete(messages=[])
-
-
-@pytest.mark.asyncio
-async def test_fake_llm_returns_llm_response() -> None:
-    """FakeLLM реализует тот же протокол ответа, что и LLMClient."""
-    fake = FakeLLM(responses=[make_response("ok")])
-
-    response = await fake.complete(messages=[])
-
-    assert isinstance(response, LLMResponse)
-    assert response.usage["total_tokens"] == 30
-
-
-def test_fake_llm_reset_restores_queue_and_clears_log() -> None:
-    """reset() возвращает очередь в исходное состояние и очищает журнал."""
-    fake = FakeLLM(responses=[make_response("Hi")], fallback_content="Fallback")
-
-    import asyncio
-
-    async def run() -> None:
-        await fake.complete(messages=[{"role": "user", "content": "Hi"}])
-        assert len(fake.recorded_calls()) == 1
-
-        fake.reset()
-        assert fake.recorded_calls() == []
-        assert len(fake._queue) == 1
-
-        response = await fake.complete(messages=[{"role": "user", "content": "Hi"}])
-        assert response.content == "Hi"
-
-    asyncio.run(run())
-
-
-@pytest.mark.asyncio
-async def test_fake_llm_fallback_when_queue_empty() -> None:
-    """Когда очередь пуста — используется фолбэк."""
-    fake = FakeLLM(
-        fallback_content="Fallback content",
-        fallback_tool_calls=[
-            {
-                "id": "c1",
-                "type": "function",
-                "function": {"name": "f", "arguments": {}},
-            }
-        ],
-    )
-
-    response = await fake.complete(messages=[{"role": "user", "content": "Hi"}])
-
-    assert response.content == "Fallback content"
-    assert response.tool_calls == [
-        {
-            "id": "c1",
-            "type": "function",
-            "function": {"name": "f", "arguments": {}},
-        }
-    ]
-
-
-@pytest.mark.asyncio
-async def test_fake_llm_no_fallback_when_queue_empty() -> None:
-    """Когда очередь пуста и фолбэка нет — пустой ответ."""
-    fake = FakeLLM()
-
-    response = await fake.complete(messages=[{"role": "user", "content": "Hi"}])
-
-    assert response.content is None
-    assert response.tool_calls == []
+    assert fake.recorded_calls() == []
+    assert (await fake.complete([])).content == "раз"
+    assert (await fake.complete([])).content == "два"
