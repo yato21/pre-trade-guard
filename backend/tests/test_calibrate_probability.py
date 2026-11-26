@@ -54,15 +54,28 @@ def series(prices: list[Decimal], *, lows: list[Decimal] | None = None, highs: l
 
 
 def test_build_windows_excludes_gaps() -> None:
-    """Окно строится только из смежных минут: разрыв не даёт окна, а не даёт ложное наблюдение."""
+    """Окно строится только из смежных минут; разрыв не даёт окна."""
     candles = series([Decimal("100")] * 6)
     candles = candles[:3] + [replace(item, at=item.at + timedelta(minutes=10)) for item in candles[3:]]
 
-    windows, skipped = build_windows(candles, 2)
+    windows, gaps = build_windows(candles, 2)
 
-    assert skipped >= 1, "разрыв должен быть посчитан как пропуск"
-    for window in windows:
-        assert window.decision_index is not None
+    assert len(windows) == 2, "окна собираются только из непрерывных участков"
+    assert gaps == {"short": 0, "long": 1}, "длинный разрыв — перерыв между сессиями"
+    assert [w.at.hour for w in windows] == [7, 7]
+
+
+def test_build_windows_separates_short_gap_from_session_break() -> None:
+    """Короткий разрыв похож на потерю данных, длинный — на перерыв: их нельзя смешивать."""
+    candles = series([Decimal("100")] * 4)
+    short = candles[:2] + [replace(item, at=item.at + timedelta(minutes=3)) for item in candles[2:]]
+    long = candles[:2] + [replace(item, at=item.at + timedelta(minutes=180)) for item in candles[2:]]
+
+    _, short_gaps = build_windows(short, 1)
+    _, long_gaps = build_windows(long, 1)
+
+    assert short_gaps["short"] >= 1 and short_gaps["long"] == 0
+    assert long_gaps["long"] >= 1 and long_gaps["short"] == 0
 
 
 def test_window_excludes_decision_candle() -> None:
@@ -116,16 +129,20 @@ def test_open_candle_variant_sees_the_leak() -> None:
 
 
 def test_absolute_variant_uses_current_level() -> None:
-    """Вариант с абсолютной ценой смотрит на исторические уровни относительно текущей цены."""
-    falling = [Decimal(100 - index) for index in range(20)]
+    """Вариант с абсолютной ценой считает от текущего уровня, а не от начала окна: числа расходятся."""
+    falling = [Decimal(100 - index) for index in range(40)]
     candles = series(falling)
 
     measured = measure_instrument(candles, TICK, [2], side="buy")
     records = measured["records"]["2"]
     last = records[-1]
 
-    assert 0.0 <= last["predicted_absolute"][0] <= 1.0
-    assert 0.0 <= last["predicted_fixed"][0] <= 1.0
+    assert last["predicted_absolute"] != last["predicted_fixed"], (
+        "на падающем ряде абсолютный уровень обязан давать другие вероятности"
+    )
+    # История была выше текущей цены, поэтому «исторический минимум не выше текущей цены минус
+    # расстояние» почти никогда не выполняется: абсолютный вариант систематически занижает.
+    assert last["predicted_absolute"][10] < last["predicted_fixed"][10]
 
 
 def test_measurement_is_deterministic() -> None:
@@ -251,23 +268,67 @@ def test_decide_thresholds() -> None:
     assert decide(0.05, 1.0, 10_000, bad_bins)[0] == "hidden", "врёт в рабочем бине"
 
 
-def test_summarize_holdout_share_matches_constant() -> None:
-    """Доля отложенной части определяется константой, а не подбирается по данным."""
+def test_summarize_scores_only_the_last_third() -> None:
+    """Метрики считаются по последним 30% времени: шум в начале на оценку не влияет."""
+    records = []
+    for index in range(1000):
+        late = index >= 700
+        predicted = 1.0 if late else 0.5
+        realized = 1 if late else index % 2  # в начале предсказание 0,5 против факта — шум
+        records.append(
+            {
+                "at": (START + timedelta(minutes=index)).isoformat(),
+                "ticks": TICK_GRID,
+                "predicted_fixed": {ticks: predicted for ticks in TICK_GRID},
+                "predicted_absolute": {ticks: predicted for ticks in TICK_GRID},
+                "realized_fixed": {ticks: realized for ticks in TICK_GRID},
+                "realized_open_candle": {ticks: realized for ticks in TICK_GRID},
+            }
+        )
+
+    summary = summarize(records, 5)
+
+    assert summary["holdout"] == 300
+    assert summary["variants"]["fixed"]["brier"] == pytest.approx(0.0, abs=1e-9), (
+        "на отложенной части предсказание совпадает с фактом"
+    )
+
+
+def test_summarize_puts_headline_metrics_on_horizon_level() -> None:
+    """Команда верификации из плана читает brier, skill и наклон на уровне горизонта."""
     records = [
         {
             "at": (START + timedelta(minutes=index)).isoformat(),
             "ticks": TICK_GRID,
-            "predicted_fixed": {ticks: 0.5 for ticks in TICK_GRID},
+            "predicted_fixed": {ticks: (1.0 if index % 3 else 0.0) for ticks in TICK_GRID},
             "predicted_absolute": {ticks: 0.5 for ticks in TICK_GRID},
-            "realized_fixed": {ticks: index % 2 for ticks in TICK_GRID},
-            "realized_open_candle": {ticks: index % 2 for ticks in TICK_GRID},
+            "realized_fixed": {ticks: (1 if index % 3 else 0) for ticks in TICK_GRID},
+            "realized_open_candle": {ticks: (1 if index % 3 else 0) for ticks in TICK_GRID},
         }
-        for index in range(1000)
+        for index in range(600)
     ]
 
     summary = summarize(records, 5)
 
-    assert summary["holdout"] == 1000 - max(1, int(1000 * (1 - HOLDOUT_SHARE)))
+    assert {"brier", "skill", "slope", "decision"} <= set(summary)
+    assert summary["brier"] == summary["variants"]["fixed"]["brier"]
+
+
+def test_coverage_rule_cancels_the_cohort_conclusion() -> None:
+    """Бедная данными бумага отменяет вывод по всей когорте, а не растворяется в среднем."""
+    from app.tools.calibrate_probability import apply_coverage_rule
+
+    summary = {"variants": {"fixed": {"decision": "candidate", "reasons": []}}, "decision": "candidate"}
+    coverage = [
+        {"instrument": "GOOD_TQBR", "windows": 1000, "share": 0.7},
+        {"instrument": "THIN_TQBR", "windows": 10, "share": 0.05},
+    ]
+
+    apply_coverage_rule(summary, coverage)
+
+    assert summary["decision"] == "hidden"
+    assert summary["variants"]["fixed"]["decision"] == "hidden"
+    assert any("THIN_TQBR" in reason for reason in summary["variants"]["fixed"]["reasons"])
 
 
 def test_parse_cohorts_requires_name_and_instruments() -> None:
@@ -371,3 +432,16 @@ async def test_load_candles_counts_failed_days_instead_of_aborting(monkeypatch: 
 
     assert points == []
     assert failed == 2, "обе суток отмечены пропущенными"
+
+
+def test_cache_write_keeps_previously_cached_instruments(tmp_path) -> None:
+    """Возобновлённый прогон не должен терять бумаги, выкачанные до обрыва."""
+    from app.tools.calibrate_probability import _write_cache
+
+    path = tmp_path / "cache.json"
+    cached = {"SBER_TQBR": [{"at": "2026-09-01T07:00:00+00:00", "open": "1", "high": "1", "low": "1", "close": "1"}]}
+    fetched = {"GAZP_TQBR": [{"at": "2026-09-01T07:00:00+00:00", "open": "2", "high": "2", "low": "2", "close": "2"}]}
+
+    _write_cache(path, cached, fetched)
+
+    assert json.loads(path.read_text(encoding="utf-8")).keys() == {"SBER_TQBR", "GAZP_TQBR"}

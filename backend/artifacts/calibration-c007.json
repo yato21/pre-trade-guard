@@ -154,7 +154,11 @@
               "decision": "candidate",
               "reasons": []
             }
-          }
+          },
+          "brier": 0.194156,
+          "skill": 0.03039,
+          "slope": 1.0356,
+          "decision": "candidate"
         },
         "15": {
           "observations": 20319,
@@ -298,7 +302,11 @@
               "decision": "candidate",
               "reasons": []
             }
-          }
+          },
+          "brier": 0.171035,
+          "skill": 0.027349,
+          "slope": 1.0694,
+          "decision": "candidate"
         }
       },
       "coverage": {
@@ -308,7 +316,8 @@
             "failed_days": 0,
             "windows": 17343,
             "possible": 24682,
-            "skipped_gaps": 4355,
+            "gaps_short": 3444,
+            "gaps_long": 911,
             "share": 0.7027
           },
           {
@@ -316,7 +325,8 @@
             "failed_days": 0,
             "windows": 15651,
             "possible": 24682,
-            "skipped_gaps": 7657,
+            "gaps_short": 5525,
+            "gaps_long": 2132,
             "share": 0.6341
           },
           {
@@ -324,7 +334,8 @@
             "failed_days": 0,
             "windows": 14886,
             "possible": 24682,
-            "skipped_gaps": 8731,
+            "gaps_short": 5885,
+            "gaps_long": 2846,
             "share": 0.6031
           },
           {
@@ -332,7 +343,8 @@
             "failed_days": 0,
             "windows": 16388,
             "possible": 24682,
-            "skipped_gaps": 6469,
+            "gaps_short": 4809,
+            "gaps_long": 1660,
             "share": 0.664
           }
         ],
@@ -342,7 +354,8 @@
             "failed_days": 0,
             "windows": 5567,
             "possible": 8227,
-            "skipped_gaps": 7560,
+            "gaps_short": 0,
+            "gaps_long": 7560,
             "share": 0.6767
           },
           {
@@ -350,7 +363,8 @@
             "failed_days": 0,
             "windows": 4931,
             "possible": 8227,
-            "skipped_gaps": 11942,
+            "gaps_short": 0,
+            "gaps_long": 11942,
             "share": 0.5994
           },
           {
@@ -358,7 +372,8 @@
             "failed_days": 0,
             "windows": 4670,
             "possible": 8227,
-            "skipped_gaps": 13106,
+            "gaps_short": 0,
+            "gaps_long": 13106,
             "share": 0.5676
           },
           {
@@ -366,7 +381,8 @@
             "failed_days": 0,
             "windows": 5155,
             "possible": 8227,
-            "skipped_gaps": 11084,
+            "gaps_short": 0,
+            "gaps_long": 11084,
             "share": 0.6266
           }
         ]
@@ -429,8 +445,10 @@
                   "realized": 0.9428571428571428
                 }
               ],
-              "decision": "candidate",
-              "reasons": []
+              "decision": "hidden",
+              "reasons": [
+                "покрытие ниже минимума MBNK_TQBR 5.3%"
+              ]
             },
             "absolute": {
               "observations": 30415,
@@ -483,7 +501,8 @@
                 "нижняя граница Brier skill не больше нуля",
                 "наклон 0.033 вне 0.8–1.2",
                 "в бине 0.4–0.6 расхождение 0.26 больше 0.1",
-                "в бине 0.6–0.8 расхождение 0.30 больше 0.1"
+                "в бине 0.6–0.8 расхождение 0.30 больше 0.1",
+                "покрытие ниже минимума MBNK_TQBR 5.3%"
               ]
             },
             "open_candle": {
@@ -534,10 +553,15 @@
               ],
               "decision": "hidden",
               "reasons": [
-                "нижняя граница Brier skill не больше нуля"
+                "нижняя граница Brier skill не больше нуля",
+                "покрытие ниже минимума MBNK_TQBR 5.3%"
               ]
             }
-          }
+          },
+          "brier": 0.126448,
+          "skill": 0.00383,
+          "slope": 0.9884,
+          "decision": "hidden"
         },
         "15": {
           "observations": 1823,
@@ -591,7 +615,8 @@
               ],
               "decision": "hidden",
               "reasons": [
-                "нижняя граница Brier skill не больше нуля"
+                "нижняя граница Brier skill не больше нуля",
+                "покрытие ниже минимума MBNK_TQBR 1.6%"
               ]
             },
             "absolute": {
@@ -645,7 +670,8 @@
                 "нижняя граница Brier skill не больше нуля",
                 "наклон 0.031 вне 0.8–1.2",
                 "в бине 0.2–0.4 расхождение 0.16 больше 0.1",
-                "в бине 0.6–0.8 расхождение 0.15 больше 0.1"
+                "в бине 0.6–0.8 расхождение 0.15 больше 0.1",
+                "покрытие ниже минимума MBNK_TQBR 1.6%"
               ]
             },
             "open_candle": {
@@ -696,10 +722,15 @@
               ],
               "decision": "hidden",
               "reasons": [
-                "нижняя граница Brier skill не больше нуля"
+                "нижняя граница Brier skill не больше нуля",
+                "покрытие ниже минимума MBNK_TQBR 1.6%"
               ]
             }
-          }
+          },
+          "brier": 0.181098,
+          "skill": 0.003592,
+          "slope": 0.9671,
+          "decision": "hidden"
         }
       },
       "coverage": {
@@ -709,7 +740,8 @@
             "failed_days": 0,
             "windows": 7906,
             "possible": 24682,
-            "skipped_gaps": 23634,
+            "gaps_short": 17793,
+            "gaps_long": 5841,
             "share": 0.3203
           },
           {
@@ -717,7 +749,8 @@
             "failed_days": 0,
             "windows": 1311,
             "possible": 24681,
-            "skipped_gaps": 27934,
+            "gaps_short": 13975,
+            "gaps_long": 13959,
             "share": 0.0531
           }
         ],
@@ -727,7 +760,8 @@
             "failed_days": 0,
             "windows": 1696,
             "possible": 8227,
-            "skipped_gaps": 37724,
+            "gaps_short": 0,
+            "gaps_long": 37724,
             "share": 0.2062
           },
           {
@@ -735,7 +769,8 @@
             "failed_days": 0,
             "windows": 129,
             "possible": 8227,
-            "skipped_gaps": 32544,
+            "gaps_short": 0,
+            "gaps_long": 32544,
             "share": 0.0157
           }
         ]
@@ -902,7 +937,11 @@
                 "в бине 0.2–0.4 расхождение 0.12 больше 0.1"
               ]
             }
-          }
+          },
+          "brier": 0.214837,
+          "skill": -0.040014,
+          "slope": 0.8056,
+          "decision": "hidden"
         },
         "15": {
           "observations": 4029,
@@ -951,7 +990,8 @@
               "reasons": [
                 "нижняя граница Brier skill не больше нуля",
                 "наклон 0.751 вне 0.8–1.2",
-                "в бине 0.2–0.4 расхождение 0.20 больше 0.1"
+                "в бине 0.2–0.4 расхождение 0.20 больше 0.1",
+                "покрытие ниже минимума UGLD_TQBR 6.0%"
               ]
             },
             "absolute": {
@@ -998,7 +1038,8 @@
                 "нижняя граница Brier skill не больше нуля",
                 "наклон -0.011 вне 0.8–1.2",
                 "в бине 0.2–0.4 расхождение 0.40 больше 0.1",
-                "в бине 0.4–0.6 расхождение 0.17 больше 0.1"
+                "в бине 0.4–0.6 расхождение 0.17 больше 0.1",
+                "покрытие ниже минимума UGLD_TQBR 6.0%"
               ]
             },
             "open_candle": {
@@ -1043,10 +1084,15 @@
               "decision": "hidden",
               "reasons": [
                 "нижняя граница Brier skill не больше нуля",
-                "в бине 0.2–0.4 расхождение 0.21 больше 0.1"
+                "в бине 0.2–0.4 расхождение 0.21 больше 0.1",
+                "покрытие ниже минимума UGLD_TQBR 6.0%"
               ]
             }
-          }
+          },
+          "brier": 0.19735,
+          "skill": -0.047506,
+          "slope": 0.751,
+          "decision": "hidden"
         }
       },
       "coverage": {
@@ -1056,7 +1102,8 @@
             "failed_days": 0,
             "windows": 12365,
             "possible": 24682,
-            "skipped_gaps": 12481,
+            "gaps_short": 8383,
+            "gaps_long": 4098,
             "share": 0.501
           },
           {
@@ -1064,7 +1111,8 @@
             "failed_days": 0,
             "windows": 3535,
             "possible": 24682,
-            "skipped_gaps": 29925,
+            "gaps_short": 20041,
+            "gaps_long": 9884,
             "share": 0.1432
           }
         ],
@@ -1074,7 +1122,8 @@
             "failed_days": 0,
             "windows": 3538,
             "possible": 8227,
-            "skipped_gaps": 21225,
+            "gaps_short": 0,
+            "gaps_long": 21225,
             "share": 0.43
           },
           {
@@ -1082,7 +1131,8 @@
             "failed_days": 0,
             "windows": 493,
             "possible": 8227,
-            "skipped_gaps": 40195,
+            "gaps_short": 0,
+            "gaps_long": 40195,
             "share": 0.0599
           }
         ]
@@ -1142,7 +1192,8 @@
               "decision": "hidden",
               "reasons": [
                 "нижняя граница Brier skill не больше нуля",
-                "в бине 0.4–0.6 расхождение 0.11 больше 0.1"
+                "в бине 0.4–0.6 расхождение 0.11 больше 0.1",
+                "покрытие ниже минимума SU29029RMFS4_TQOB 0.3%, SU29031RMFS0_TQOB 0.5%"
               ]
             },
             "absolute": {
@@ -1196,7 +1247,8 @@
                 "нижняя граница Brier skill не больше нуля",
                 "наклон -0.081 вне 0.8–1.2",
                 "в бине 0.2–0.4 расхождение 0.37 больше 0.1",
-                "в бине 0.4–0.6 расхождение 0.17 больше 0.1"
+                "в бине 0.4–0.6 расхождение 0.17 больше 0.1",
+                "покрытие ниже минимума SU29029RMFS4_TQOB 0.3%, SU29031RMFS0_TQOB 0.5%"
               ]
             },
             "open_candle": {
@@ -1241,10 +1293,15 @@
               "decision": "hidden",
               "reasons": [
                 "нижняя граница Brier skill не больше нуля",
-                "в бине 0.4–0.6 расхождение 0.13 больше 0.1"
+                "в бине 0.4–0.6 расхождение 0.13 больше 0.1",
+                "покрытие ниже минимума SU29029RMFS4_TQOB 0.3%, SU29031RMFS0_TQOB 0.5%"
               ]
             }
-          }
+          },
+          "brier": 0.207124,
+          "skill": 0.002452,
+          "slope": 1.0032,
+          "decision": "hidden"
         },
         "15": {
           "observations": 831,
@@ -1277,7 +1334,8 @@
               ],
               "decision": "hidden",
               "reasons": [
-                "нижняя граница Brier skill не больше нуля"
+                "нижняя граница Brier skill не больше нуля",
+                "покрытие ниже минимума SU29029RMFS4_TQOB 0.0%, SU29031RMFS0_TQOB 0.1%"
               ]
             },
             "absolute": {
@@ -1332,7 +1390,8 @@
                 "наклон 0.117 вне 0.8–1.2",
                 "в бине 0.2–0.4 расхождение 0.54 больше 0.1",
                 "в бине 0.4–0.6 расхождение 0.32 больше 0.1",
-                "в бине 0.6–0.8 расхождение 0.36 больше 0.1"
+                "в бине 0.6–0.8 расхождение 0.36 больше 0.1",
+                "покрытие ниже минимума SU29029RMFS4_TQOB 0.0%, SU29031RMFS0_TQOB 0.1%"
               ]
             },
             "open_candle": {
@@ -1363,10 +1422,15 @@
               "decision": "hidden",
               "reasons": [
                 "нижняя граница Brier skill не больше нуля",
-                "наклон 1.232 вне 0.8–1.2"
+                "наклон 1.232 вне 0.8–1.2",
+                "покрытие ниже минимума SU29029RMFS4_TQOB 0.0%, SU29031RMFS0_TQOB 0.1%"
               ]
             }
-          }
+          },
+          "brier": 0.122161,
+          "skill": -0.004897,
+          "slope": 1.0597,
+          "decision": "hidden"
         }
       },
       "coverage": {
@@ -1376,7 +1440,8 @@
             "failed_days": 0,
             "windows": 5284,
             "possible": 24682,
-            "skipped_gaps": 28640,
+            "gaps_short": 22596,
+            "gaps_long": 6044,
             "share": 0.2141
           },
           {
@@ -1384,7 +1449,8 @@
             "failed_days": 0,
             "windows": 81,
             "possible": 24681,
-            "skipped_gaps": 14187,
+            "gaps_short": 1940,
+            "gaps_long": 12247,
             "share": 0.0033
           },
           {
@@ -1392,7 +1458,8 @@
             "failed_days": 0,
             "windows": 125,
             "possible": 24103,
-            "skipped_gaps": 15019,
+            "gaps_short": 2725,
+            "gaps_long": 12294,
             "share": 0.0052
           }
         ],
@@ -1402,7 +1469,8 @@
             "failed_days": 0,
             "windows": 826,
             "possible": 8227,
-            "skipped_gaps": 42660,
+            "gaps_short": 0,
+            "gaps_long": 42660,
             "share": 0.1004
           },
           {
@@ -1410,7 +1478,8 @@
             "failed_days": 0,
             "windows": 2,
             "possible": 8227,
-            "skipped_gaps": 14552,
+            "gaps_short": 0,
+            "gaps_long": 14552,
             "share": 0.0002
           },
           {
@@ -1418,7 +1487,8 @@
             "failed_days": 0,
             "windows": 6,
             "possible": 8034,
-            "skipped_gaps": 15544,
+            "gaps_short": 0,
+            "gaps_long": 15544,
             "share": 0.0007
           }
         ]

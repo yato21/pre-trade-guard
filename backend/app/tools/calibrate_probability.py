@@ -9,6 +9,9 @@
 #
 # START_MODULE_MAP
 #   BINS - границы корзин надёжности
+#   MIN_INSTRUMENT_COVERAGE - минимальное покрытие бумаги для вывода по когорте
+#   GAP_SHORT_MINUTES - порог, до которого разрыв считается потерей данных
+#   apply_coverage_rule - правило «бедная данными бумага отменяет вывод по когорте»
 #   BOOTSTRAP_BLOCK_WINDOWS - размер блока бутстрэпа по времени
 #   BOOTSTRAP_ITERATIONS - число итераций бутстрэпа
 #   BOOTSTRAP_SEED - зерно детерминированного бутстрэпа
@@ -91,6 +94,8 @@ CANDLE_CHUNK_DAYS = 1
 SECONDS_IN_MINUTE = 60
 MCP_RETRY_ATTEMPTS = 4
 MCP_RETRY_BACKOFF_SECONDS = 1.0
+MIN_INSTRUMENT_COVERAGE = 0.10
+GAP_SHORT_MINUTES = 10
 
 
 # ── Типы ──────────────────────────────────────────────────────────────────────────────
@@ -264,21 +269,23 @@ async def load_tick_size(client: MCPClient, instrument_id: str) -> Decimal:
 #   OUTPUTS: { tuple[list[Window], int] - валидные окна и число позиций, пропущенных из-за разрывов }
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: build_windows
-def build_windows(candles: Sequence[CandlePoint], horizon: int) -> tuple[list[Window], int]:
+def build_windows(candles: Sequence[CandlePoint], horizon: int) -> tuple[list[Window], dict[str, int]]:
     ordered = sorted(candles, key=lambda item: item.at)
+    gaps = {"short": 0, "long": 0}
     if len(ordered) < horizon + 1:
-        return [], 0
+        return [], gaps
     by_time = {candle.at: candle for candle in ordered}
     step = timedelta(minutes=1)
     windows: list[Window] = []
-    skipped = 0
     index = 0
     while index + horizon < len(ordered):
         decision = ordered[index]
         times = [ordered[index + offset].at for offset in range(horizon + 1)]
         contiguous = all(times[position + 1] - times[position] == step for position in range(horizon))
         if not contiguous:
-            skipped += 1
+            # Короткий разрыв похож на потерю данных, длинный — на перерыв между сессиями.
+            length = (times[-1] - times[0]).total_seconds() / SECONDS_IN_MINUTE
+            gaps["short" if length <= GAP_SHORT_MINUTES else "long"] += 1
             index += 1
             continue
         window_candles = [by_time[at] for at in times[1:]]
@@ -292,7 +299,7 @@ def build_windows(candles: Sequence[CandlePoint], horizon: int) -> tuple[list[Wi
             )
         )
         index += horizon
-    return windows, skipped
+    return windows, gaps
 
 
 def _leaked_window(candles: Sequence[CandlePoint], window: Window, horizon: int) -> Window:
@@ -340,18 +347,21 @@ def measure_instrument(
     tick_size: Decimal,
     horizons: Sequence[int],
     side: str = "buy",
+    variants: Sequence[str] = VARIANTS,
 ) -> dict[str, Any]:
     result: dict[str, Any] = {"coverage": {}, "records": {}}
+    ordered = sorted(candles, key=lambda item: item.at)
     span_minutes = (
-        int((candles[-1].at - candles[0].at).total_seconds() // SECONDS_IN_MINUTE) if candles else 0
+        int((ordered[-1].at - ordered[0].at).total_seconds() // SECONDS_IN_MINUTE) if ordered else 0
     )
     for horizon in horizons:
-        windows, skipped = build_windows(candles, horizon)
+        windows, gaps = build_windows(ordered, horizon)
         possible = span_minutes // horizon if horizon else 0
         result["coverage"][str(horizon)] = {
             "windows": len(windows),
             "possible": possible,
-            "skipped_gaps": skipped,
+            "gaps_short": gaps["short"],
+            "gaps_long": gaps["long"],
             "share": round(len(windows) / possible, 4) if possible else 0.0,
         }
 
@@ -365,7 +375,7 @@ def measure_instrument(
                 predicted_fixed = {
                     ticks: history_hits[ticks] / index for ticks in TICK_GRID
                 }
-                predicted_absolute = {
+                predicted_absolute = {} if "absolute" not in variants else {
                     ticks: _share_beyond(
                         history_lows if side == "buy" else history_highs,
                         window.reference_price,
@@ -376,7 +386,12 @@ def measure_instrument(
                     / index
                     for ticks in TICK_GRID
                 }
-                leaked = _leaked_window(candles, window, horizon)
+                leaked = _leaked_window(ordered, window, horizon)
+                outcomes = {}
+                if "open_candle" in variants:
+                    outcomes["realized_open_candle"] = {
+                        ticks: window_reach(leaked, side, ticks, tick_size) for ticks in TICK_GRID
+                    }
                 records.append(
                     {
                         "at": window.at.isoformat(),
@@ -386,9 +401,7 @@ def measure_instrument(
                         "realized_fixed": {
                             ticks: window_reach(window, side, ticks, tick_size) for ticks in TICK_GRID
                         },
-                        "realized_open_candle": {
-                            ticks: window_reach(leaked, side, ticks, tick_size) for ticks in TICK_GRID
-                        },
+                        **outcomes,
                     }
                 )
 
@@ -586,15 +599,17 @@ def decide(
 #   OUTPUTS: { dict - метрики и решение по вариантам }
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: summarize
-def summarize(records: Sequence[Mapping[str, Any]], horizon: int) -> dict[str, Any]:
+def summarize(
+    records: Sequence[Mapping[str, Any]], horizon: int, variants: Sequence[str] = VARIANTS
+) -> dict[str, Any]:
     if not records:
         return {"observations": 0, "holdout": 0, "variants": {}}
     ordered = sorted(records, key=lambda row: str(row["at"]))
     fit_end = max(1, int(len(ordered) * (1 - HOLDOUT_SHARE)))
     fit, holdout = ordered[:fit_end], ordered[fit_end:]
 
-    variants: dict[str, Any] = {}
-    for variant in VARIANTS:
+    results: dict[str, Any] = {}
+    for variant in variants:
         predicted_key = "predicted_absolute" if variant == "absolute" else "predicted_fixed"
         realized_key = "realized_open_candle" if variant == "open_candle" else "realized_fixed"
         base_rates = _base_rates(fit, realized_key)
@@ -614,7 +629,7 @@ def summarize(records: Sequence[Mapping[str, Any]], horizon: int) -> dict[str, A
         model_errors, base_errors = _window_errors(holdout, predicted_key, realized_key, base_rates)
         low, high = bootstrap_skill(model_errors, base_errors)
         decision, reasons = decide(low, slope, len(observations), reliability)
-        variants[variant] = {
+        results[variant] = {
             "observations": len(observations),
             "brier": round(brier, 6),
             "base_brier": round(base_brier, 6),
@@ -627,7 +642,45 @@ def summarize(records: Sequence[Mapping[str, Any]], horizon: int) -> dict[str, A
             "decision": decision,
             "reasons": reasons,
         }
-    return {"observations": len(ordered), "holdout": len(holdout), "variants": variants}
+    summary: dict[str, Any] = {
+        "observations": len(ordered),
+        "holdout": len(holdout),
+        "variants": results,
+    }
+    # Главные метрики исправленного варианта дублируем на уровне горизонта: по ним читают артефакт.
+    fixed = results.get("fixed")
+    if fixed:
+        summary["brier"] = fixed["brier"]
+        summary["skill"] = fixed["skill"]
+        summary["slope"] = fixed["slope"]
+        summary["decision"] = fixed["decision"]
+    return summary
+
+
+def apply_coverage_rule(
+    summary: Mapping[str, Any],
+    coverage_rows: Sequence[Mapping[str, Any]],
+    minimum: float = MIN_INSTRUMENT_COVERAGE,
+) -> None:
+    """Если хоть одна бумага когорты бедна данными, вывод по когорте не принимается.
+
+    Правило фиксировано константой и не подбирается по результату: иначе вывод опирался бы
+    на единственную ликвидную бумагу в когорте.
+    """
+    poor = [
+        row for row in coverage_rows
+        if row.get("windows") and float(row.get("share", 0.0)) < minimum
+    ]
+    if not poor:
+        return
+    reason = "покрытие ниже минимума " + ", ".join(
+        f"{row['instrument']} {float(row['share']):.1%}" for row in poor
+    )
+    for variant in (summary.get("variants") or {}).values():
+        variant["decision"] = "hidden"
+        variant["reasons"] = list(variant.get("reasons") or []) + [reason]
+    if "decision" in summary:
+        summary["decision"] = "hidden"
 
 
 def _base_rates(rows: Sequence[Mapping[str, Any]], realized_key: str) -> dict[int, float]:
@@ -655,6 +708,7 @@ async def run(
     horizons: Sequence[int],
     output: Path,
     cache: Path | None = None,
+    variants: Sequence[str] = VARIANTS,
 ) -> dict[str, Any]:
     cached: dict[str, list[dict[str, Any]]] = (
         json.loads(cache.read_text(encoding="utf-8")) if cache and cache.is_file() else {}
@@ -675,8 +729,8 @@ async def run(
                     fetched[instrument] = [_candle_to_dict(point) for point in points]
                     if cache:
                         # Кэш пишем после каждой бумаги: прогон на тысячу запросов переживает обрыв.
-                        cache.parent.mkdir(parents=True, exist_ok=True)
-                        cache.write_text(json.dumps(fetched, ensure_ascii=False), encoding="utf-8")
+                        # Сливаем со старым кэшем, иначе возобновлённый прогон потеряет ранее выкачанное.
+                        _write_cache(cache, cached, fetched)
                 if len(points) < max(horizons) + 2:
                     for horizon in horizons:
                         coverage[str(horizon)].append(
@@ -690,7 +744,7 @@ async def run(
                         )
                     continue
                 tick = await load_tick_size(client, instrument)
-                measured = measure_instrument(points, tick, horizons)
+                measured = measure_instrument(points, tick, horizons, variants=variants)
                 for horizon in horizons:
                     records[str(horizon)].extend(measured["records"][str(horizon)])
                     coverage[str(horizon)].append(
@@ -700,9 +754,11 @@ async def run(
                             **measured["coverage"][str(horizon)],
                         }
                     )
-            cohort["horizons"] = {
-                str(horizon): summarize(records[str(horizon)], horizon) for horizon in horizons
-            }
+            cohort["horizons"] = {}
+            for horizon in horizons:
+                summary = summarize(records[str(horizon)], horizon, variants)
+                apply_coverage_rule(summary, coverage[str(horizon)])
+                cohort["horizons"][str(horizon)] = summary
             cohort["coverage"] = coverage
             artifact["cohorts"].append(cohort)
     finally:
@@ -711,9 +767,14 @@ async def run(
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(artifact, ensure_ascii=False, indent=2), encoding="utf-8")
     if cache:
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        cache.write_text(json.dumps(fetched, ensure_ascii=False), encoding="utf-8")
+        _write_cache(cache, cached, fetched)
     return artifact
+
+
+def _write_cache(path: Path, cached: Mapping[str, Any], fetched: Mapping[str, Any]) -> None:
+    """Записать кэш свечей, сохранив то, что было прочитано из него ранее."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({**cached, **fetched}, ensure_ascii=False), encoding="utf-8")
 
 
 def _candle_to_dict(point: CandlePoint) -> dict[str, str]:
@@ -750,6 +811,12 @@ def _parse_cohorts(values: Iterable[str]) -> dict[str, list[str]]:
     return cohorts
 
 
+# START_CONTRACT: main
+#   PURPOSE: Разобрать аргументы, провести замер по когортам и напечатать период, покрытие и решения.
+#   INPUTS: { argv: Sequence[str] | None - аргументы командной строки }
+#   OUTPUTS: { int - код возврата }
+#   SIDE_EFFECTS: [HTTP-вызовы к MCP, запись артефакта и кэша, вывод в stdout]
+# END_CONTRACT: main
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Замер калибровки вероятности исполнения (C-007)")
     parser.add_argument("--from", dest="start", required=True, help="начало периода, YYYY-MM-DD")
@@ -758,19 +825,47 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--horizons", default="5", help="горизонты в минутах через запятую")
     parser.add_argument("--output", required=True, help="путь артефакта JSON")
     parser.add_argument("--cache", default=None, help="кэш свечей JSON для офлайн-прогона")
+    parser.add_argument(
+        "--variants",
+        default=",".join(VARIANTS),
+        help="варианты расчёта: fixed, absolute, open_candle (по умолчанию все)",
+    )
     args = parser.parse_args(argv)
 
     cohorts = _parse_cohorts(args.cohort)
     if not cohorts:
         parser.error("нужна хотя бы одна когорта --cohort")
     horizons = [int(item) for item in args.horizons.split(",") if item.strip()]
+    chosen = [item.strip() for item in args.variants.split(",") if item.strip()]
+    unknown = [item for item in chosen if item not in VARIANTS]
+    if unknown or not chosen:
+        parser.error(f"неизвестные варианты: {unknown or chosen}; допустимы {list(VARIANTS)}")
     start = datetime.fromisoformat(args.start).replace(tzinfo=timezone.utc)
     end = datetime.fromisoformat(args.end).replace(tzinfo=timezone.utc)
 
     artifact = asyncio.run(
-        run(cohorts, start, end, horizons, Path(args.output), Path(args.cache) if args.cache else None)
+        run(
+            cohorts,
+            start,
+            end,
+            horizons,
+            Path(args.output),
+            Path(args.cache) if args.cache else None,
+            chosen,
+        )
     )
+    period = artifact["period"]
+    print(f"период {period['from']} — {period['to']}, варианты: {', '.join(chosen)}")
     for cohort in artifact["cohorts"]:
+        coverage = cohort.get("coverage", {})
+        for horizon, rows in coverage.items():
+            total = sum(float(row.get("share", 0.0)) for row in rows) / len(rows) if rows else 0.0
+            worst = min(rows, key=lambda row: float(row.get("share", 0.0))) if rows else None
+            if worst is not None:
+                print(
+                    f"{cohort['name']} h={horizon}: покрытие в среднем {total:.1%}, "
+                    f"минимум {worst['instrument']} {float(worst.get('share', 0.0)):.1%}"
+                )
         for horizon, summary in cohort["horizons"].items():
             fixed = summary["variants"].get("fixed", {})
             print(
