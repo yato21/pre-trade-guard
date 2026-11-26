@@ -4,6 +4,7 @@
       <Path>graph/main.xml</Path>
       <Owns>
         <M-LLM-CLIENT />
+        <M-LLM-ORCHESTRATOR />
         <M-MCP-CLIENT />
         <M-ORDERBOOK-STORE />
         <M-ORDERBOOK-COLLECTOR />
