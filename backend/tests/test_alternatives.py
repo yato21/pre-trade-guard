@@ -250,3 +250,62 @@ def test_build_alternative_carries_depth_facts_of_its_price() -> None:
     assert alternative.queue_ahead_lots == expected.queue_ahead_lots
     assert alternative.volume_to_price_lots == expected.volume_to_price_lots
     assert alternative.depth_truncated == expected.depth_truncated
+
+
+def test_depth_facts_does_not_trust_level_order() -> None:
+    """Порядок уровней не гарантирован: расчёт обязан сортировать, а не верить входу."""
+    book = make_book_with_levels(
+        bids=[("299.95", "25"), ("300.05", "100"), ("300.00", "40")],
+        asks=[("300.20", "30"), ("300.15", "70")],
+    )
+
+    facts = depth_facts(book, "buy", Decimal("300.00"))
+
+    assert facts.queue_ahead_lots == Decimal("40")
+    assert facts.volume_to_price_lots == Decimal("100")
+    assert facts.depth_truncated is False
+
+
+def test_depth_facts_sums_duplicate_price_levels() -> None:
+    """Два уровня с одной ценой — это одна очередь, а не только первый уровень."""
+    book = make_book_with_levels(
+        bids=[("300.05", "100"), ("300.00", "40"), ("300.00", "15")],
+        asks=[("300.15", "100")],
+    )
+
+    facts = depth_facts(book, "buy", Decimal("300.00"))
+
+    assert facts.queue_ahead_lots == Decimal("55")
+
+
+def test_depth_facts_marks_empty_side_as_truncated() -> None:
+    """Пустая сторона — глубины не видели вовсе: это усечение, а не «до цены дошли»."""
+    book = make_book_with_levels(bids=[("300.05", "100")], asks=[("300.15", "100")])
+    empty = OrderBookView(
+        bids=(),
+        asks=book.asks,
+        best_bid=Decimal("300.05"),
+        best_ask=Decimal("300.15"),
+        mid=book.mid,
+        spread_bps=book.spread_bps,
+        limit_up=None,
+        limit_down=None,
+        orderbook_ts=BASE_TIME,
+        price_currency="rub",
+    )
+
+    facts = depth_facts(empty, "buy", Decimal("300.00"))
+
+    assert facts.queue_ahead_lots == Decimal("0")
+    assert facts.volume_to_price_lots == Decimal("0")
+    assert facts.depth_truncated is True
+
+
+def test_depth_facts_rejects_unknown_side() -> None:
+    """Сторона проверяется так же, как у соседних функций модуля."""
+    from app.execution.book import ExecutionError
+
+    book = make_book_with_levels(bids=[("300.05", "100")], asks=[("300.15", "100")])
+
+    with pytest.raises(ExecutionError):
+        depth_facts(book, "sideways", Decimal("300.00"))  # type: ignore[arg-type]

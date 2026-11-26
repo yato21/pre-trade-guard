@@ -1,7 +1,8 @@
 # START_MODULE_CONTRACT
 #   PURPOSE: Подобрать альтернативную лимитную цену по сетке тиков с вероятностью исполнения.
-#   SCOPE: P(fill, p, tau) по минутным свечам, drift(k) из таблицы спеки, E[C](k), p* и deltaVsAsIsBps.
-#           Проход по стакану и IS — в M-WALK-THE-BOOK и M-IS-DECOMPOSITION.
+#   SCOPE: P(fill, p, tau) по минутным свечам, drift(k) из таблицы спеки, E[C](k), p* и deltaVsAsIsBps,
+#           факты снимка стакана для выбранной цены: объём на цене и объём на пути до неё.
+#           Немедленное исполнение и IS — в M-WALK-THE-BOOK и M-IS-DECOMPOSITION.
 #   DEPENDS: M-MARKET-SNAPSHOT, M-WALK-THE-BOOK
 #   LINKS: M-EXECUTION-ALTERNATIVES, V-M-EXECUTION-ALTERNATIVES
 # END_MODULE_CONTRACT
@@ -37,6 +38,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Literal, Sequence
 
+from app.execution.book import ExecutionError
 from app.market.snapshot import Candle, OrderBookView, windows
 
 BPS = Decimal(10000)
@@ -78,10 +80,10 @@ class Alternative:
     delta_vs_as_is_bps: Decimal
     horizon_minutes: int
     grid_size: int
-    estimated: bool = True
-    queue_ahead_lots: Decimal = ZERO
-    volume_to_price_lots: Decimal = ZERO
-    depth_truncated: bool = False
+    estimated: bool
+    queue_ahead_lots: Decimal
+    volume_to_price_lots: Decimal
+    depth_truncated: bool
 
 
 # START_CONTRACT: depth_facts
@@ -93,18 +95,27 @@ class Alternative:
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: depth_facts
 def depth_facts(book: OrderBookView, side: Side, price: Decimal) -> DepthFacts:
-    levels = book.bids if side == "buy" else book.asks
+    if side not in ("buy", "sell"):
+        raise ExecutionError(f"Неизвестная сторона заявки: {side}")
+    # Порядок уровней не гарантирован поставщиком: сортируем так же, как проход по стакану.
+    if side == "buy":
+        levels = sorted(book.bids, key=lambda level: level.price, reverse=True)
+    else:
+        levels = sorted(book.asks, key=lambda level: level.price)
     queue_ahead = ZERO
     volume_to_price = ZERO
-    # Пока не встретили уровень на цене или хуже неё, мы не знаем, где кончается стенка.
-    depth_truncated = bool(levels)
+    # Пустая сторона означает, что глубины мы не видели вовсе: это тоже усечение.
+    depth_truncated = True
     for level in levels:
         better = level.price > price if side == "buy" else level.price < price
         if better:
             volume_to_price += level.quantity
             continue
         if level.price == price:
+            # Уровней с одной ценой может быть несколько: суммируем, а не останавливаемся.
             queue_ahead += level.quantity
+            depth_truncated = False
+            continue
         depth_truncated = False
         break
     return DepthFacts(

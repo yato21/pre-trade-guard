@@ -2,6 +2,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { CheckResponse } from "../../api/types";
 import { checkFixture } from "../../test/fixtures/check";
 
 import CheckCard, { type CheckCardProps } from "./CheckCard";
@@ -301,9 +302,15 @@ describe("CheckCard", () => {
 
 describe("CheckCard: факты стакана", () => {
   it("предупреждает, что видны не все уровни, когда стакан усечён", () => {
-    const truncated = {
+    // Фикстура типизирована как CheckResponse, поэтому альтернативу проверяем явно:
+    // спред по nullable-полю сделал бы все её поля необязательными.
+    const alternative = checkFixture.alternative;
+    if (!alternative) {
+      throw new Error("фикстура должна содержать альтернативу");
+    }
+    const truncated: CheckResponse = {
       ...checkFixture,
-      alternative: { ...checkFixture.alternative, depthTruncated: true },
+      alternative: { ...alternative, depthTruncated: true },
     };
 
     renderCard({ check: truncated });
