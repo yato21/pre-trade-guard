@@ -1,4 +1,4 @@
-<GraceChangeSpec graceVersion="4.0" status="draft">
+<GraceChangeSpec graceVersion="4.0" status="approved">
   <C-012-LLM-ORCHESTRATOR>
     <Summary>
       LLM выбирает инструменты MCP под заявку и формулирует текст карточки, числа считает код. Цикл
