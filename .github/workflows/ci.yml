@@ -32,7 +32,7 @@ jobs:
         run: python -m pytest -q
 
   frontend:
-    name: "Фронт: vitest"
+    name: "Фронт: тесты, типы, сборка"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -47,6 +47,14 @@ jobs:
       - name: vitest
         working-directory: frontend
         run: npx vitest run
+      # vitest транспилирует через esbuild и типы не проверяет: без этих шагов падение
+      # `npm run build` (= tsc -b && vite build) видно только локально.
+      - name: "Фронт: типы"
+        working-directory: frontend
+        run: npx tsc -p tsconfig.json
+      - name: "Фронт: сборка"
+        working-directory: frontend
+        run: npm run build
 
   guards:
     name: "Ворота: рекомендации, GRACE, номера изменений"
