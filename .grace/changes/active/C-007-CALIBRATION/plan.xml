@@ -1,0 +1,157 @@
+<GraceChangePlan graceVersion="4.0" status="draft">
+  <C-007-CALIBRATION>
+    <IntentSummary>
+      Дать воспроизводимый замер калибровки вероятности исполнения по минутным свечам, измерить
+      раздельно вклад двух известных ошибок, записать решение по показу числа по каждой когорте
+      бумаг и убрать процент из карточки, пока число не откалибровано. Продуктовая формула не
+      меняется: варианты считает скрипт.
+    </IntentSummary>
+
+    <BaselineAssertions>
+      <MustExist>
+        <Value>.grace/changes/active/C-007-CALIBRATION/spec.xml</Value>
+        <Value>.grace/changes/active/C-007-CALIBRATION/design-context.xml</Value>
+        <Value>frontend/src/components/CheckCard/sections/AlternativeSection.tsx</Value>
+        <Value>backend/app/execution/alternatives.py</Value>
+        <Value>docs/state.md</Value>
+        <Value>.grace/verification/main.xml</Value>
+      </MustExist>
+      <MustContain>
+        <File>frontend/src/components/CheckCard/sections/AlternativeSection.tsx</File>
+        <Text>Вероятность исполнения</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/execution/alternatives.py</File>
+        <Text>fill_probability</Text>
+      </MustContain>
+    </BaselineAssertions>
+
+    <TargetAssertions>
+      <MustExist>
+        <Value>backend/app/tools/calibrate_probability.py</Value>
+        <Value>backend/tests/test_calibrate_probability.py</Value>
+        <Value>docs/evidence/C-007.md</Value>
+        <Value>backend/artifacts/calibration-c007.json</Value>
+      </MustExist>
+      <MustVerify>
+        <Module>M-CHECK-UI</Module>
+      </MustVerify>
+      <MustContain>
+        <File>docs/evidence/C-007.md</File>
+        <Text>Brier</Text>
+      </MustContain>
+      <MustContain>
+        <File>docs/evidence/C-007.md</File>
+        <Text>решение</Text>
+      </MustContain>
+      <MustNotContain>
+        <File>frontend/src/components/CheckCard/sections/AlternativeSection.tsx</File>
+        <Text>Вероятность исполнения</Text>
+      </MustNotContain>
+      <MustNotContain>
+        <File>backend/app/tools/calibrate_probability.py</File>
+        <Text>random.</Text>
+      </MustNotContain>
+      <MustPassCommand>
+        <Command budgetSeconds="300">cd backend &amp;&amp; pytest -q</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="300">cd frontend &amp;&amp; npx vitest run</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+
+    <DurableScope>
+      <VerificationAnchors>
+        <V-M-CHECK-UI />
+      </VerificationAnchors>
+    </DurableScope>
+
+    <ObservedWriteScope>
+      <File>frontend/src/components/CheckCard/sections/AlternativeSection.tsx</File>
+      <File>frontend/src/components/CheckCard/format.ts</File>
+      <File>frontend/src/components/CheckCard/CheckCard.test.tsx</File>
+      <File>backend/app/tools/calibrate_probability.py</File>
+      <File>backend/tests/test_calibrate_probability.py</File>
+      <File>backend/artifacts/calibration-c007.json</File>
+      <File>docs/evidence/C-007.md</File>
+      <File>docs/state.md</File>
+      <File>docs/roadmap.md</File>
+      <File>.grace/verification/main.xml</File>
+    </ObservedWriteScope>
+
+    <ImplementationPlan>
+      <T-001>
+        <Title>Убрать процент вероятности из карточки</Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>AlternativeSection не выводит строку «Вероятность исполнения» ни при каких данных.</Criterion>
+          <Criterion>Поле expectedFillProbability остаётся в контракте и в типах: оно нужно для калибровки.</Criterion>
+          <Criterion>Форматтер вероятности удалён, если после правки не используется нигде; тесты карточки обновлены.</Criterion>
+          <Criterion>Тесты фронта зелёные.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd frontend &amp;&amp; npx vitest run src/components/CheckCard</Command>
+        </Verification>
+      </T-001>
+
+      <T-002>
+        <Title>Скрипт замера калибровки</Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>Окна строятся только по закрытым свечам: свеча, в которой принимается решение, исключена, окно начинается со следующей закрытой.</Criterion>
+          <Criterion>Сравнение относительное — с ценой начала окна, а не с абсолютным уровнем; вариант с абсолютной ценой доступен отдельным флагом для измерения вклада ошибки.</Criterion>
+          <Criterion>Считаются Brier, Brier skill относительно исторической частоты, доверительный интервал бутстрэпом блоками по времени, наклон и надёжность в бинах; отдельно для горизонтов 5 и 15 минут.</Criterion>
+          <Criterion>Минимум наблюдений и размер блока фиксированы в коде константами, а не вычисляются по результату.</Criterion>
+          <Criterion>Замер детерминирован: повторный прогон на одном наборе свечей даёт те же метрики (тест).</Criterion>
+          <Criterion>Окна с пропусками свечей исключаются из выборки, а не считаются неисполненными: пропуск данных не должен смещать оценку в сторону «не достигли». Покрытие данных по когорте печатается и попадает в артефакт.</Criterion>
+          <Criterion>CLI принимает период, когорты бумаг, горизонты и путь артефакта; без случайных компонент.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_calibrate_probability.py</Command>
+        </Verification>
+      </T-002>
+
+      <T-003>
+        <Title>Прогон на живых свечах, артефакт и решение</Title>
+        <DependsOn>T-002</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>Артефакт содержит период, когорты с составом, число наблюдений и метрики по трём вариантам (исправленный, абсолютная цена, с незакрытой свечой) для горизонта 5 минут и диагностику для 15.</Criterion>
+          <Criterion>Облигации посчитаны отдельной когортой из ликвидных выпусков (ОФЗ, класс TQOB): по ним есть плотная история свечей. Корпоративные облигации TQCB отдельной задачей не берутся — по проверке 26.11.2026 у них 21–50 свечей в сутки, для статистики мало; если добавляются, то как иллюстрация разреженности данных.</Criterion>
+          <Criterion>Покрытие данными по каждой когорте зафиксировано; если оно ниже минимума из скрипта, решение по когорте — «остаётся скрытым».</Criterion>
+          <Criterion>docs/evidence/C-007.md содержит числа, правило решения и записанное решение по каждой когорте: «остаётся скрытым» либо «кандидат на возврат».</Criterion>
+          <Criterion>Если данных для когорты меньше минимума наблюдений, это записано как результат с числами, и решение по ней — «остаётся скрытым».</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; python3 -m app.tools.calibrate_probability --from 2026-10-27 --to 2026-11-26 --cohort blue=SBER_TQBR,GAZP_TQBR,LKOH_TQBR,ROSN_TQBR --cohort tier2=RNFT_TQBR,MBNK_TQBR --cohort tier3=RUAL_TQBR,UGLD_TQBR --cohort bonds=SU26243RMFS4_TQOB,SU29029RMFS4_TQOB,SU29031RMFS0_TQOB --horizons 5,15 --output artifacts/calibration-c007.json</Command>
+          <Command>cd backend &amp;&amp; python3 -c "import json;d=json.load(open('artifacts/calibration-c007.json'));assert len(d['cohorts'])&gt;=2;assert {'brier','skill','slope'} &lt;= set(d['cohorts'][0]['horizons']['5'])"</Command>
+        </Verification>
+      </T-003>
+
+      <T-004>
+        <Title>Обновить состояние и дорожную карту по результату</Title>
+        <DependsOn>T-003</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>docs/state.md: строка «Скрытие числа вероятности в интерфейсе» отражает факт, замеры калибровки внесены с датой и ссылкой на доказательства.</Criterion>
+          <Criterion>docs/roadmap.md: C-007 отмечен сделанным со ссылкой на доказательства; решение по каждой когорте видно из roadmap или из доказательств.</Criterion>
+          <Criterion>Живые числа остаются только в state.md.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>grep -q "C-007" docs/evidence/C-007.md</Command>
+          <Command>grep -q "C-007" docs/roadmap.md</Command>
+        </Verification>
+      </T-004>
+
+      <T-005>
+        <Title>Расширить сценарий V-M-CHECK-UI</Title>
+        <DependsOn>T-001</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>В записи V-M-CHECK-UI добавлен сценарий: карточка не выводит вероятность исполнения процентом.</Criterion>
+          <Criterion>Существующие сценарии записи не удалены и не переписаны.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>grep -q "не выводит вероятность" .grace/verification/main.xml</Command>
+        </Verification>
+      </T-005>
+    </ImplementationPlan>
+  </C-007-CALIBRATION>
+</GraceChangePlan>
