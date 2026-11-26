@@ -25,6 +25,7 @@
 #   FakeLLM - фикстурный клиент с очередью ответов и записью вызовов
 #   create_llm_client - клиент с явными параметрами или из окружения
 #   log - логгер адаптера: создание клиента и каждый отказ
+#   RESERVED_PAYLOAD_KEYS - ключи запроса, которые нельзя переопределять через options
 # END_MODULE_MAP
 """Асинхронный адаптер OpenAI-совместимого LLM API.
 
@@ -41,6 +42,7 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Mapping
 from typing import Any
 
 import httpx
@@ -49,6 +51,10 @@ import structlog
 log = structlog.get_logger("llm")
 
 DEFAULT_TIMEOUT_SECONDS = 5.0
+
+# Ключи запроса, которые вызывающий не вправе переопределять через options:
+# иначе можно подменить модель, историю или отключить разбор ответа.
+RESERVED_PAYLOAD_KEYS = frozenset({"model", "messages", "stream", "tools"})
 
 
 # ── Типы ответов ──────────────────────────────────────────────────────────
@@ -208,7 +214,9 @@ class LLMClient:
     # START_CONTRACT: complete
     #   PURPOSE: Один HTTP POST на chat/completions и разбор ответа.
     #   INPUTS: { messages: list[dict] - история диалога,
-    #             tools: list[dict] | None - инструменты }
+    #             tools: list[dict] | None - инструменты,
+    #             options: Mapping | None - доп. поля запроса (reasoning, max_tokens, temperature);
+    #               model, messages, stream и tools переопределять нельзя }
     #   OUTPUTS: { LLMResponse - content, tool_calls, finish_reason, usage }
     #   SIDE_EFFECTS: [HTTP POST]
     # END_CONTRACT: complete
@@ -216,6 +224,8 @@ class LLMClient:
         self,
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]] | None = None,
+        *,
+        options: Mapping[str, Any] | None = None,
     ) -> LLMResponse:
         """Вызвать модель один раз и вернуть ответ.
 
@@ -223,6 +233,10 @@ class LLMClient:
             messages: История сообщений в формате OpenAI chat.
             tools: Инструменты (function declarations). Оркестратор сам
                 обрабатывает tool_calls; адаптер только возвращает их.
+            options: Дополнительные поля запроса провайдеру, например
+                ``{"reasoning": {"enabled": False}, "max_tokens": 200}``.
+                Их собирает оркестратор из своей конфигурации, а не пользователь.
+                Ключи model, messages, stream и tools переопределять нельзя.
 
         Returns:
             LLMResponse с полями content, tool_calls, finish_reason, usage.
@@ -234,6 +248,7 @@ class LLMClient:
             LLMProtocolError: если ответ нельзя разобрать.
             LLMAuthenticationError: если вернулась 401.
             LLMValidationError: если вернулась 400.
+            ValueError: если options пытаются переопределить ключи запроса.
         """
         url = f"{self.base_url}/chat/completions"
         payload: dict[str, Any] = {
@@ -243,6 +258,13 @@ class LLMClient:
         }
         if tools:
             payload["tools"] = tools
+        if options:
+            reserved = RESERVED_PAYLOAD_KEYS.intersection(options)
+            if reserved:
+                raise ValueError(
+                    f"options не должны переопределять {sorted(reserved)}"
+                )
+            payload.update(options)
 
         try:
             response = await self._http_client.post(url, json=payload)
@@ -467,12 +489,15 @@ class FakeLLM:
         self,
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]] | None = None,
+        *,
+        options: Mapping[str, Any] | None = None,
     ) -> LLMResponse:
         """Вернуть следующий ответ из очереди, бросить заданную ошибку или фолбэк."""
         self._call_log.append(
             {
                 "messages": messages,
                 "tools": tools,
+                "options": dict(options) if options else None,
                 "call_count": len(self._call_log) + 1,
             }
         )

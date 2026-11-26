@@ -33,8 +33,8 @@
 
 | Что | Значение | Дата | Где |
 | --- | --- | --- | --- |
-| Тесты бэкенда | 236 | 26.11.2026 | `pytest -q` |
-| Тесты LLM-адаптера | 51 | 26.11.2026 | `pytest -q tests/test_llm_client.py tests/test_llm_fake.py` |
+| Тесты бэкенда | 241 | 26.11.2026 | `pytest -q` |
+| Тесты LLM-адаптера | 56 | 26.11.2026 | `pytest -q tests/test_llm_client.py tests/test_llm_fake.py` |
 | Тесты фронта | 60 в 8 файлах | 24.11.2026 | `vitest run` |
 | `/check` p50 | 140 мс | 20.11.2026 | [latency-c001.json](../backend/artifacts/latency-c001.json) |
 | `/check` p95 | 429 мс | 20.11.2026 | там же, 25 запросов |

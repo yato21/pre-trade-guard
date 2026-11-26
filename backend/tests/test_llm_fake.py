@@ -65,14 +65,16 @@ async def test_records_each_call_with_messages_and_tools() -> None:
     messages = [{"role": "user", "content": "Hi"}]
     tools = [{"type": "function", "function": {"name": "f"}}]
 
-    await fake.complete(messages, tools)
+    await fake.complete(messages, tools, options={"reasoning": {"enabled": False}})
     await fake.complete([{"role": "user", "content": "Ещё"}])
 
     calls = fake.recorded_calls()
     assert [call["call_count"] for call in calls] == [1, 2]
     assert calls[0]["messages"] == messages
     assert calls[0]["tools"] == tools
+    assert calls[0]["options"] == {"reasoning": {"enabled": False}}
     assert calls[1]["tools"] is None
+    assert calls[1]["options"] is None
 
 
 async def test_reset_restores_queue_and_clears_log() -> None:
