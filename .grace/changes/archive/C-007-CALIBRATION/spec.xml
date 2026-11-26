@@ -1,4 +1,4 @@
-<GraceChangeSpec graceVersion="4.0" status="approved">
+<GraceChangeSpec graceVersion="4.0" status="applied">
   <C-007-CALIBRATION>
     <Summary>
       Проверить на реальных минутных свечах, согласуются ли вероятности исполнения с фактом, и
