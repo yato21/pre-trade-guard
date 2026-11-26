@@ -1,0 +1,271 @@
+"""Тесты замера калибровки вероятности исполнения (C-007).
+
+Проверяют методику, а не числа живого прогона: свеча решения не попадает в окно, окна с разрывами
+исключаются, варианты с абсолютной ценой и незакрытой свечой отличаются от исправленного,
+метрики и бутстрэп детерминированы, правило решения срабатывает по границам.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+
+import pytest
+
+from app.tools.calibrate_probability import (
+    HOLDOUT_SHARE,
+    MAX_GRID_K,
+    RANGE_TOLERANCE,
+    TICK_GRID,
+    CandlePoint,
+    Observation,
+    _parse_cohorts,
+    bootstrap_skill,
+    build_windows,
+    decide,
+    evaluate,
+    measure_instrument,
+    summarize,
+    window_reach,
+)
+
+TICK = Decimal("0.01")
+START = datetime(2026, 11, 24, 7, 0, tzinfo=timezone.utc)
+
+
+def series(prices: list[Decimal], *, lows: list[Decimal] | None = None, highs: list[Decimal] | None = None) -> list[CandlePoint]:
+    """Построить минутный ряд из цен закрытия; экстремумы задаются отдельно, если нужны."""
+    candles: list[CandlePoint] = []
+    for index, close in enumerate(prices):
+        low = lows[index] if lows is not None else close
+        high = highs[index] if highs is not None else close
+        candles.append(
+            CandlePoint(
+                at=START + timedelta(minutes=index),
+                open=close,
+                high=high,
+                low=low,
+                close=close,
+            )
+        )
+    return candles
+
+
+def test_build_windows_excludes_gaps() -> None:
+    """Окно строится только из смежных минут: разрыв не даёт окна, а не даёт ложное наблюдение."""
+    candles = series([Decimal("100")] * 6)
+    candles = candles[:3] + [replace(item, at=item.at + timedelta(minutes=10)) for item in candles[3:]]
+
+    windows, skipped = build_windows(candles, 2)
+
+    assert skipped >= 1, "разрыв должен быть посчитан как пропуск"
+    for window in windows:
+        assert window.decision_index is not None
+
+
+def test_window_excludes_decision_candle() -> None:
+    """Свеча решения не входит в окно: её экстремум не может считаться исполнением."""
+    prices = [Decimal("100")] * 8
+    lows = [Decimal("99")] + [Decimal("99.99")] * 7  # у свечи решения низ пробивает уровень
+    candles = series(prices, lows=lows)
+
+    windows, _ = build_windows(candles, 3)
+
+    assert windows, "окна должны построиться"
+    assert windows[0].lowest == Decimal("99.99"), "в окне должен быть минимум последующих свечей"
+
+
+def test_window_reach_buy_and_sell() -> None:
+    """Достижимость: для покупки считается падение до уровня, для продажи — рост."""
+    prices = [Decimal("100")] * 4
+    lows = [Decimal("100"), Decimal("100"), Decimal("99.90"), Decimal("99.80")]
+    highs = [Decimal("100"), Decimal("100"), Decimal("100.20"), Decimal("100.30")]
+    candles = series(prices, lows=lows, highs=highs)
+    windows, _ = build_windows(candles, 2)
+    window = windows[0]
+
+    assert window_reach(window, "buy", 5, TICK) == 1, "падение на 10 тиков покрывает лимит в 5"
+    assert window_reach(window, "buy", 25, TICK) == 0, "падения на 25 тиков не было"
+    assert window_reach(window, "sell", 10, TICK) == 1, "рост на 20 тиков покрывает лимит в 10"
+    assert window_reach(window, "sell", 25, TICK) == 0, "роста на 25 тиков не было"
+
+
+def test_open_candle_variant_sees_the_leak() -> None:
+    """Вариант с незакрытой свечой засчитывает экстремум свечи решения — это и есть старая ошибка.
+
+    Проверяем по конкретным окнам: у свечи решения низ пробивает уровень, у последующих свечей — нет.
+    """
+    prices = [Decimal("100")] * 12
+    lows = [Decimal("99.50") if index % 2 == 0 else Decimal("99.99") for index in range(12)]
+    candles = series(prices, lows=lows)
+
+    measured = measure_instrument(candles, TICK, [1], side="buy")
+    records = measured["records"]["1"]
+    assert records, "должны быть наблюдения"
+
+    checked = 0
+    for row in records:
+        decision_minute = int((datetime.fromisoformat(row["at"]) - START).total_seconds() // 60)
+        if decision_minute % 2 == 0:
+            assert row["realized_fixed"][5] == 0, "последующая свеча уровень не пробивает"
+            assert row["realized_open_candle"][5] == 1, "свеча решения пробивает уровень — это утечка"
+            checked += 1
+    assert checked >= 2, "нужно несколько окон с утечкой, чтобы проверка была содержательной"
+
+
+def test_absolute_variant_uses_current_level() -> None:
+    """Вариант с абсолютной ценой смотрит на исторические уровни относительно текущей цены."""
+    falling = [Decimal(100 - index) for index in range(20)]
+    candles = series(falling)
+
+    measured = measure_instrument(candles, TICK, [2], side="buy")
+    records = measured["records"]["2"]
+    last = records[-1]
+
+    assert 0.0 <= last["predicted_absolute"][0] <= 1.0
+    assert 0.0 <= last["predicted_fixed"][0] <= 1.0
+
+
+def test_measurement_is_deterministic() -> None:
+    """Повторный прогон на тех же свечах даёт ровно те же числа."""
+    import math
+
+    prices = [Decimal(str(round(100 + math.sin(index / 7) * 2, 2))) for index in range(120)]
+    candles = series(prices)
+
+    first = json.dumps(measure_instrument(candles, TICK, [5, 15], side="buy"), sort_keys=True)
+    second = json.dumps(measure_instrument(candles, TICK, [5, 15], side="buy"), sort_keys=True)
+
+    assert first == second
+
+
+def test_summarize_reports_holdout_and_variants() -> None:
+    """Сводка считает отложенную часть и метрики по каждому варианту отдельно."""
+    import math
+
+    prices = [Decimal(str(round(100 + math.sin(index / 5) * 1.5, 2))) for index in range(400)]
+    candles = series(prices)
+    measured = measure_instrument(candles, TICK, [5], side="buy")
+
+    summary = summarize(measured["records"]["5"], 5)
+
+    assert summary["observations"] == len(measured["records"]["5"])
+    assert summary["holdout"] > 0
+    assert set(summary["variants"]) == {"fixed", "absolute", "open_candle"}
+    for variant in summary["variants"].values():
+        assert variant["skill_low"] <= variant["skill_high"]
+        assert variant["decision"] in {"candidate", "hidden"}
+
+
+def test_perfect_predictions_pass_the_rule() -> None:
+    """Идеальные предсказания дают Brier 0, skill 1, наклон 1 и решение «кандидат».
+
+    Первые 70% времени намеренно шумные: они задают базовую частоту. Если база окажется идеальной,
+    skill вырождается в неопределённость, и проверять на ней нечего.
+    """
+    records = []
+    for index in range(700):
+        noisy = index < int(700 * (1 - HOLDOUT_SHARE))
+        realized = index % 2 if noisy else (1 if index % 2 == 0 else 0)
+        predicted = {ticks: (1.0 if ticks <= 3 else 0.0) for ticks in TICK_GRID}
+        if noisy:
+            realized_map = {ticks: index % 2 for ticks in TICK_GRID}
+        else:
+            realized_map = {ticks: (1 if ticks <= 3 else 0) for ticks in TICK_GRID}
+        records.append(
+            {
+                "at": (START + timedelta(minutes=5 * index)).isoformat(),
+                "ticks": TICK_GRID,
+                "predicted_fixed": predicted,
+                "predicted_absolute": predicted,
+                "realized_fixed": realized_map,
+                "realized_open_candle": realized_map,
+            }
+        )
+
+    summary = summarize(records, 5)
+    fixed = summary["variants"]["fixed"]
+
+    assert fixed["brier"] == pytest.approx(0.0, abs=1e-9)
+    assert fixed["skill"] == pytest.approx(1.0, abs=1e-9)
+    assert fixed["slope"] == pytest.approx(1.0, abs=1e-6)
+    assert fixed["decision"] == "candidate"
+
+
+def test_evaluate_detects_overconfidence() -> None:
+    """Переоценка уверенности видна по наклону меньше единицы."""
+    observations = [
+        Observation(horizon_minutes=5, ticks=0, predicted=0.9, realized=0, at=START),
+        Observation(horizon_minutes=5, ticks=0, predicted=0.9, realized=1, at=START),
+        Observation(horizon_minutes=5, ticks=0, predicted=0.1, realized=0, at=START),
+        Observation(horizon_minutes=5, ticks=0, predicted=0.1, realized=0, at=START),
+    ]
+
+    _, _, _, slope, _, _ = evaluate(observations, {0: 0.5})
+
+    assert slope < 1.0
+
+
+def test_bootstrap_is_deterministic() -> None:
+    """Бутстрэп воспроизводим: два вызова дают одинаковый интервал."""
+    observations = [
+        Observation(
+            horizon_minutes=5,
+            ticks=index % (MAX_GRID_K + 1),
+            predicted=(index % 5) / 5,
+            realized=1 if index % 3 else 0,
+            at=START + timedelta(minutes=index),
+        )
+        for index in range(300)
+    ]
+
+    first = bootstrap_skill(observations, {ticks: 0.4 for ticks in TICK_GRID})
+    second = bootstrap_skill(observations, {ticks: 0.4 for ticks in TICK_GRID})
+
+    assert first == second
+    assert first[0] <= first[1]
+
+
+def test_decide_thresholds() -> None:
+    """Правило решения срабатывает по каждой границе из спеки."""
+    good_bins = [{"low": 0.2, "high": 0.4, "count": 100.0, "predicted": 0.3, "realized": 0.32}]
+
+    assert decide(0.05, 1.0, 10_000, good_bins)[0] == "candidate"
+    assert decide(0.05, 1.0, 10, good_bins)[0] == "hidden", "мало наблюдений"
+    assert decide(0.0, 1.0, 10_000, good_bins)[0] == "hidden", "нулевая нижняя граница"
+    assert decide(0.05, 1.5, 10_000, good_bins)[0] == "hidden", "наклон вне диапазона"
+
+    bad_bins = [
+        {"low": 0.2, "high": 0.4, "count": 100.0, "predicted": 0.3, "realized": 0.3 - RANGE_TOLERANCE - 0.01}
+    ]
+    assert decide(0.05, 1.0, 10_000, bad_bins)[0] == "hidden", "врёт в рабочем бине"
+
+
+def test_summarize_holdout_share_matches_constant() -> None:
+    """Доля отложенной части определяется константой, а не подбирается по данным."""
+    records = [
+        {
+            "at": (START + timedelta(minutes=index)).isoformat(),
+            "ticks": TICK_GRID,
+            "predicted_fixed": {ticks: 0.5 for ticks in TICK_GRID},
+            "predicted_absolute": {ticks: 0.5 for ticks in TICK_GRID},
+            "realized_fixed": {ticks: index % 2 for ticks in TICK_GRID},
+            "realized_open_candle": {ticks: index % 2 for ticks in TICK_GRID},
+        }
+        for index in range(1000)
+    ]
+
+    summary = summarize(records, 5)
+
+    assert summary["holdout"] == 1000 - max(1, int(1000 * (1 - HOLDOUT_SHARE)))
+
+
+def test_parse_cohorts_requires_name_and_instruments() -> None:
+    """Когорта задаётся как name=ID,ID; иначе CLI сообщает об ошибке."""
+    import argparse
+
+    assert _parse_cohorts(["blue=SBER_TQBR,GAZP_TQBR"]) == {"blue": ["SBER_TQBR", "GAZP_TQBR"]}
+    with pytest.raises(argparse.ArgumentTypeError):
+        _parse_cohorts(["broken"])
