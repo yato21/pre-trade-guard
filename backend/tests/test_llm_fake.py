@@ -10,7 +10,8 @@ from typing import Any
 
 import pytest
 
-from app.llm.client import FakeLLM, FakeLLMResponse, LLMResponse, LLMTimeout
+from app.llm.client import LLMResponse, LLMTimeout
+from fakes.llm import FakeLLM, FakeLLMResponse
 
 
 def response(content: str | None = "Ответ", **fields: Any) -> FakeLLMResponse:

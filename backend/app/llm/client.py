@@ -21,8 +21,6 @@
 #   LLMConfigError - неполная или некорректная конфигурация клиента
 #   DEFAULT_TIMEOUT_SECONDS - таймаут вызова по умолчанию
 #   LLMClient - асинхронный клиент chat/completions с поддержкой инструментов
-#   FakeLLMResponse - детерминированный ответ FakeLLM
-#   FakeLLM - фикстурный клиент с очередью ответов и записью вызовов
 #   create_llm_client - клиент с явными параметрами или из окружения
 #   log - логгер адаптера: создание клиента и каждый отказ
 #   RESERVED_PAYLOAD_KEYS - ключи запроса, которые нельзя переопределять через options
@@ -572,93 +570,6 @@ class LLMClient:
         if self._httpx_client is not None:
             await self._httpx_client.aclose()
             self._httpx_client = None
-
-
-# ── FakeLLM для тестов ────────────────────────────────────────────────────
-
-
-class FakeLLMResponse(LLMResponse):
-    """Ответ FakeLLM — детерминирован для тестов."""
-
-    def __init__(
-        self,
-        content: str | None = None,
-        tool_calls: list[dict[str, Any]] | None = None,
-        finish_reason: str | None = "stop",
-        usage: dict[str, Any] | None = None,
-    ) -> None:
-        super().__init__(
-            content=content,
-            tool_calls=tool_calls,
-            finish_reason=finish_reason,
-            usage=usage
-            or {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
-        )
-
-
-class FakeLLM:
-    """Детерминированный фикстурный LLM для тестов оркестратора.
-
-    Хранит очередь предварительно заданных ответов или исключений. Каждый
-    вызов complete() отдаёт следующий элемент очереди и записывает вызов
-    (messages, tools) для последующей проверки.
-    """
-
-    def __init__(
-        self,
-        responses: list[LLMResponse | Exception] | None = None,
-        *,
-        fallback_content: str | None = None,
-        fallback_tool_calls: list[dict[str, Any]] | None = None,
-        fallback_finish_reason: str = "stop",
-    ) -> None:
-        self._initial_queue: list[LLMResponse | Exception] = list(responses or [])
-        self._queue: list[LLMResponse | Exception] = list(self._initial_queue)
-        self._fallback_content = fallback_content
-        self._fallback_tool_calls = fallback_tool_calls
-        self._fallback_finish_reason = fallback_finish_reason
-        self._call_log: list[dict[str, Any]] = []
-
-    async def complete(
-        self,
-        messages: list[dict[str, Any]],
-        tools: list[dict[str, Any]] | None = None,
-        *,
-        options: Mapping[str, Any] | None = None,
-    ) -> LLMResponse:
-        """Вернуть следующий ответ из очереди, бросить заданную ошибку или фолбэк."""
-        self._call_log.append(
-            {
-                "messages": messages,
-                "tools": tools,
-                "options": dict(options) if options else None,
-                "call_count": len(self._call_log) + 1,
-            }
-        )
-
-        if self._queue:
-            item = self._queue.pop(0)
-            if isinstance(item, Exception):
-                raise item
-            return item
-
-        if self._fallback_content is not None:
-            return FakeLLMResponse(
-                content=self._fallback_content,
-                tool_calls=self._fallback_tool_calls,
-                finish_reason=self._fallback_finish_reason,
-            )
-
-        return FakeLLMResponse()
-
-    def recorded_calls(self) -> list[dict[str, Any]]:
-        """Вернуть записанные вызовы для проверок в тестах."""
-        return list(self._call_log)
-
-    def reset(self) -> None:
-        """Вернуть очередь в исходное состояние и очистить журнал вызовов."""
-        self._queue = list(self._initial_queue)
-        self._call_log.clear()
 
 
 # ── Фабрики ───────────────────────────────────────────────────────────────
