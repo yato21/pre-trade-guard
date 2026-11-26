@@ -26,7 +26,7 @@
 | C-003 | Защита guard: лимит не берёт уровни за пределом, коридор цены, квалификация, коды ошибок, идемпотентность | [C-003](evidence/C-003.md) |
 | C-004 | Серверный сборщик стакана в SQLite | [C-004](evidence/C-004.md) |
 | C-005 | Вынос сборщика в `tools/collector`, деплой | [C-005](evidence/C-005.md) |
-| C-006-LLM-ADAPTER | Клиент OpenAI-совместимого API, конфиг, ошибки, `FakeLLM`, 56 тестов | [C-006-LLM-ADAPTER](evidence/C-006-LLM-ADAPTER.md) |
+| C-006-LLM-ADAPTER | Клиент OpenAI-совместимого API, конфиг, ошибки, `FakeLLM` | [C-006-LLM-ADAPTER](evidence/C-006-LLM-ADAPTER.md) |
 
 Номера C-003…C-005 в [старом плане](archive/roadmap-mvp-2026-11.md) означали другое: AI-слой, ML-модель и журнал. Это расхождение зафиксировано в [state.md](state.md); план изменений переписан под фактическую работу.
 

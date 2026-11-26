@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from app.llm.client import FakeLLM, FakeLLMResponse, LLMTimeout
+from app.llm.client import FakeLLM, FakeLLMResponse, LLMResponse, LLMTimeout
 
 
 def response(content: str | None = "Ответ", **fields: Any) -> FakeLLMResponse:
@@ -33,6 +33,7 @@ async def test_empty_queue_without_fallback_returns_empty_answer() -> None:
 
     answer = await fake.complete([])
 
+    assert isinstance(answer, LLMResponse), "FakeLLM должен отдавать LLMResponse"
     assert answer.content is None
     assert answer.tool_calls == []
     assert answer.finish_reason == "stop"
