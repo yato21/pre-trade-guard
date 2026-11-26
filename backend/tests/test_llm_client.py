@@ -675,3 +675,110 @@ async def test_reserved_options_are_rejected(key: str) -> None:
 
     assert not isinstance(error.value, LLMError), "ошибка вызова — не отказ провайдера"
     assert sent == [], "запрос не должен уходить при неверных options"
+
+
+# ── Поток: время до первого токена и сборка ответа из дельт ────────────────────
+
+
+def sse(*chunks: str) -> httpx.Response:
+    """Ответ-поток: каждая строка — отдельный фрагмент SSE."""
+    body = "".join(f"data: {chunk}\n\n" for chunk in chunks)
+    return httpx.Response(200, content=body.encode("utf-8"), headers={"content-type": "text/event-stream"})
+
+
+def delta(**fields: Any) -> str:
+    return json.dumps({"choices": [{"delta": fields}]}, ensure_ascii=False)
+
+
+@pytest.mark.asyncio
+async def test_stream_collects_text_and_measures_first_token() -> None:
+    """Поток собирается в текст, а время до первого токена измеряется на первой непустой дельте."""
+    handler = lambda request: sse(  # noqa: E731
+        delta(role="assistant", content=""),
+        delta(content="Сбербанк "),
+        delta(content="на 300 "),
+        delta(content="рублей"),
+        json.dumps({"choices": [{"delta": {}, "finish_reason": "stop"}]}),
+        "[DONE]",
+    )
+    client = make_client(handler)
+
+    response = await client.complete([{"role": "user", "content": "Hi"}], stream=True)
+
+    assert response.content == "Сбербанк на 300 рублей"
+    assert response.finish_reason == "stop"
+    assert response.ttft_ms is not None and response.ttft_ms >= 0
+    assert response.tool_calls == []
+
+
+@pytest.mark.asyncio
+async def test_stream_assembles_tool_call_from_fragments() -> None:
+    """Аргументы инструмента приходят фрагментами строки и склеиваются в один вызов."""
+    handler = lambda request: sse(  # noqa: E731
+        json.dumps({"choices": [{"delta": {"tool_calls": [
+            {"index": 0, "id": "call_1", "type": "function",
+             "function": {"name": "get_orderbook", "arguments": "{\"tick"}}]}}]}),
+        json.dumps({"choices": [{"delta": {"tool_calls": [
+            {"index": 0, "function": {"arguments": "er\": \"SBER\"}"}}]}}]}),
+        json.dumps({"choices": [{"delta": {}, "finish_reason": "tool_calls"}]}),
+        "[DONE]",
+    )
+    client = make_client(handler)
+
+    response = await client.complete([{"role": "user", "content": "Hi"}], stream=True)
+
+    assert response.finish_reason == "tool_calls"
+    assert response.tool_calls == [
+        {
+            "id": "call_1",
+            "type": "function",
+            "function": {"name": "get_orderbook", "arguments": {"ticker": "SBER"}},
+        }
+    ]
+    assert response.ttft_ms is None, "текста не было — времени до первого токена нет"
+
+
+@pytest.mark.asyncio
+async def test_stream_rejects_broken_chunk() -> None:
+    """Битый фрагмент потока — ошибка протокола, а не частичный ответ."""
+    client = make_client(lambda request: sse(delta(content="начало"), "{не json"))
+
+    with pytest.raises(LLMProtocolError):
+        await client.complete([{"role": "user", "content": "Hi"}], stream=True)
+
+
+@pytest.mark.asyncio
+async def test_stream_without_finish_is_protocol_error() -> None:
+    """Поток, оборвавшийся без признака завершения, не считается успешным ответом."""
+    client = make_client(lambda request: sse(delta(content="начало")))
+
+    with pytest.raises(LLMProtocolError):
+        await client.complete([{"role": "user", "content": "Hi"}], stream=True)
+
+
+@pytest.mark.asyncio
+async def test_stream_maps_rate_limit() -> None:
+    """429 на потоковом пути даёт ту же типизированную ошибку, что и на обычном."""
+    client = make_client(
+        lambda request: httpx.Response(429, json={"error": {"message": "rate"}})
+    )
+
+    with pytest.raises(LLMRateLimited):
+        await client.complete([{"role": "user", "content": "Hi"}], stream=True)
+
+
+@pytest.mark.asyncio
+async def test_stream_validates_usage_counters() -> None:
+    """Счётчики использования проверяются и на потоке, вложенные детали не мешают."""
+    handler = lambda request: sse(  # noqa: E731
+        delta(content="ок"),
+        json.dumps({"choices": [{"delta": {}, "finish_reason": "stop"}],
+                    "usage": {"prompt_tokens": 1, "completion_tokens": 2,
+                              "completion_tokens_details": {"reasoning_tokens": 0}}}),
+        "[DONE]",
+    )
+    client = make_client(handler)
+
+    response = await client.complete([{"role": "user", "content": "Hi"}], stream=True)
+
+    assert response.usage is not None and response.usage["completion_tokens"] == 2
