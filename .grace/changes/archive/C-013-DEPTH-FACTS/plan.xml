@@ -1,4 +1,4 @@
-<GraceChangePlan graceVersion="4.0" status="approved">
+<GraceChangePlan graceVersion="4.0" status="applied">
   <C-013-DEPTH-FACTS>
     <IntentSummary>
       Добавить в альтернативу два факта из стакана — объём лотов на её цене и объём на пути до неё —
