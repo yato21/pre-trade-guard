@@ -1,0 +1,1428 @@
+{
+  "period": {
+    "from": "2026-09-01T00:00:00Z",
+    "to": "2026-11-26T00:00:00Z"
+  },
+  "cohorts": [
+    {
+      "name": "blue",
+      "instruments": [
+        "SBER_TQBR",
+        "GAZP_TQBR",
+        "LKOH_TQBR",
+        "ROSN_TQBR"
+      ],
+      "horizons": {
+        "5": {
+          "observations": 64264,
+          "holdout": 19280,
+          "variants": {
+            "fixed": {
+              "observations": 212080,
+              "brier": 0.194156,
+              "base_brier": 0.200242,
+              "skill": 0.03039,
+              "skill_low": 0.027456,
+              "skill_high": 0.033432,
+              "slope": 1.0356,
+              "intercept": -0.0248,
+              "reliability": [
+                {
+                  "low": 0.2,
+                  "high": 0.4,
+                  "count": 50590.0,
+                  "predicted": 0.31978313274783043,
+                  "realized": 0.30132437240561377
+                },
+                {
+                  "low": 0.4,
+                  "high": 0.6,
+                  "count": 69188.0,
+                  "predicted": 0.4983906806219406,
+                  "realized": 0.49671908423426026
+                },
+                {
+                  "low": 0.6,
+                  "high": 0.8,
+                  "count": 53742.0,
+                  "predicted": 0.6994985579464982,
+                  "realized": 0.6998064828253507
+                },
+                {
+                  "low": 0.8,
+                  "high": 1.01,
+                  "count": 38560.0,
+                  "predicted": 0.9215301299486094,
+                  "realized": 0.9262966804979254
+                }
+              ],
+              "decision": "candidate",
+              "reasons": []
+            },
+            "absolute": {
+              "observations": 212080,
+              "brier": 0.297753,
+              "base_brier": 0.200242,
+              "skill": -0.486967,
+              "skill_low": -0.513609,
+              "skill_high": -0.459806,
+              "slope": 0.1224,
+              "intercept": 0.498,
+              "reliability": [
+                {
+                  "low": 0.0,
+                  "high": 0.2,
+                  "count": 13436.0,
+                  "predicted": 0.08412972644499007,
+                  "realized": 0.5158529324203632
+                },
+                {
+                  "low": 0.2,
+                  "high": 0.4,
+                  "count": 15132.0,
+                  "predicted": 0.3427626991393575,
+                  "realized": 0.47501982553528943
+                },
+                {
+                  "low": 0.4,
+                  "high": 0.6,
+                  "count": 58419.0,
+                  "predicted": 0.5187545729296872,
+                  "realized": 0.5830294938290624
+                },
+                {
+                  "low": 0.6,
+                  "high": 0.8,
+                  "count": 38097.0,
+                  "predicted": 0.6823711514992171,
+                  "realized": 0.5905451872850881
+                },
+                {
+                  "low": 0.8,
+                  "high": 1.01,
+                  "count": 86996.0,
+                  "predicted": 0.9060120226035043,
+                  "realized": 0.600728769138811
+                }
+              ],
+              "decision": "hidden",
+              "reasons": [
+                "нижняя граница Brier skill не больше нуля",
+                "наклон 0.122 вне 0.8–1.2",
+                "в бине 0.2–0.4 расхождение 0.13 больше 0.1"
+              ]
+            },
+            "open_candle": {
+              "observations": 212080,
+              "brier": 0.181108,
+              "base_brier": 0.187731,
+              "skill": 0.035277,
+              "skill_low": 0.031107,
+              "skill_high": 0.039847,
+              "slope": 1.1221,
+              "intercept": -0.045,
+              "reliability": [
+                {
+                  "low": 0.2,
+                  "high": 0.4,
+                  "count": 50590.0,
+                  "predicted": 0.31978313274783043,
+                  "realized": 0.2960466495354813
+                },
+                {
+                  "low": 0.4,
+                  "high": 0.6,
+                  "count": 69188.0,
+                  "predicted": 0.4983906806219406,
+                  "realized": 0.5240937734867318
+                },
+                {
+                  "low": 0.6,
+                  "high": 0.8,
+                  "count": 53742.0,
+                  "predicted": 0.6994985579464982,
+                  "realized": 0.7615086896654386
+                },
+                {
+                  "low": 0.8,
+                  "high": 1.01,
+                  "count": 38560.0,
+                  "predicted": 0.9215301299486094,
+                  "realized": 0.9644190871369295
+                }
+              ],
+              "decision": "candidate",
+              "reasons": []
+            }
+          }
+        },
+        "15": {
+          "observations": 20319,
+          "holdout": 6096,
+          "variants": {
+            "fixed": {
+              "observations": 67056,
+              "brier": 0.171035,
+              "base_brier": 0.175845,
+              "skill": 0.027349,
+              "skill_low": 0.022669,
+              "skill_high": 0.031749,
+              "slope": 1.0694,
+              "intercept": -0.0512,
+              "reliability": [
+                {
+                  "low": 0.2,
+                  "high": 0.4,
+                  "count": 621.0,
+                  "predicted": 0.3956798566599781,
+                  "realized": 0.3526570048309179
+                },
+                {
+                  "low": 0.4,
+                  "high": 0.6,
+                  "count": 14211.0,
+                  "predicted": 0.5184927441736669,
+                  "realized": 0.49243543733727396
+                },
+                {
+                  "low": 0.6,
+                  "high": 0.8,
+                  "count": 29097.0,
+                  "predicted": 0.6931763515664046,
+                  "realized": 0.6994191841083274
+                },
+                {
+                  "low": 0.8,
+                  "high": 1.01,
+                  "count": 23127.0,
+                  "predicted": 0.9036220031912392,
+                  "realized": 0.9106239460370995
+                }
+              ],
+              "decision": "candidate",
+              "reasons": []
+            },
+            "absolute": {
+              "observations": 67056,
+              "brier": 0.249633,
+              "base_brier": 0.175845,
+              "skill": -0.419621,
+              "skill_low": -0.461095,
+              "skill_high": -0.376947,
+              "slope": 0.1101,
+              "intercept": 0.6512,
+              "reliability": [
+                {
+                  "low": 0.0,
+                  "high": 0.2,
+                  "count": 4159.0,
+                  "predicted": 0.08678425250769234,
+                  "realized": 0.6564077903342149
+                },
+                {
+                  "low": 0.2,
+                  "high": 0.4,
+                  "count": 4391.0,
+                  "predicted": 0.34442892992853086,
+                  "realized": 0.6558870416761557
+                },
+                {
+                  "low": 0.4,
+                  "high": 0.6,
+                  "count": 18314.0,
+                  "predicted": 0.5172930114145895,
+                  "realized": 0.7161734192421099
+                },
+                {
+                  "low": 0.6,
+                  "high": 0.8,
+                  "count": 12272.0,
+                  "predicted": 0.6811612237888086,
+                  "realized": 0.7444589308996089
+                },
+                {
+                  "low": 0.8,
+                  "high": 1.01,
+                  "count": 27920.0,
+                  "predicted": 0.9073264503870243,
+                  "realized": 0.7437679083094556
+                }
+              ],
+              "decision": "hidden",
+              "reasons": [
+                "нижняя граница Brier skill не больше нуля",
+                "наклон 0.110 вне 0.8–1.2",
+                "в бине 0.2–0.4 расхождение 0.31 больше 0.1",
+                "в бине 0.4–0.6 расхождение 0.20 больше 0.1"
+              ]
+            },
+            "open_candle": {
+              "observations": 67056,
+              "brier": 0.157993,
+              "base_brier": 0.162954,
+              "skill": 0.030444,
+              "skill_low": 0.023111,
+              "skill_high": 0.037346,
+              "slope": 1.1195,
+              "intercept": -0.0642,
+              "reliability": [
+                {
+                  "low": 0.2,
+                  "high": 0.4,
+                  "count": 621.0,
+                  "predicted": 0.3956798566599781,
+                  "realized": 0.3526570048309179
+                },
+                {
+                  "low": 0.4,
+                  "high": 0.6,
+                  "count": 14211.0,
+                  "predicted": 0.5184927441736669,
+                  "realized": 0.496446414749138
+                },
+                {
+                  "low": 0.6,
+                  "high": 0.8,
+                  "count": 29097.0,
+                  "predicted": 0.6931763515664046,
+                  "realized": 0.7278413582156236
+                },
+                {
+                  "low": 0.8,
+                  "high": 1.01,
+                  "count": 23127.0,
+                  "predicted": 0.9036220031912392,
+                  "realized": 0.9401132874994595
+                }
+              ],
+              "decision": "candidate",
+              "reasons": []
+            }
+          }
+        }
+      },
+      "coverage": {
+        "5": [
+          {
+            "instrument": "SBER_TQBR",
+            "failed_days": 0,
+            "windows": 17343,
+            "possible": 24682,
+            "skipped_gaps": 4355,
+            "share": 0.7027
+          },
+          {
+            "instrument": "GAZP_TQBR",
+            "failed_days": 0,
+            "windows": 15651,
+            "possible": 24682,
+            "skipped_gaps": 7657,
+            "share": 0.6341
+          },
+          {
+            "instrument": "LKOH_TQBR",
+            "failed_days": 0,
+            "windows": 14886,
+            "possible": 24682,
+            "skipped_gaps": 8731,
+            "share": 0.6031
+          },
+          {
+            "instrument": "ROSN_TQBR",
+            "failed_days": 0,
+            "windows": 16388,
+            "possible": 24682,
+            "skipped_gaps": 6469,
+            "share": 0.664
+          }
+        ],
+        "15": [
+          {
+            "instrument": "SBER_TQBR",
+            "failed_days": 0,
+            "windows": 5567,
+            "possible": 8227,
+            "skipped_gaps": 7560,
+            "share": 0.6767
+          },
+          {
+            "instrument": "GAZP_TQBR",
+            "failed_days": 0,
+            "windows": 4931,
+            "possible": 8227,
+            "skipped_gaps": 11942,
+            "share": 0.5994
+          },
+          {
+            "instrument": "LKOH_TQBR",
+            "failed_days": 0,
+            "windows": 4670,
+            "possible": 8227,
+            "skipped_gaps": 13106,
+            "share": 0.5676
+          },
+          {
+            "instrument": "ROSN_TQBR",
+            "failed_days": 0,
+            "windows": 5155,
+            "possible": 8227,
+            "skipped_gaps": 11084,
+            "share": 0.6266
+          }
+        ]
+      }
+    },
+    {
+      "name": "tier2",
+      "instruments": [
+        "RNFT_TQBR",
+        "MBNK_TQBR"
+      ],
+      "horizons": {
+        "5": {
+          "observations": 9215,
+          "holdout": 2765,
+          "variants": {
+            "fixed": {
+              "observations": 30415,
+              "brier": 0.126448,
+              "base_brier": 0.126934,
+              "skill": 0.00383,
+              "skill_low": 0.002012,
+              "skill_high": 0.005411,
+              "slope": 0.9884,
+              "intercept": 0.0118,
+              "reliability": [
+                {
+                  "low": 0.0,
+                  "high": 0.2,
+                  "count": 16462.0,
+                  "predicted": 0.08039947836822506,
+                  "realized": 0.09196938403596161
+                },
+                {
+                  "low": 0.2,
+                  "high": 0.4,
+                  "count": 5522.0,
+                  "predicted": 0.294646822366925,
+                  "realized": 0.2986236870699022
+                },
+                {
+                  "low": 0.4,
+                  "high": 0.6,
+                  "count": 2901.0,
+                  "predicted": 0.5415137890753943,
+                  "realized": 0.5480868665977249
+                },
+                {
+                  "low": 0.6,
+                  "high": 0.8,
+                  "count": 2765.0,
+                  "predicted": 0.7476235476202193,
+                  "realized": 0.7613019891500904
+                },
+                {
+                  "low": 0.8,
+                  "high": 1.01,
+                  "count": 2765.0,
+                  "predicted": 0.9487524287971109,
+                  "realized": 0.9428571428571428
+                }
+              ],
+              "decision": "candidate",
+              "reasons": []
+            },
+            "absolute": {
+              "observations": 30415,
+              "brier": 0.316644,
+              "base_brier": 0.126934,
+              "skill": -1.494559,
+              "skill_low": -1.661823,
+              "skill_high": -1.355339,
+              "slope": 0.0335,
+              "intercept": 0.2975,
+              "reliability": [
+                {
+                  "low": 0.0,
+                  "high": 0.2,
+                  "count": 10237.0,
+                  "predicted": 0.019628453677895227,
+                  "realized": 0.31249389469571165
+                },
+                {
+                  "low": 0.2,
+                  "high": 0.4,
+                  "count": 1743.0,
+                  "predicted": 0.3079521403935918,
+                  "realized": 0.33505450372920254
+                },
+                {
+                  "low": 0.4,
+                  "high": 0.6,
+                  "count": 11291.0,
+                  "predicted": 0.535500383945522,
+                  "realized": 0.2775662031706669
+                },
+                {
+                  "low": 0.6,
+                  "high": 0.8,
+                  "count": 3575.0,
+                  "predicted": 0.6518953908457968,
+                  "realized": 0.3490909090909091
+                },
+                {
+                  "low": 0.8,
+                  "high": 1.01,
+                  "count": 3569.0,
+                  "predicted": 0.9353085355737402,
+                  "realized": 0.36424768842813116
+                }
+              ],
+              "decision": "hidden",
+              "reasons": [
+                "нижняя граница Brier skill не больше нуля",
+                "наклон 0.033 вне 0.8–1.2",
+                "в бине 0.4–0.6 расхождение 0.26 больше 0.1",
+                "в бине 0.6–0.8 расхождение 0.30 больше 0.1"
+              ]
+            },
+            "open_candle": {
+              "observations": 30415,
+              "brier": 0.115443,
+              "base_brier": 0.115628,
+              "skill": 0.001599,
+              "skill_low": -0.001303,
+              "skill_high": 0.004088,
+              "slope": 1.0533,
+              "intercept": -0.0061,
+              "reliability": [
+                {
+                  "low": 0.0,
+                  "high": 0.2,
+                  "count": 16462.0,
+                  "predicted": 0.08039947836822506,
+                  "realized": 0.08212853845219292
+                },
+                {
+                  "low": 0.2,
+                  "high": 0.4,
+                  "count": 5522.0,
+                  "predicted": 0.294646822366925,
+                  "realized": 0.29011227816008694
+                },
+                {
+                  "low": 0.4,
+                  "high": 0.6,
+                  "count": 2901.0,
+                  "predicted": 0.5415137890753943,
+                  "realized": 0.5594622543950362
+                },
+                {
+                  "low": 0.6,
+                  "high": 0.8,
+                  "count": 2765.0,
+                  "predicted": 0.7476235476202193,
+                  "realized": 0.7869801084990958
+                },
+                {
+                  "low": 0.8,
+                  "high": 1.01,
+                  "count": 2765.0,
+                  "predicted": 0.9487524287971109,
+                  "realized": 1.0
+                }
+              ],
+              "decision": "hidden",
+              "reasons": [
+                "нижняя граница Brier skill не больше нуля"
+              ]
+            }
+          }
+        },
+        "15": {
+          "observations": 1823,
+          "holdout": 547,
+          "variants": {
+            "fixed": {
+              "observations": 6017,
+              "brier": 0.181098,
+              "base_brier": 0.181751,
+              "skill": 0.003592,
+              "skill_low": -0.001809,
+              "skill_high": 0.010339,
+              "slope": 0.9671,
+              "intercept": 0.0268,
+              "reliability": [
+                {
+                  "low": 0.0,
+                  "high": 0.2,
+                  "count": 1035.0,
+                  "predicted": 0.16549753311153553,
+                  "realized": 0.18164251207729468
+                },
+                {
+                  "low": 0.2,
+                  "high": 0.4,
+                  "count": 1680.0,
+                  "predicted": 0.2742314692322672,
+                  "realized": 0.30178571428571427
+                },
+                {
+                  "low": 0.4,
+                  "high": 0.6,
+                  "count": 1179.0,
+                  "predicted": 0.45668862739397753,
+                  "realized": 0.4631043256997455
+                },
+                {
+                  "low": 0.6,
+                  "high": 0.8,
+                  "count": 1094.0,
+                  "predicted": 0.6850884306116357,
+                  "realized": 0.6819012797074955
+                },
+                {
+                  "low": 0.8,
+                  "high": 1.01,
+                  "count": 1029.0,
+                  "predicted": 0.9314883862155693,
+                  "realized": 0.9310009718172984
+                }
+              ],
+              "decision": "hidden",
+              "reasons": [
+                "нижняя граница Brier skill не больше нуля"
+              ]
+            },
+            "absolute": {
+              "observations": 6017,
+              "brier": 0.367666,
+              "base_brier": 0.181751,
+              "skill": -1.022916,
+              "skill_low": -1.317411,
+              "skill_high": -0.774974,
+              "slope": 0.0311,
+              "intercept": 0.4797,
+              "reliability": [
+                {
+                  "low": 0.0,
+                  "high": 0.2,
+                  "count": 2782.0,
+                  "predicted": 0.018645446931203225,
+                  "realized": 0.4953271028037383
+                },
+                {
+                  "low": 0.2,
+                  "high": 0.4,
+                  "count": 430.0,
+                  "predicted": 0.31161785825356103,
+                  "realized": 0.4697674418604651
+                },
+                {
+                  "low": 0.4,
+                  "high": 0.6,
+                  "count": 1914.0,
+                  "predicted": 0.5176145195689282,
+                  "realized": 0.45768025078369906
+                },
+                {
+                  "low": 0.6,
+                  "high": 0.8,
+                  "count": 493.0,
+                  "predicted": 0.6703190808237985,
+                  "realized": 0.5233265720081136
+                },
+                {
+                  "low": 0.8,
+                  "high": 1.01,
+                  "count": 398.0,
+                  "predicted": 0.9423080603128614,
+                  "realized": 0.5804020100502513
+                }
+              ],
+              "decision": "hidden",
+              "reasons": [
+                "нижняя граница Brier skill не больше нуля",
+                "наклон 0.031 вне 0.8–1.2",
+                "в бине 0.2–0.4 расхождение 0.16 больше 0.1",
+                "в бине 0.6–0.8 расхождение 0.15 больше 0.1"
+              ]
+            },
+            "open_candle": {
+              "observations": 6017,
+              "brier": 0.173813,
+              "base_brier": 0.174385,
+              "skill": 0.003279,
+              "skill_low": -0.001951,
+              "skill_high": 0.009853,
+              "slope": 1.0178,
+              "intercept": 0.0069,
+              "reliability": [
+                {
+                  "low": 0.0,
+                  "high": 0.2,
+                  "count": 1035.0,
+                  "predicted": 0.16549753311153553,
+                  "realized": 0.1748792270531401
+                },
+                {
+                  "low": 0.2,
+                  "high": 0.4,
+                  "count": 1680.0,
+                  "predicted": 0.2742314692322672,
+                  "realized": 0.29464285714285715
+                },
+                {
+                  "low": 0.4,
+                  "high": 0.6,
+                  "count": 1179.0,
+                  "predicted": 0.45668862739397753,
+                  "realized": 0.46055979643765904
+                },
+                {
+                  "low": 0.6,
+                  "high": 0.8,
+                  "count": 1094.0,
+                  "predicted": 0.6850884306116357,
+                  "realized": 0.70018281535649
+                },
+                {
+                  "low": 0.8,
+                  "high": 1.01,
+                  "count": 1029.0,
+                  "predicted": 0.9314883862155693,
+                  "realized": 0.9582118561710399
+                }
+              ],
+              "decision": "hidden",
+              "reasons": [
+                "нижняя граница Brier skill не больше нуля"
+              ]
+            }
+          }
+        }
+      },
+      "coverage": {
+        "5": [
+          {
+            "instrument": "RNFT_TQBR",
+            "failed_days": 0,
+            "windows": 7906,
+            "possible": 24682,
+            "skipped_gaps": 23634,
+            "share": 0.3203
+          },
+          {
+            "instrument": "MBNK_TQBR",
+            "failed_days": 0,
+            "windows": 1311,
+            "possible": 24681,
+            "skipped_gaps": 27934,
+            "share": 0.0531
+          }
+        ],
+        "15": [
+          {
+            "instrument": "RNFT_TQBR",
+            "failed_days": 0,
+            "windows": 1696,
+            "possible": 8227,
+            "skipped_gaps": 37724,
+            "share": 0.2062
+          },
+          {
+            "instrument": "MBNK_TQBR",
+            "failed_days": 0,
+            "windows": 129,
+            "possible": 8227,
+            "skipped_gaps": 32544,
+            "share": 0.0157
+          }
+        ]
+      }
+    },
+    {
+      "name": "tier3",
+      "instruments": [
+        "RUAL_TQBR",
+        "UGLD_TQBR"
+      ],
+      "horizons": {
+        "5": {
+          "observations": 15898,
+          "holdout": 4770,
+          "variants": {
+            "fixed": {
+              "observations": 52470,
+              "brier": 0.214837,
+              "base_brier": 0.206571,
+              "skill": -0.040014,
+              "skill_low": -0.047618,
+              "skill_high": -0.031693,
+              "slope": 0.8056,
+              "intercept": 0.1626,
+              "reliability": [
+                {
+                  "low": 0.0,
+                  "high": 0.2,
+                  "count": 11128.0,
+                  "predicted": 0.17069358616992666,
+                  "realized": 0.2912473040977714
+                },
+                {
+                  "low": 0.2,
+                  "high": 0.4,
+                  "count": 16423.0,
+                  "predicted": 0.2843557417839965,
+                  "realized": 0.4057723923765451
+                },
+                {
+                  "low": 0.4,
+                  "high": 0.6,
+                  "count": 8973.0,
+                  "predicted": 0.4691923670544786,
+                  "realized": 0.5291429845090828
+                },
+                {
+                  "low": 0.6,
+                  "high": 0.8,
+                  "count": 7544.0,
+                  "predicted": 0.6601808138819057,
+                  "realized": 0.6806733828207847
+                },
+                {
+                  "low": 0.8,
+                  "high": 1.01,
+                  "count": 8402.0,
+                  "predicted": 0.9001918441663197,
+                  "realized": 0.8963342061413949
+                }
+              ],
+              "decision": "hidden",
+              "reasons": [
+                "нижняя граница Brier skill не больше нуля",
+                "в бине 0.2–0.4 расхождение 0.12 больше 0.1"
+              ]
+            },
+            "absolute": {
+              "observations": 52470,
+              "brier": 0.370994,
+              "base_brier": 0.206571,
+              "skill": -0.79596,
+              "skill_low": -0.855046,
+              "skill_high": -0.739136,
+              "slope": -0.0661,
+              "intercept": 0.5367,
+              "reliability": [
+                {
+                  "low": 0.0,
+                  "high": 0.2,
+                  "count": 25962.0,
+                  "predicted": 0.07080318914241612,
+                  "realized": 0.536514906401664
+                },
+                {
+                  "low": 0.2,
+                  "high": 0.4,
+                  "count": 12766.0,
+                  "predicted": 0.2946960264388968,
+                  "realized": 0.511828293905687
+                },
+                {
+                  "low": 0.4,
+                  "high": 0.6,
+                  "count": 11863.0,
+                  "predicted": 0.5045045554975988,
+                  "realized": 0.4958273623872545
+                },
+                {
+                  "low": 0.6,
+                  "high": 0.8,
+                  "count": 1879.0,
+                  "predicted": 0.6181004740785027,
+                  "realized": 0.5183608302288452
+                }
+              ],
+              "decision": "hidden",
+              "reasons": [
+                "нижняя граница Brier skill не больше нуля",
+                "наклон -0.066 вне 0.8–1.2",
+                "в бине 0.2–0.4 расхождение 0.22 больше 0.1"
+              ]
+            },
+            "open_candle": {
+              "observations": 52470,
+              "brier": 0.204012,
+              "base_brier": 0.1947,
+              "skill": -0.047829,
+              "skill_low": -0.056419,
+              "skill_high": -0.038518,
+              "slope": 0.9012,
+              "intercept": 0.1368,
+              "reliability": [
+                {
+                  "low": 0.0,
+                  "high": 0.2,
+                  "count": 11128.0,
+                  "predicted": 0.17069358616992666,
+                  "realized": 0.28208123652048883
+                },
+                {
+                  "low": 0.2,
+                  "high": 0.4,
+                  "count": 16423.0,
+                  "predicted": 0.2843557417839965,
+                  "realized": 0.40406746635815627
+                },
+                {
+                  "low": 0.4,
+                  "high": 0.6,
+                  "count": 8973.0,
+                  "predicted": 0.4691923670544786,
+                  "realized": 0.5512091831048702
+                },
+                {
+                  "low": 0.6,
+                  "high": 0.8,
+                  "count": 7544.0,
+                  "predicted": 0.6601808138819057,
+                  "realized": 0.7283934252386002
+                },
+                {
+                  "low": 0.8,
+                  "high": 1.01,
+                  "count": 8402.0,
+                  "predicted": 0.9001918441663197,
+                  "realized": 0.9502499404903595
+                }
+              ],
+              "decision": "hidden",
+              "reasons": [
+                "нижняя граница Brier skill не больше нуля",
+                "в бине 0.2–0.4 расхождение 0.12 больше 0.1"
+              ]
+            }
+          }
+        },
+        "15": {
+          "observations": 4029,
+          "holdout": 1209,
+          "variants": {
+            "fixed": {
+              "observations": 13299,
+              "brier": 0.19735,
+              "base_brier": 0.1884,
+              "skill": -0.047506,
+              "skill_low": -0.064745,
+              "skill_high": -0.026686,
+              "slope": 0.751,
+              "intercept": 0.2043,
+              "reliability": [
+                {
+                  "low": 0.2,
+                  "high": 0.4,
+                  "count": 1519.0,
+                  "predicted": 0.36657299088636813,
+                  "realized": 0.5701119157340355
+                },
+                {
+                  "low": 0.4,
+                  "high": 0.6,
+                  "count": 5188.0,
+                  "predicted": 0.5036865957300073,
+                  "realized": 0.5481881264456437
+                },
+                {
+                  "low": 0.6,
+                  "high": 0.8,
+                  "count": 3315.0,
+                  "predicted": 0.7142704490853142,
+                  "realized": 0.7276018099547511
+                },
+                {
+                  "low": 0.8,
+                  "high": 1.01,
+                  "count": 3277.0,
+                  "predicted": 0.9174323736684156,
+                  "realized": 0.9191333536771438
+                }
+              ],
+              "decision": "hidden",
+              "reasons": [
+                "нижняя граница Brier skill не больше нуля",
+                "наклон 0.751 вне 0.8–1.2",
+                "в бине 0.2–0.4 расхождение 0.20 больше 0.1"
+              ]
+            },
+            "absolute": {
+              "observations": 13299,
+              "brier": 0.437535,
+              "base_brier": 0.1884,
+              "skill": -1.322377,
+              "skill_low": -1.587516,
+              "skill_high": -1.103026,
+              "slope": -0.011,
+              "intercept": 0.6897,
+              "reliability": [
+                {
+                  "low": 0.0,
+                  "high": 0.2,
+                  "count": 5688.0,
+                  "predicted": 0.061367224637868284,
+                  "realized": 0.6865330520393812
+                },
+                {
+                  "low": 0.2,
+                  "high": 0.4,
+                  "count": 3688.0,
+                  "predicted": 0.29742220985937395,
+                  "realized": 0.6979392624728851
+                },
+                {
+                  "low": 0.4,
+                  "high": 0.6,
+                  "count": 3560.0,
+                  "predicted": 0.5018341983417107,
+                  "realized": 0.6733146067415731
+                },
+                {
+                  "low": 0.6,
+                  "high": 0.8,
+                  "count": 363.0,
+                  "predicted": 0.6142059558378552,
+                  "realized": 0.7107438016528925
+                }
+              ],
+              "decision": "hidden",
+              "reasons": [
+                "нижняя граница Brier skill не больше нуля",
+                "наклон -0.011 вне 0.8–1.2",
+                "в бине 0.2–0.4 расхождение 0.40 больше 0.1",
+                "в бине 0.4–0.6 расхождение 0.17 больше 0.1"
+              ]
+            },
+            "open_candle": {
+              "observations": 13299,
+              "brier": 0.187535,
+              "base_brier": 0.177252,
+              "skill": -0.058012,
+              "skill_low": -0.077757,
+              "skill_high": -0.036019,
+              "slope": 0.805,
+              "intercept": 0.1892,
+              "reliability": [
+                {
+                  "low": 0.2,
+                  "high": 0.4,
+                  "count": 1519.0,
+                  "predicted": 0.36657299088636813,
+                  "realized": 0.5727452271231073
+                },
+                {
+                  "low": 0.4,
+                  "high": 0.6,
+                  "count": 5188.0,
+                  "predicted": 0.5036865957300073,
+                  "realized": 0.5578257517347726
+                },
+                {
+                  "low": 0.6,
+                  "high": 0.8,
+                  "count": 3315.0,
+                  "predicted": 0.7142704490853142,
+                  "realized": 0.7589743589743589
+                },
+                {
+                  "low": 0.8,
+                  "high": 1.01,
+                  "count": 3277.0,
+                  "predicted": 0.9174323736684156,
+                  "realized": 0.950259383582545
+                }
+              ],
+              "decision": "hidden",
+              "reasons": [
+                "нижняя граница Brier skill не больше нуля",
+                "в бине 0.2–0.4 расхождение 0.21 больше 0.1"
+              ]
+            }
+          }
+        }
+      },
+      "coverage": {
+        "5": [
+          {
+            "instrument": "RUAL_TQBR",
+            "failed_days": 0,
+            "windows": 12365,
+            "possible": 24682,
+            "skipped_gaps": 12481,
+            "share": 0.501
+          },
+          {
+            "instrument": "UGLD_TQBR",
+            "failed_days": 0,
+            "windows": 3535,
+            "possible": 24682,
+            "skipped_gaps": 29925,
+            "share": 0.1432
+          }
+        ],
+        "15": [
+          {
+            "instrument": "RUAL_TQBR",
+            "failed_days": 0,
+            "windows": 3538,
+            "possible": 8227,
+            "skipped_gaps": 21225,
+            "share": 0.43
+          },
+          {
+            "instrument": "UGLD_TQBR",
+            "failed_days": 0,
+            "windows": 493,
+            "possible": 8227,
+            "skipped_gaps": 40195,
+            "share": 0.0599
+          }
+        ]
+      }
+    },
+    {
+      "name": "bonds",
+      "instruments": [
+        "SU26243RMFS4_TQOB",
+        "SU29029RMFS4_TQOB",
+        "SU29031RMFS0_TQOB"
+      ],
+      "horizons": {
+        "5": {
+          "observations": 5487,
+          "holdout": 1647,
+          "variants": {
+            "fixed": {
+              "observations": 18117,
+              "brier": 0.207124,
+              "base_brier": 0.207633,
+              "skill": 0.002452,
+              "skill_low": -0.004023,
+              "skill_high": 0.010102,
+              "slope": 1.0032,
+              "intercept": -0.0157,
+              "reliability": [
+                {
+                  "low": 0.2,
+                  "high": 0.4,
+                  "count": 266.0,
+                  "predicted": 0.35830510468889,
+                  "realized": 0.424812030075188
+                },
+                {
+                  "low": 0.4,
+                  "high": 0.6,
+                  "count": 64.0,
+                  "predicted": 0.43379660471666437,
+                  "realized": 0.546875
+                },
+                {
+                  "low": 0.6,
+                  "high": 0.8,
+                  "count": 16096.0,
+                  "predicted": 0.6760796139994247,
+                  "realized": 0.6597912524850894
+                },
+                {
+                  "low": 0.8,
+                  "high": 1.01,
+                  "count": 1691.0,
+                  "predicted": 0.9306206121228726,
+                  "realized": 0.9260792430514488
+                }
+              ],
+              "decision": "hidden",
+              "reasons": [
+                "нижняя граница Brier skill не больше нуля",
+                "в бине 0.4–0.6 расхождение 0.11 больше 0.1"
+              ]
+            },
+            "absolute": {
+              "observations": 18117,
+              "brier": 0.432331,
+              "base_brier": 0.207633,
+              "skill": -1.082188,
+              "skill_low": -1.323013,
+              "skill_high": -0.868192,
+              "slope": -0.0807,
+              "intercept": 0.7026,
+              "reliability": [
+                {
+                  "low": 0.0,
+                  "high": 0.2,
+                  "count": 7058.0,
+                  "predicted": 0.05635024093861055,
+                  "realized": 0.7001983564749221
+                },
+                {
+                  "low": 0.2,
+                  "high": 0.4,
+                  "count": 6271.0,
+                  "predicted": 0.3141894937423986,
+                  "realized": 0.681868920427364
+                },
+                {
+                  "low": 0.4,
+                  "high": 0.6,
+                  "count": 3986.0,
+                  "predicted": 0.496241164099497,
+                  "realized": 0.6620672353236328
+                },
+                {
+                  "low": 0.6,
+                  "high": 0.8,
+                  "count": 659.0,
+                  "predicted": 0.6461347225544277,
+                  "realized": 0.5857359635811836
+                },
+                {
+                  "low": 0.8,
+                  "high": 1.01,
+                  "count": 143.0,
+                  "predicted": 0.895852667902531,
+                  "realized": 0.6363636363636364
+                }
+              ],
+              "decision": "hidden",
+              "reasons": [
+                "нижняя граница Brier skill не больше нуля",
+                "наклон -0.081 вне 0.8–1.2",
+                "в бине 0.2–0.4 расхождение 0.37 больше 0.1",
+                "в бине 0.4–0.6 расхождение 0.17 больше 0.1"
+              ]
+            },
+            "open_candle": {
+              "observations": 18117,
+              "brier": 0.204777,
+              "base_brier": 0.204216,
+              "skill": -0.002746,
+              "skill_low": -0.01087,
+              "skill_high": 0.007318,
+              "slope": 1.193,
+              "intercept": -0.1516,
+              "reliability": [
+                {
+                  "low": 0.2,
+                  "high": 0.4,
+                  "count": 266.0,
+                  "predicted": 0.35830510468889,
+                  "realized": 0.424812030075188
+                },
+                {
+                  "low": 0.4,
+                  "high": 0.6,
+                  "count": 64.0,
+                  "predicted": 0.43379660471666437,
+                  "realized": 0.5625
+                },
+                {
+                  "low": 0.6,
+                  "high": 0.8,
+                  "count": 16096.0,
+                  "predicted": 0.6760796139994247,
+                  "realized": 0.6483598409542743
+                },
+                {
+                  "low": 0.8,
+                  "high": 1.01,
+                  "count": 1691.0,
+                  "predicted": 0.9306206121228726,
+                  "realized": 0.9911295091661738
+                }
+              ],
+              "decision": "hidden",
+              "reasons": [
+                "нижняя граница Brier skill не больше нуля",
+                "в бине 0.4–0.6 расхождение 0.13 больше 0.1"
+              ]
+            }
+          }
+        },
+        "15": {
+          "observations": 831,
+          "holdout": 250,
+          "variants": {
+            "fixed": {
+              "observations": 2750,
+              "brier": 0.122161,
+              "base_brier": 0.121566,
+              "skill": -0.004897,
+              "skill_low": -0.009125,
+              "skill_high": -6.8e-05,
+              "slope": 1.0597,
+              "intercept": -0.0607,
+              "reliability": [
+                {
+                  "low": 0.6,
+                  "high": 0.8,
+                  "count": 10.0,
+                  "predicted": 0.6,
+                  "realized": 1.0
+                },
+                {
+                  "low": 0.8,
+                  "high": 1.01,
+                  "count": 2740.0,
+                  "predicted": 0.8638934979858774,
+                  "realized": 0.8532846715328467
+                }
+              ],
+              "decision": "hidden",
+              "reasons": [
+                "нижняя граница Brier skill не больше нуля"
+              ]
+            },
+            "absolute": {
+              "observations": 2750,
+              "brier": 0.50689,
+              "base_brier": 0.121566,
+              "skill": -3.169677,
+              "skill_low": -4.27963,
+              "skill_high": -2.216134,
+              "slope": 0.1171,
+              "intercept": 0.8233,
+              "reliability": [
+                {
+                  "low": 0.0,
+                  "high": 0.2,
+                  "count": 1224.0,
+                  "predicted": 0.06640966004149265,
+                  "realized": 0.8325163398692811
+                },
+                {
+                  "low": 0.2,
+                  "high": 0.4,
+                  "count": 907.0,
+                  "predicted": 0.3313850875020072,
+                  "realized": 0.8721058434399118
+                },
+                {
+                  "low": 0.4,
+                  "high": 0.6,
+                  "count": 454.0,
+                  "predicted": 0.5024511058608654,
+                  "realized": 0.8259911894273128
+                },
+                {
+                  "low": 0.6,
+                  "high": 0.8,
+                  "count": 154.0,
+                  "predicted": 0.6302964173243444,
+                  "realized": 0.987012987012987
+                },
+                {
+                  "low": 0.8,
+                  "high": 1.01,
+                  "count": 11.0,
+                  "predicted": 0.8,
+                  "realized": 1.0
+                }
+              ],
+              "decision": "hidden",
+              "reasons": [
+                "нижняя граница Brier skill не больше нуля",
+                "наклон 0.117 вне 0.8–1.2",
+                "в бине 0.2–0.4 расхождение 0.54 больше 0.1",
+                "в бине 0.4–0.6 расхождение 0.32 больше 0.1",
+                "в бине 0.6–0.8 расхождение 0.36 больше 0.1"
+              ]
+            },
+            "open_candle": {
+              "observations": 2750,
+              "brier": 0.118681,
+              "base_brier": 0.11811,
+              "skill": -0.004831,
+              "skill_low": -0.007982,
+              "skill_high": 0.002942,
+              "slope": 1.2318,
+              "intercept": -0.2055,
+              "reliability": [
+                {
+                  "low": 0.6,
+                  "high": 0.8,
+                  "count": 10.0,
+                  "predicted": 0.6,
+                  "realized": 1.0
+                },
+                {
+                  "low": 0.8,
+                  "high": 1.01,
+                  "count": 2740.0,
+                  "predicted": 0.8638934979858774,
+                  "realized": 0.8569343065693431
+                }
+              ],
+              "decision": "hidden",
+              "reasons": [
+                "нижняя граница Brier skill не больше нуля",
+                "наклон 1.232 вне 0.8–1.2"
+              ]
+            }
+          }
+        }
+      },
+      "coverage": {
+        "5": [
+          {
+            "instrument": "SU26243RMFS4_TQOB",
+            "failed_days": 0,
+            "windows": 5284,
+            "possible": 24682,
+            "skipped_gaps": 28640,
+            "share": 0.2141
+          },
+          {
+            "instrument": "SU29029RMFS4_TQOB",
+            "failed_days": 0,
+            "windows": 81,
+            "possible": 24681,
+            "skipped_gaps": 14187,
+            "share": 0.0033
+          },
+          {
+            "instrument": "SU29031RMFS0_TQOB",
+            "failed_days": 0,
+            "windows": 125,
+            "possible": 24103,
+            "skipped_gaps": 15019,
+            "share": 0.0052
+          }
+        ],
+        "15": [
+          {
+            "instrument": "SU26243RMFS4_TQOB",
+            "failed_days": 0,
+            "windows": 826,
+            "possible": 8227,
+            "skipped_gaps": 42660,
+            "share": 0.1004
+          },
+          {
+            "instrument": "SU29029RMFS4_TQOB",
+            "failed_days": 0,
+            "windows": 2,
+            "possible": 8227,
+            "skipped_gaps": 14552,
+            "share": 0.0002
+          },
+          {
+            "instrument": "SU29031RMFS0_TQOB",
+            "failed_days": 0,
+            "windows": 6,
+            "possible": 8034,
+            "skipped_gaps": 15544,
+            "share": 0.0007
+          }
+        ]
+      }
+    }
+  ]
+}
