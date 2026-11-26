@@ -432,15 +432,35 @@ def evaluate(
         return 0.0, 0.0, 0.0, 0.0, 0.0, []
     brier = sum((item.predicted - item.realized) ** 2 for item in observations) / len(observations)
     base_brier = (
-        sum(
-            ((base_rates.get(item.ticks, 0.0)) - item.realized) ** 2
-            for item in observations
-        )
+        sum(((base_rates.get(item.ticks, 0.0)) - item.realized) ** 2 for item in observations)
         / len(observations)
     )
     skill = 1 - brier / base_brier if base_brier > 0 else 0.0
     slope, intercept = _calibration_line(observations)
     return brier, base_brier, skill, slope, intercept, _reliability(observations)
+
+
+def _window_errors(
+    rows: Sequence[Mapping[str, Any]],
+    predicted_key: str,
+    realized_key: str,
+    base_rates: Mapping[int, float],
+) -> tuple[list[float], list[float]]:
+    """Суммы квадратичных ошибок по каждому окну: блок бутстрэпа — окно, а не отдельный тик."""
+    model: list[float] = []
+    base: list[float] = []
+    for row in rows:
+        model_sum = 0.0
+        base_sum = 0.0
+        for ticks in TICK_GRID:
+            predicted = float(row[predicted_key][ticks])
+            realized = int(row[realized_key][ticks])
+            base_rate = base_rates.get(ticks, 0.0)
+            model_sum += (predicted - realized) ** 2
+            base_sum += (base_rate - realized) ** 2
+        model.append(model_sum)
+        base.append(base_sum)
+    return model, base
 
 
 def _calibration_line(observations: Sequence[Observation]) -> tuple[float, float]:
@@ -477,39 +497,46 @@ def _reliability(observations: Sequence[Observation]) -> list[dict[str, float]]:
 
 
 # START_CONTRACT: bootstrap_skill
-#   PURPOSE: Доверительный интервал Brier skill блочным бутстрэпом по времени.
-#   INPUTS: { observations: Sequence[Observation] - наблюдения,
-#             base_rates: Mapping[int, float] - базовая частота по тику,
-#             iterations: int - число итераций, block: int - размер блока }
+#   PURPOSE: Доверительный интервал Brier skill блочным бутстрэпом по времени. На вход идут суммы
+#     квадратичных ошибок по окну: замер отдаёт сотни тысяч наблюдений, и попредметный пересбор
+#     на каждой итерации был бы недопустимо дорогим.
+#   INPUTS: { model_errors: Sequence[float] - суммы ошибок модели по окнам,
+#             base_errors: Sequence[float] - суммы ошибок базовой частоты по окнам,
+#             iterations: int - число итераций, block: int - размер блока в окнах }
 #   OUTPUTS: { tuple[float, float] - нижняя и верхняя границы }
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: bootstrap_skill
 def bootstrap_skill(
-    observations: Sequence[Observation],
-    base_rates: Mapping[int, float],
+    model_errors: Sequence[float],
+    base_errors: Sequence[float],
     iterations: int = BOOTSTRAP_ITERATIONS,
     block: int = BOOTSTRAP_BLOCK_WINDOWS,
 ) -> tuple[float, float]:
-    count = len(observations)
-    if count < 2:
+    count = len(model_errors)
+    if count < 2 or len(base_errors) != count:
         return 0.0, 0.0
+    # Префиксные суммы делают выборку блока операцией O(1) вместо O(block).
+    model_prefix = [0.0]
+    base_prefix = [0.0]
+    for index in range(count):
+        model_prefix.append(model_prefix[-1] + model_errors[index])
+        base_prefix.append(base_prefix[-1] + base_errors[index])
+
     rng = DeterministicRandom(BOOTSTRAP_SEED)
-    skills: list[float] = []
     blocks_total = max(1, count // block)
+    skills: list[float] = []
     for _ in range(iterations):
-        sample: list[Observation] = []
+        model_total = 0.0
+        base_total = 0.0
+        sampled = 0
         for _ in range(blocks_total):
             start = rng.next_int(max(1, count - block + 1))
-            sample.extend(observations[start : start + block])
-        if not sample:
-            continue
-        brier = sum((item.predicted - item.realized) ** 2 for item in sample) / len(sample)
-        base = (
-            sum(((base_rates.get(item.ticks, 0.0)) - item.realized) ** 2 for item in sample)
-            / len(sample)
-        )
-        if base > 0:
-            skills.append(1 - brier / base)
+            end = min(count, start + block)
+            model_total += model_prefix[end] - model_prefix[start]
+            base_total += base_prefix[end] - base_prefix[start]
+            sampled += end - start
+        if sampled and base_total > 0:
+            skills.append(1 - model_total / base_total)
     if not skills:
         return 0.0, 0.0
     skills.sort()
@@ -584,7 +611,8 @@ def summarize(records: Sequence[Mapping[str, Any]], horizon: int) -> dict[str, A
             for ticks in TICK_GRID
         ]
         brier, base_brier, skill, slope, intercept, reliability = evaluate(observations, base_rates)
-        low, high = bootstrap_skill(observations, base_rates)
+        model_errors, base_errors = _window_errors(holdout, predicted_key, realized_key, base_rates)
+        low, high = bootstrap_skill(model_errors, base_errors)
         decision, reasons = decide(low, slope, len(observations), reliability)
         variants[variant] = {
             "observations": len(observations),

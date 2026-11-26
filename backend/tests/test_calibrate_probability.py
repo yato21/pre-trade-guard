@@ -209,23 +209,31 @@ def test_evaluate_detects_overconfidence() -> None:
 
 
 def test_bootstrap_is_deterministic() -> None:
-    """Бутстрэп воспроизводим: два вызова дают одинаковый интервал."""
-    observations = [
-        Observation(
-            horizon_minutes=5,
-            ticks=index % (MAX_GRID_K + 1),
-            predicted=(index % 5) / 5,
-            realized=1 if index % 3 else 0,
-            at=START + timedelta(minutes=index),
-        )
-        for index in range(300)
-    ]
+    """Бутстрэп воспроизводим: два вызова на одних суммах ошибок дают одинаковый интервал."""
+    model = [((index % 5) / 5 - (1 if index % 3 else 0)) ** 2 for index in range(300)]
+    base = [(0.4 - (1 if index % 3 else 0)) ** 2 for index in range(300)]
 
-    first = bootstrap_skill(observations, {ticks: 0.4 for ticks in TICK_GRID})
-    second = bootstrap_skill(observations, {ticks: 0.4 for ticks in TICK_GRID})
+    first = bootstrap_skill(model, base)
+    second = bootstrap_skill(model, base)
 
     assert first == second
     assert first[0] <= first[1]
+
+
+def test_bootstrap_is_fast_on_large_samples() -> None:
+    """Сотни тысяч наблюдений не должны превращать замер в многочасовой прогон."""
+    import time
+
+    count = 200_000
+    model = [0.2] * count
+    base = [0.3] * count
+
+    started = time.perf_counter()
+    low, high = bootstrap_skill(model, base)
+    elapsed = time.perf_counter() - started
+
+    assert low <= high
+    assert elapsed < 20, f"бутстрэп занял {elapsed:.1f} с"
 
 
 def test_decide_thresholds() -> None:
