@@ -11,6 +11,13 @@ function api(overrides: Record<string, unknown> = {}) {
   return {
     listAccounts: vi.fn().mockResolvedValue([{ id: "acc-1", name: "Брокерский", type: "BROKER", status: "OPEN" }]),
     postCheck: vi.fn().mockResolvedValue(check),
+    fetchNarrative: vi.fn().mockResolvedValue({
+      contractVersion: 1,
+      requestId: "n-1",
+      text: "Текст карточки",
+      degraded: false,
+      sources: [],
+    }),
     postOrder: vi.fn().mockResolvedValue({ orderId: "ord-1", status: "NEW" }),
     ...overrides,
   };
@@ -192,3 +199,36 @@ describe("useCheckFlow", () => {
       await pending;
     });
   });
+
+describe("useCheckFlow: текст карточки", () => {
+  it("запрашивает текст после чисел и отдаёт его карточке", async () => {
+    const client = api();
+    const { result } = renderHook(() => useCheckFlow(client));
+    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+
+    await act(async () => {
+      await result.current.runCheck();
+    });
+
+    await waitFor(() => expect(result.current.narrative?.text).toBe("Текст карточки"));
+    expect(client.fetchNarrative).toHaveBeenCalledTimes(1);
+    expect(result.current.narrativeLoading).toBe(false);
+  });
+
+  it("отказ запроса текста не ломает карточку", async () => {
+    const client = api({
+      fetchNarrative: vi.fn().mockRejectedValue(new ApiError("INTERNAL", "нет текста", 500)),
+    });
+    const { result } = renderHook(() => useCheckFlow(client));
+    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+
+    await act(async () => {
+      await result.current.runCheck();
+    });
+
+    await waitFor(() => expect(result.current.narrativeLoading).toBe(false));
+    expect(result.current.check).not.toBeNull();
+    expect(result.current.status).toBe("checked");
+    expect(result.current.narrative).toBeNull();
+  });
+});
