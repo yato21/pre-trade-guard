@@ -269,3 +269,50 @@ def test_parse_cohorts_requires_name_and_instruments() -> None:
     assert _parse_cohorts(["blue=SBER_TQBR,GAZP_TQBR"]) == {"blue": ["SBER_TQBR", "GAZP_TQBR"]}
     with pytest.raises(argparse.ArgumentTypeError):
         _parse_cohorts(["broken"])
+
+
+class _StubMCP:
+    """Заглушка MCP: записывает аргументы вызова и отдаёт заготовленные ответы."""
+
+    def __init__(self, answers: dict[str, dict]) -> None:
+        self._answers = answers
+        self.calls: list[tuple[str, dict]] = []
+
+    async def call_tool(self, name: str, arguments: dict) -> object:
+        self.calls.append((name, arguments))
+        if name not in self._answers:
+            raise RuntimeError(f"нет ответа для {name}")
+        from types import SimpleNamespace
+
+        return SimpleNamespace(data=self._answers[name])
+
+
+async def test_tick_size_requests_market_data_view() -> None:
+    """Шаг цены приходит только в MARKET_DATA: запрос обязан просить эту секцию."""
+    from app.tools.calibrate_probability import load_tick_size
+
+    client = _StubMCP({"invest_get_share": {"instrument": {"minPriceIncrement": {"value": "0.01"}}}})
+
+    tick = await load_tick_size(client, "SBER_TQBR")  # type: ignore[arg-type]
+
+    assert tick == Decimal("0.01")
+    name, arguments = client.calls[0]
+    assert name == "invest_get_share"
+    assert arguments["responseView"] == ["MARKET_DATA"]
+
+
+async def test_tick_size_falls_back_to_bond() -> None:
+    """Если акция шаг не отдала, инструмент следующий: облигация."""
+    from app.tools.calibrate_probability import load_tick_size
+
+    client = _StubMCP(
+        {
+            "invest_get_share": {"instrument": {"lot": 1}},
+            "invest_get_bond": {"instrument": {"minPriceIncrement": {"value": "0.001"}}},
+        }
+    )
+
+    tick = await load_tick_size(client, "SU26243RMFS4_TQOB")  # type: ignore[arg-type]
+
+    assert tick == Decimal("0.001")
+    assert [name for name, _ in client.calls] == ["invest_get_share", "invest_get_bond"]

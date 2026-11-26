@@ -193,7 +193,12 @@ async def load_tick_size(client: MCPClient, instrument_id: str) -> Decimal:
         try:
             result = await client.call_tool(
                 tool,
-                {"instrumentId": instrument_id, "idType": "INSTRUMENT_ID_TYPE_TICKER"},
+                {
+                    "instrumentId": instrument_id,
+                    "idType": "INSTRUMENT_ID_TYPE_TICKER",
+                    # MinPriceIncrement приходит только в MARKET_DATA: без неё шкалы не видно.
+                    "responseView": ["MARKET_DATA"],
+                },
             )
         except Exception:  # noqa: BLE001 - бумага может отсутствовать в одном из инструментов
             continue
