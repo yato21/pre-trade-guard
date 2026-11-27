@@ -13,6 +13,35 @@ permissions:
   contents: read
 
 jobs:
+  main-guard:
+    name: "Защита main: только через PR"
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Проверить, что push пришёл мержем пул-реквеста
+        run: |
+          set -euo pipefail
+          parents=$(git rev-list --parents -n 1 "$GITHUB_SHA" | wc -w)
+          subject=$(git log -1 --pretty=%s "$GITHUB_SHA")
+          echo "Коммит: $subject"
+          echo "Родителей: $((parents - 1))"
+          if [ "$parents" -ge 3 ]; then
+            echo "Мерж пул-реквеста — правило соблюдено."
+            exit 0
+          fi
+          case "$subject" in
+            Revert*|revert*)
+              echo "Реверт разрешён отдельным правилом: откат чужого коммита не равен обычной правке."
+              exit 0
+              ;;
+          esac
+          echo "::error::Прямой коммит в main запрещён: изменения идут через ветку и пул-реквест."
+          echo "Оформи ветку, открой PR и смержи его мерж-коммитом (не squash и не rebase)."
+          exit 1
+
   backend:
     name: "Бэкенд: pytest"
     runs-on: ubuntu-latest
