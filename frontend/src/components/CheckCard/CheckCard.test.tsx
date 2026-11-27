@@ -412,3 +412,26 @@ describe("CheckCard: расследование аномалий", () => {
     expect(within(region).getByText(/Расследование не завершено/)).toBeInTheDocument();
   });
 });
+
+describe("CheckCard: расследование с шаблоном", () => {
+  it("показывает шаблон с перечнем проверенного и пометку", () => {
+    renderCard({
+      check: checkWithAnomaly,
+      investigation: {
+        contractVersion: 1,
+        requestId: "i-2",
+        anomalies: [],
+        facts: [{ tool: "invest_get_news", at: "2026-11-17T12:50:00Z", arguments: {}, summary: "invest_get_news: записей 2" }],
+        text: "Проверено: invest_get_news: записей 2. Причина не установлена.",
+        degraded: true,
+        reason: "numbers",
+        sources: [],
+      },
+      investigationLoading: false,
+    });
+
+    const region = screen.getByRole("region", { name: "Что могло повлиять" });
+    expect(within(region).getByText(/Причина не установлена/)).toBeInTheDocument();
+    expect(within(region).getByText(/Расследование не завершено/)).toBeInTheDocument();
+  });
+});

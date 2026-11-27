@@ -6,7 +6,7 @@
 # END_MODULE_CONTRACT
 #
 # START_MODULE_MAP
-#   Thresholds - пороги проскальзывания, концентрации, маржи, издержек и горизонт событий
+#   Thresholds - пороги проскальзывания, концентрации, маржи, издержек, горизонта событий и аномалий
 #   Thresholds.from_env - прочитать переопределения из окружения
 #   DEFAULT_SLIPPAGE_INFO - порог внимания по проскальзыванию
 #   DEFAULT_SLIPPAGE_WARNING - предупредительный порог по проскальзыванию
@@ -19,6 +19,10 @@
 #   DEFAULT_COSTS_INFO - порог внимания по издержкам
 #   DEFAULT_COSTS_WARNING - предупредительный порог по издержкам
 #   DEFAULT_EVENT_HORIZON_DAYS - горизонт событий в торговых днях
+#   DEFAULT_ANOMALY_SPREAD_MIN_BPS - нижняя граница спреда для аномалии
+#   DEFAULT_ANOMALY_SPREAD_SKEW_FACTOR - во сколько раз спред шире обычного хода цены
+#   DEFAULT_ANOMALY_PRICE_MOVE_SIGMA - порог движения цены в сигмах
+#   DEFAULT_ANOMALY_EVENT_WINDOW_DAYS - окно близкого события для аномалии
 #   PERCENT - множитель процентов
 # END_MODULE_MAP
 """Пороги проверок.
@@ -45,6 +49,11 @@ DEFAULT_MARGIN_INFO = Decimal("2.0")
 DEFAULT_COSTS_INFO = Decimal("10")
 DEFAULT_COSTS_WARNING = Decimal("30")
 DEFAULT_EVENT_HORIZON_DAYS = 5
+# Пороги аномалий: стартовые значения, меняются по замеру калибровки.
+DEFAULT_ANOMALY_SPREAD_MIN_BPS = Decimal("5")
+DEFAULT_ANOMALY_SPREAD_SKEW_FACTOR = Decimal("2")
+DEFAULT_ANOMALY_PRICE_MOVE_SIGMA = Decimal("1.5")
+DEFAULT_ANOMALY_EVENT_WINDOW_DAYS = 7
 PERCENT = Decimal(100)
 
 
@@ -68,6 +77,10 @@ class Thresholds:
     costs_info: Decimal = DEFAULT_COSTS_INFO
     costs_warning: Decimal = DEFAULT_COSTS_WARNING
     event_horizon_days: int = DEFAULT_EVENT_HORIZON_DAYS
+    anomaly_spread_min_bps: Decimal = DEFAULT_ANOMALY_SPREAD_MIN_BPS
+    anomaly_spread_skew_factor: Decimal = DEFAULT_ANOMALY_SPREAD_SKEW_FACTOR
+    anomaly_price_move_sigma: Decimal = DEFAULT_ANOMALY_PRICE_MOVE_SIGMA
+    anomaly_event_window_days: int = DEFAULT_ANOMALY_EVENT_WINDOW_DAYS
 
     # START_CONTRACT: Thresholds.from_env
     #   PURPOSE: Переопределить пороги переменными окружения с префиксом CHECKS_.
@@ -90,6 +103,9 @@ class Thresholds:
             "margin_info",
             "costs_info",
             "costs_warning",
+            "anomaly_spread_min_bps",
+            "anomaly_spread_skew_factor",
+            "anomaly_price_move_sigma",
         )
         for name in decimal_fields:
             raw = (source.get(f"CHECKS_{name.upper()}") or "").strip()
@@ -98,4 +114,7 @@ class Thresholds:
         raw_days = (source.get("CHECKS_EVENT_HORIZON_DAYS") or "").strip()
         if raw_days:
             overrides["event_horizon_days"] = int(raw_days)
+        anomaly_days = (source.get("CHECKS_ANOMALY_EVENT_WINDOW_DAYS") or "").strip()
+        if anomaly_days:
+            overrides["anomaly_event_window_days"] = int(anomaly_days)
         return cls(**overrides)  # type: ignore[arg-type]

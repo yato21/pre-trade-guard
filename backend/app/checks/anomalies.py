@@ -9,10 +9,6 @@
 #
 # START_MODULE_MAP
 #   Anomaly - запись аномалии: вид, важность, фактические значения, сообщение и окно наблюдения
-#   SPREAD_MIN_BPS - нижняя граница спреда, ниже которой перекос не считается аномалией
-#   SPREAD_SKEW_FACTOR - во сколько раз спред должен превысить типичный ход цены за минуту
-#   PRICE_MOVE_SIGMA - порог движения цены в сигмах минутных доходностей
-#   EVENT_WINDOW_DAYS - окно близкого события в днях
 #   WINDOW_CANDLES - сколько минутных свечей берём как собственную историю инструмента
 #   BPS - базисный пункт как отношение для расчёта размаха свечи
 #   SEVERITY_INFO - важность аномалии: сведения
@@ -35,6 +31,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal
+from math import sqrt
 from statistics import median
 from typing import Any, Iterable, Mapping, Sequence
 
@@ -43,10 +40,6 @@ from app.market.snapshot import Candle, OrderBookView
 
 BPS = Decimal(10000)
 
-SPREAD_MIN_BPS = 5.0
-SPREAD_SKEW_FACTOR = 2.0
-PRICE_MOVE_SIGMA = 1.5
-EVENT_WINDOW_DAYS = 7
 WINDOW_CANDLES = 60
 
 SEVERITY_INFO = "info"
@@ -112,12 +105,15 @@ def _stdev(values: Sequence[float]) -> float | None:
 #   OUTPUTS: { Anomaly | None - аномалия или None, если спред в норме }
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: spread_skew_anomaly
-def spread_skew_anomaly(book: OrderBookView, candles: Sequence[Candle]) -> Anomaly | None:
+def spread_skew_anomaly(
+    book: OrderBookView, candles: Sequence[Candle], thresholds: Thresholds
+) -> Anomaly | None:
     typical = _typical_range_bps(candles)
     if typical is None:
         return None
     spread = float(book.spread_bps)
-    threshold = max(SPREAD_MIN_BPS, SPREAD_SKEW_FACTOR * typical)
+    floor = float(thresholds.anomaly_spread_min_bps)
+    threshold = max(floor, float(thresholds.anomaly_spread_skew_factor) * typical)
     if spread < threshold:
         return None
     ratio = spread / typical if typical > 0 else 0.0
@@ -141,16 +137,24 @@ def spread_skew_anomaly(book: OrderBookView, candles: Sequence[Candle]) -> Anoma
 #   OUTPUTS: { Anomaly | None - аномалия или None }
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: price_move_anomaly
-def price_move_anomaly(candles: Sequence[Candle], horizon_minutes: int) -> Anomaly | None:
-    sigma = _stdev(_returns_bps(candles))
-    window = list(candles)[-(horizon_minutes + 1):]
-    if sigma is None or sigma == 0 or len(window) < 2:
+def price_move_anomaly(
+    candles: Sequence[Candle], horizon_minutes: int, thresholds: Thresholds
+) -> Anomaly | None:
+    history = list(candles)
+    window = history[-(horizon_minutes + 1):]
+    if len(window) < 2:
+        return None
+    # Разброс считается по истории ДО горизонта: иначе проверяемый скачок раздувает сигму
+    # и сам себя маскирует. Порог растёт как корень из длины горизонта.
+    before = history[: -(horizon_minutes + 1)]
+    sigma = _stdev(_returns_bps(before if len(before) >= 3 else history))
+    if sigma is None or sigma == 0:
         return None
     start, end = window[0].close, window[-1].close
     if start <= 0:
         return None
     move = float((end - start) / start * BPS)
-    threshold = PRICE_MOVE_SIGMA * sigma
+    threshold = float(thresholds.anomaly_price_move_sigma) * sigma * sqrt(horizon_minutes)
     if abs(move) < threshold:
         return None
     direction = "вверх" if move > 0 else "вниз"
@@ -173,8 +177,9 @@ def price_move_anomaly(candles: Sequence[Candle], horizon_minutes: int) -> Anoma
 #   OUTPUTS: { Anomaly | None - аномалия или None }
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: near_event_anomaly
-def near_event_anomaly(event_days: int | None) -> Anomaly | None:
-    if event_days is None or event_days < 0 or event_days > EVENT_WINDOW_DAYS:
+def near_event_anomaly(event_days: int | None, thresholds: Thresholds) -> Anomaly | None:
+    window_days = thresholds.anomaly_event_window_days
+    if event_days is None or event_days < 0 or event_days > window_days:
         return None
     severity = SEVERITY_WARNING if event_days <= 3 else SEVERITY_INFO
     return Anomaly(
@@ -182,8 +187,8 @@ def near_event_anomaly(event_days: int | None) -> Anomaly | None:
         severity=severity,
         message=f"Событие по бумаге через {event_days} дн. — в пределах горизонта проверки.",
         actual=float(event_days),
-        threshold=float(EVENT_WINDOW_DAYS),
-        window=f"{EVENT_WINDOW_DAYS} календарных дней",
+        threshold=float(window_days),
+        window=f"{window_days} календарных дней",
     )
 
 
@@ -250,9 +255,9 @@ def detect_anomalies(
 ) -> tuple[Anomaly, ...]:
     history = list(candles)
     candidates = (
-        spread_skew_anomaly(book, history),
-        price_move_anomaly(history, horizon_minutes),
-        near_event_anomaly(event_days),
+        spread_skew_anomaly(book, history, thresholds),
+        price_move_anomaly(history, horizon_minutes, thresholds),
+        near_event_anomaly(event_days, thresholds),
         concentration_anomaly(share_before, share_after, sector_after, thresholds),
     )
     return tuple(anomaly for anomaly in candidates if anomaly is not None)

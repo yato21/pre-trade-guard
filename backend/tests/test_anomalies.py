@@ -7,12 +7,7 @@ from decimal import Decimal
 
 import pytest
 
-from app.checks.anomalies import (
-    EVENT_WINDOW_DAYS,
-    PRICE_MOVE_SIGMA,
-    SPREAD_MIN_BPS,
-    detect_anomalies,
-)
+from app.checks.anomalies import detect_anomalies
 from app.checks.thresholds import Thresholds
 from app.market.snapshot import Candle, Level, OrderBookView
 
@@ -26,7 +21,9 @@ def candles(count: int = 61, price: str = "100", spread: str = "0.01", spike: in
     result: list[Candle] = []
     current = Decimal(price)
     for index in range(count):
-        close = current + (Decimal("3") if spike is not None and index >= spike else Decimal(0))
+        # Небольшой детерминированный шум: без него разброс нулевой и движение не с чем сравнить.
+        noise = Decimal("0.01") if index % 2 else Decimal("-0.01")
+        close = current + noise + (Decimal("3") if spike is not None and index >= spike else Decimal(0))
         result.append(
             Candle(
                 at=BASE + timedelta(minutes=index),
@@ -77,7 +74,7 @@ def test_wide_spread_is_an_anomaly_with_numbers() -> None:
     assert kinds == ["spread_skew"]
     anomaly = found[0]
     assert anomaly.actual == pytest.approx(40, abs=0.01)
-    assert anomaly.threshold >= SPREAD_MIN_BPS
+    assert anomaly.threshold >= float(THRESHOLDS.anomaly_spread_min_bps)
     assert "б.п." in anomaly.message and "спред" in anomaly.message.lower()
     assert anomaly.window.endswith("свечей")
 
@@ -93,7 +90,7 @@ def test_price_jump_is_an_anomaly() -> None:
     assert "price_move" in kinds
     anomaly = next(item for item in found if item.kind == "price_move")
     assert abs(anomaly.actual) > anomaly.threshold > 0
-    assert anomaly.threshold >= PRICE_MOVE_SIGMA * 0
+    assert anomaly.threshold > 0
 
 
 def test_near_event_is_an_anomaly_and_far_event_is_not() -> None:
@@ -103,7 +100,7 @@ def test_near_event_is_an_anomaly_and_far_event_is_not() -> None:
         share_before=Decimal(3), share_after=Decimal(5), sector_after=Decimal(10), thresholds=THRESHOLDS, horizon_minutes=5,
     )
     far = detect_anomalies(
-        book=book("1.0"), candles=candles(), event_days=EVENT_WINDOW_DAYS + 5,
+        book=book("1.0"), candles=candles(), event_days=THRESHOLDS.anomaly_event_window_days + 5,
         share_before=Decimal(3), share_after=Decimal(5), sector_after=Decimal(10), thresholds=THRESHOLDS, horizon_minutes=5,
     )
 

@@ -31,13 +31,8 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Sequence
 
-from app.checks.anomalies import (
-    EVENT_WINDOW_DAYS,
-    PRICE_MOVE_SIGMA,
-    SPREAD_MIN_BPS,
-    SPREAD_SKEW_FACTOR,
-    WINDOW_CANDLES,
-)
+from app.checks.anomalies import WINDOW_CANDLES
+from app.checks.thresholds import Thresholds
 from app.service.check_service import CheckService
 from app.tools.bench_latency import FixtureClient, fixture_cases
 
@@ -84,16 +79,16 @@ async def calibrate(cases: Sequence[tuple[dict[str, Any], dict[str, Any]]]) -> d
 
     with_any = sum(1 for row in rows if row["anomalies"])
     return {
-        "date": date.today().isoformat(),
+        "date": FIXTURE_DATE.isoformat(),
         "cases": len(rows),
         "casesWithAnomalies": with_any,
         "shareWithAnomalies": round(with_any * 100 / len(rows)) if rows else 0,
         "byKind": dict(sorted(counter.items())),
         "thresholds": {
-            "spreadMinBps": SPREAD_MIN_BPS,
-            "spreadSkewFactor": SPREAD_SKEW_FACTOR,
-            "priceMoveSigma": PRICE_MOVE_SIGMA,
-            "eventWindowDays": EVENT_WINDOW_DAYS,
+            "spreadMinBps": float(Thresholds().anomaly_spread_min_bps),
+            "spreadSkewFactor": float(Thresholds().anomaly_spread_skew_factor),
+            "priceMoveSigma": float(Thresholds().anomaly_price_move_sigma),
+            "eventWindowDays": Thresholds().anomaly_event_window_days,
             "windowCandles": WINDOW_CANDLES,
         },
         "rows": rows,

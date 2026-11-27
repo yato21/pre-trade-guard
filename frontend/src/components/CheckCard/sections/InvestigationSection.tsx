@@ -44,18 +44,18 @@ export default function InvestigationSection({
         ))}
       </ul>
       {loading ? <p className="check-card__note">Расследование идёт…</p> : null}
-      {finished && !failed ? (
-        <>
-          <p className="check-card__narrative">{investigation.text}</p>
-          <ul className="check-card__facts">
-            {investigation.facts.map((fact, index) => (
-              <li key={`${fact.tool}-${index}`} className="check-card__fact">
-                {fact.summary}
-                {timeOf(fact.at) ? <span className="check-card__fact-time"> · {timeOf(fact.at)}</span> : null}
-              </li>
-            ))}
-          </ul>
-        </>
+      {finished && investigation.text ? (
+        <p className="check-card__narrative">{investigation.text}</p>
+      ) : null}
+      {finished && investigation.facts.length > 0 ? (
+        <ul className="check-card__facts">
+          {investigation.facts.map((fact, index) => (
+            <li key={`${fact.tool}-${index}`} className="check-card__fact">
+              {fact.summary}
+              {timeOf(fact.at) ? <span className="check-card__fact-time"> · {timeOf(fact.at)}</span> : null}
+            </li>
+          ))}
+        </ul>
       ) : null}
       {failed ? <p className="check-card__note">Расследование не завершено.</p> : null}
     </section>

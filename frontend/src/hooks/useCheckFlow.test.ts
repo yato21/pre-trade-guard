@@ -290,3 +290,31 @@ describe("useCheckFlow: расследование аномалии", () => {
     expect(result.current.investigationLoading).toBe(false);
   });
 });
+
+describe("useCheckFlow: отказ расследования", () => {
+  const anomaly = {
+    kind: "near_event" as const,
+    severity: "warning" as const,
+    message: "Событие через 2 дн.",
+    actual: 2,
+    threshold: 7,
+    window: "7 календарных дней",
+  };
+
+  it("сетевой отказ виден как незавершённое расследование", async () => {
+    const client = api({
+      postCheck: vi.fn().mockResolvedValue({ ...check, anomalies: [anomaly] }),
+      fetchInvestigation: vi.fn().mockRejectedValue(new ApiError("INTERNAL", "нет сети", 0)),
+    });
+    const { result } = renderHook(() => useCheckFlow(client));
+    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+
+    await act(async () => {
+      await result.current.runCheck();
+    });
+
+    await waitFor(() => expect(result.current.investigation?.degraded).toBe(true));
+    expect(result.current.investigation?.reason).toBe("network");
+    expect(result.current.check).not.toBeNull();
+  });
+});

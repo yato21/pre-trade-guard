@@ -198,7 +198,17 @@ export function useCheckFlow(api: Partial<CheckApi> = {}): UseCheckFlowResult {
             })
             .catch(() => {
               if (token === checkTokenRef.current) {
-                setInvestigation(null);
+                // Отказ запроса виден в карточке как незавершённое расследование, а не пропадает.
+                setInvestigation({
+                  contractVersion: 1,
+                  requestId: "",
+                  anomalies: [],
+                  facts: [],
+                  text: "",
+                  degraded: true,
+                  reason: "network",
+                  sources: [],
+                });
               }
             })
             .finally(() => {

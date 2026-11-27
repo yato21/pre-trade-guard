@@ -38,7 +38,7 @@
 | Тесты LLM-адаптера | 65 | 27.11.2026 | `pytest -q tests/test_llm_client.py tests/test_llm_fake.py` |
 | Тесты замера калибровки | 24 | 26.11.2026 | `pytest -q tests/test_calibrate_probability.py` |
 | Тесты оркестратора | 27 | 27.11.2026 | `pytest -q tests/test_llm_orchestrator.py` |
-| Тесты фронта | 73 в 9 файлах | 28.11.2026 | `vitest run` |
+| Тесты фронта | 75 в 8 файлах | 28.11.2026 | `vitest run` |
 | `/check` p50 | 140 мс | 20.11.2026 | [latency-c001.json](../backend/artifacts/latency-c001.json) |
 | `/check` p95 | 429 мс | 20.11.2026 | там же, 25 запросов |
 | Архив стакана (локально) | 184 972 снимка, 17 921 855 уровней, 2 255 МБ за 20–25.11 | 26.11.2026 | `.backups/orderbook.sqlite`, `quick_check ok` |

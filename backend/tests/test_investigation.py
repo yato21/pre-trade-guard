@@ -173,18 +173,21 @@ async def test_same_tool_call_is_executed_once() -> None:
 
 
 @pytest.mark.asyncio
-async def test_tool_error_is_returned_to_model_and_marked() -> None:
-    """Отказ инструмента попадает в источники как ошибка, а цикл не падает."""
+async def test_tool_error_becomes_evidence_for_the_writer() -> None:
+    """Отказ инструмента попадает в пакет доказательств: писатель видит его и не выдумывает."""
     llm = FakeLLM(responses=[
         evidence_response(call("invest_get_news", {"instrumentId": "SBER_TQBR"})),
-        FakeLLMResponse(content="Данных не получено, связь не подтверждена.", ttft_ms=10.0),
+        FakeLLMResponse(content="Данные по новостям недоступны, причина не установлена.", ttft_ms=10.0),
     ])
     executor = Executor(error=RuntimeError("MCP недоступен"))
 
     result = await run_investigation(llm, executor, PAYLOAD, ANOMALIES)
 
-    assert result.degraded is True and result.reason == "no_evidence"
     assert result.sources and result.sources[0]["error"] is True
+    assert result.evidence and "ошибка вызова" in result.evidence[0].summary
+    writer_messages = llm.recorded_calls()[1]["messages"]
+    assert "MCP недоступен" in str(writer_messages), "писатель должен видеть текст ошибки"
+    assert result.degraded is False
 
 
 @pytest.mark.asyncio
@@ -216,7 +219,8 @@ async def test_invented_number_degrades_explanation() -> None:
 
     assert result.degraded is True and result.reason == "numbers"
     assert "2024" in result.invented_numbers or "17" in result.invented_numbers
-    assert result.text == ""
+    assert result.text.startswith("Проверено:"), "вместо пустоты — шаблон с перечнем проверенного"
+    assert "Причина не установлена" in result.text
 
 
 @pytest.mark.asyncio
@@ -232,6 +236,7 @@ async def test_unknown_ticker_degrades_explanation() -> None:
 
     assert result.degraded is True and result.reason == "tickers"
     assert "GAZP" in result.unknown_tickers
+    assert result.text.startswith("Проверено:")
 
 
 @pytest.mark.asyncio
@@ -247,3 +252,48 @@ async def test_ticker_from_evidence_is_allowed() -> None:
 
     assert result.degraded is False
     assert "GAZP" in result.text
+
+
+@pytest.mark.asyncio
+async def test_budget_counts_failed_attempts() -> None:
+    """Бюджет считает попытки: отказы не позволяют обойти предел в четыре вызова."""
+    calls = [call("invest_get_news", {"instrumentId": "SBER_TQBR", "limit": index + 1}, f"c{index}")
+             for index in range(6)]
+    llm = FakeLLM(responses=[evidence_response(*calls), FakeLLMResponse(content="Итог.", ttft_ms=10.0)])
+    executor = Executor(error=RuntimeError("отказ"))
+
+    result = await run_investigation(llm, executor, PAYLOAD, ANOMALIES)
+
+    assert len(executor.calls) == MAX_INVESTIGATION_TOOL_CALLS
+
+
+@pytest.mark.asyncio
+async def test_technical_terms_are_not_tickers() -> None:
+    """Термины вроде VWAP не считаются бумагами: ложной деградации нет."""
+    llm = FakeLLM(responses=[
+        evidence_response(call("invest_get_news", {"instrumentId": "SBER_TQBR"})),
+        FakeLLMResponse(content="Исполнение по VWAP близко к расчётному, причина не установлена.", ttft_ms=10.0),
+    ])
+    executor = Executor({"invest_get_news": {"items": [{"title": "новость"}]}})
+
+    result = await run_investigation(llm, executor, PAYLOAD, ANOMALIES)
+
+    assert result.degraded is False
+
+
+@pytest.mark.asyncio
+async def test_cyrillic_names_are_not_checked_documented_boundary() -> None:
+    """Граница проверки: кириллические названия не сверяются с пакетом.
+
+    Словаря названий бумаг у нас нет, а проверка заглавных русских слов давала бы ложные
+    деградации на «Сбербанк» и «Россия». Граница записана в ADR-0017.
+    """
+    llm = FakeLLM(responses=[
+        evidence_response(call("invest_get_news", {"instrumentId": "SBER_TQBR"})),
+        FakeLLMResponse(content="Причина в новостях Сбербанка, связь не подтверждена.", ttft_ms=10.0),
+    ])
+    executor = Executor({"invest_get_news": {"items": [{"title": "новость"}]}})
+
+    result = await run_investigation(llm, executor, PAYLOAD, ANOMALIES)
+
+    assert result.degraded is False

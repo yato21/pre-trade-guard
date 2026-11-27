@@ -174,3 +174,12 @@ def test_money_and_bps_formatting() -> None:
     assert format_money(Decimal("0.12345")) == "0.1235"
     assert format_money(Decimal("27.37")) == "27.37"
     assert format_bps(Decimal("9.126")) == pytest.approx(9.13)
+
+
+def test_investigation_example_matches_schema() -> None:
+    """Пример ответа расследования валиден и проходит отдельную ветку oneOf."""
+    example = load("examples/investigation-response.json")
+    schema = load("check.schema.json")
+
+    assert_valid(example, schema)
+    assert_valid(example, {"$ref": "#/$defs/InvestigationResponse", "$defs": schema["$defs"]})

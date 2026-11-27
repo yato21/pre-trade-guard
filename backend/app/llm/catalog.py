@@ -112,9 +112,9 @@ TOOL_CATALOG: tuple[ToolSpec, ...] = (
         description="Стакан на момент запроса: цены и объёмы по уровням.",
         properties={
             "instrumentId": {"type": "string", "description": "Идентификатор бумаги"},
-            "depth": {"type": "integer", "description": "Сколько уровней вернуть, от 1 до 50"},
+            "depth": {"type": "integer", "minimum": 1, "maximum": 50, "description": "Сколько уровней вернуть"},
         },
-        required=("instrumentId",),
+        required=("instrumentId", "depth"),
     ),
     ToolSpec(
         name="invest_get_last_trades",
@@ -147,7 +147,7 @@ TOOL_CATALOG: tuple[ToolSpec, ...] = (
             "from": {"type": "string", "description": "Начало периода в ISO 8601 UTC"},
             "to": {"type": "string", "description": "Конец периода в ISO 8601 UTC"},
         },
-        required=("exchange",),
+        required=(),
     ),
     ToolSpec(
         name="invest_get_portfolio",
@@ -255,25 +255,7 @@ INVESTIGATION_TOOL_NAMES: tuple[str, ...] = (
 _INSTRUMENT = {"instrumentId": {"type": "string", "description": "Тикер с классом, например SBER_TQBR."}}
 _ACCOUNT = {"accountId": {"type": "string", "description": "Идентификатор брокерского счёта."}}
 
-INVESTIGATION_TOOLS: tuple[ToolSpec, ...] = (
-    ToolSpec(
-        name="invest_get_candles",
-        description="Окно цен и объёмов по бумаге: интервал свечей, границы времени, предел числа свечей.",
-        properties={
-            **_INSTRUMENT,
-            "interval": {"type": "string", "description": "Интервал свечи, например 1_MIN или 5_MIN."},
-            "from": {"type": "string", "description": "Начало окна, ISO 8601 UTC."},
-            "to": {"type": "string", "description": "Конец окна, ISO 8601 UTC."},
-            "limit": {"type": "integer", "minimum": 1, "maximum": 500, "description": "Сколько свечей вернуть."},
-        },
-        required=("instrumentId", "interval", "to"),
-    ),
-    ToolSpec(
-        name="invest_get_orderbook",
-        description="Текущий стакан: цены и объёмы уровней бида и аска.",
-        properties={**_INSTRUMENT, "depth": {"type": "integer", "minimum": 1, "maximum": 50, "description": "Глубина."}},
-        required=("instrumentId", "depth"),
-    ),
+_INVESTIGATION_ONLY: tuple[ToolSpec, ...] = (
     ToolSpec(
         name="invest_get_last_trades",
         description="Последние сделки по бумаге за окно времени: цена, объём, время.",
@@ -282,22 +264,6 @@ INVESTIGATION_TOOLS: tuple[ToolSpec, ...] = (
             "from": {"type": "string", "description": "Начало окна, ISO 8601 UTC."},
             "to": {"type": "string", "description": "Конец окна, ISO 8601 UTC."},
         },
-        required=("instrumentId",),
-    ),
-    ToolSpec(
-        name="invest_get_trading_schedule",
-        description="Расписание торгов биржи: дни и часы, ближайшие исключения.",
-        properties={
-            "exchange": {"type": "string", "description": "Код биржи, если известен."},
-            "from": {"type": "string", "description": "Начало окна, ISO 8601 UTC."},
-            "to": {"type": "string", "description": "Конец окна, ISO 8601 UTC."},
-        },
-        required=(),
-    ),
-    ToolSpec(
-        name="invest_get_trading_statuses",
-        description="Торговый статус инструмента: идёт ли торговля, аукцион, ограничения.",
-        properties=dict(_INSTRUMENT),
         required=("instrumentId",),
     ),
     ToolSpec(
@@ -313,43 +279,6 @@ INVESTIGATION_TOOLS: tuple[ToolSpec, ...] = (
             "length": {"type": "integer", "description": "Длина окна индикатора."},
         },
         required=("indicatorType", "from", "to", "interval", "typeOfPrice"),
-    ),
-    ToolSpec(
-        name="invest_get_share_dividends",
-        description="Дивиденды по акции: даты отсечек, размер выплаты, статус.",
-        properties={
-            **_INSTRUMENT,
-            "from": {"type": "string", "description": "Начало окна, ISO 8601 UTC."},
-            "to": {"type": "string", "description": "Конец окна, ISO 8601 UTC."},
-        },
-        required=("instrumentId",),
-    ),
-    ToolSpec(
-        name="invest_get_bond_events",
-        description="События облигации: купоны, оферты, амортизация, погашение.",
-        properties={
-            **_INSTRUMENT,
-            "from": {"type": "string", "description": "Начало окна, ISO 8601 UTC."},
-            "to": {"type": "string", "description": "Конец окна, ISO 8601 UTC."},
-            "type": {"type": "string", "description": "Тип событий."},
-        },
-        required=("instrumentId",),
-    ),
-    ToolSpec(
-        name="invest_get_bond_accrued",
-        description="Накопленный купонный доход по облигации за окно дат.",
-        properties={
-            **_INSTRUMENT,
-            "from": {"type": "string", "description": "Начало окна, ISO 8601 UTC."},
-            "to": {"type": "string", "description": "Конец окна, ISO 8601 UTC."},
-        },
-        required=("instrumentId",),
-    ),
-    ToolSpec(
-        name="invest_get_risk_rates",
-        description="Ставки риска по инструменту: длинная и короткая, кто задаёт.",
-        properties=dict(_INSTRUMENT),
-        required=("instrumentId",),
     ),
     ToolSpec(
         name="invest_get_news",
@@ -405,24 +334,17 @@ INVESTIGATION_TOOLS: tuple[ToolSpec, ...] = (
         required=(),
     ),
     ToolSpec(
-        name="invest_get_portfolio",
-        description="Портфель счёта: позиции, стоимость, доли.",
-        properties=dict(_ACCOUNT),
-        required=("accountId",),
-    ),
-    ToolSpec(
         name="invest_get_orders",
         description="Заявки счёта: активные и исполненные, с параметрами.",
         properties=dict(_ACCOUNT),
         required=("accountId",),
     ),
-    ToolSpec(
-        name="invest_get_broker_account_margin",
-        description="Маржинальные показатели счёта: достаточно ли обеспечения.",
-        properties=dict(_ACCOUNT),
-        required=("accountId",),
-    ),
 )
+
+# Единственный источник объявлений: инструменты, которые уже есть в основном каталоге,
+# берутся оттуда, отдельно описаны только те, которых там нет.
+_BY_NAME: dict[str, ToolSpec] = {spec.name: spec for spec in (*TOOL_CATALOG, *_INVESTIGATION_ONLY)}
+INVESTIGATION_TOOLS: tuple[ToolSpec, ...] = tuple(_BY_NAME[name] for name in INVESTIGATION_TOOL_NAMES)
 
 
 # START_CONTRACT: investigation_declarations

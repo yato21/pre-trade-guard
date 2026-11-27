@@ -18,7 +18,8 @@
 #   INVESTIGATION_PROMPT - системная инструкция фазы сбора доказательств
 #   WRITER_PROMPT - системная инструкция фазы письма
 #   TICKER_PATTERN - шаблон тикера в тексте для сверки с пакетом доказательств
-#   TICKER_STOPLIST - сокращения, которые не считаются тикерами
+#   TICKER_STOPLIST - сокращения и термины, которые не считаются тикерами
+#   template_explanation - шаблон с перечнем проверенного при отклонённом тексте
 #   collect_evidence - фаза сбора доказательств с tool_choice required
 #   write_explanation - фаза письма отдельным обращением без инструментов
 #   log - логгер расследования
@@ -54,7 +55,9 @@ INVESTIGATION_TIMEOUT_SECONDS = 10.0
 EVIDENCE_CONTENT_LIMIT = 4000
 
 TICKER_PATTERN = re.compile(r"\b[A-Z]{2,6}\b")
-TICKER_STOPLIST = frozenset({"API", "IPO", "ETF", "RUB", "USD", "EUR", "IPO", "ГО", "ЦБ"})
+TICKER_STOPLIST = frozenset(
+    {"API", "IPO", "ETF", "RUB", "USD", "EUR", "ГО", "ЦБ", "VWAP", "RSI", "MACD", "EMA", "SMA", "MM", "EOD", "IV", "OI"}
+)
 
 INVESTIGATION_PROMPT = """Ты собираешь доказательства, почему заявка попала в аномалию.
 
@@ -142,13 +145,20 @@ def _sources_entry(tool: str, cached: bool, error: bool = False) -> dict[str, An
     return {"tool": tool, "at": _now(), "cached": cached, "error": error}
 
 
-def _analysis_message(payload: Mapping[str, Any], anomalies: Iterable[Mapping[str, Any]]) -> str:
-    return (
-        "Аномалии заявки (JSON):\n"
-        + json.dumps(list(anomalies), ensure_ascii=False)
-        + "\n\nДанные расчёта (JSON):\n"
+def _analysis_message(
+    payload: Mapping[str, Any],
+    anomalies: Iterable[Mapping[str, Any]],
+    account_id: str | None = None,
+) -> str:
+    parts = ["Аномалии заявки (JSON):\n" + json.dumps(list(anomalies), ensure_ascii=False)]
+    if account_id:
+        # Счёт нужен инструментам портфеля, заявок и ГО; без него модель вынуждена выдумывать id.
+        parts.append(f"Счёт заявки: {account_id}")
+    parts.append(
+        "Данные расчёта (JSON):\n"
         + json.dumps(project_payload(payload), ensure_ascii=False, default=str)
     )
+    return "\n\n".join(parts)
 
 
 def _evidence_message(evidence: Iterable[ToolEvidence]) -> str:
@@ -165,7 +175,8 @@ def _evidence_message(evidence: Iterable[ToolEvidence]) -> str:
 #   PURPOSE: Фаза сбора: модель с tool_choice required выбирает инструменты, код исполняет их и
 #     складывает ответы в пакет доказательств.
 #   INPUTS: { llm: клиент с complete(), call_tool: исполнитель, payload: ответ расчёта,
-#             anomalies: список аномалий, available_tools: Sequence[str] | None }
+#             anomalies: список аномалий, available_tools: Sequence[str] | None,
+#             account_id: str | None - счёт заявки для инструментов счёта }
 #   OUTPUTS: { tuple[list[ToolEvidence], list[dict], int, float | None] - пакет, источники,
 #             число обращений к модели и время до первого токена }
 #   SIDE_EFFECTS: [вызовы модели и инструментов]
@@ -176,6 +187,7 @@ async def collect_evidence(
     payload: Mapping[str, Any],
     anomalies: Iterable[Mapping[str, Any]],
     available_tools: Iterable[str] | None = None,
+    account_id: str | None = None,
 ) -> tuple[list[ToolEvidence], list[dict[str, Any]], int, float | None]:
     evidence: list[ToolEvidence] = []
     sources: list[dict[str, Any]] = []
@@ -184,7 +196,7 @@ async def collect_evidence(
     allowed_names = set(available_tools) if available_tools is not None else None
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": INVESTIGATION_PROMPT},
-        {"role": "user", "content": _analysis_message(payload, anomalies)},
+        {"role": "user", "content": _analysis_message(payload, anomalies, account_id)},
     ]
     model_calls = 0
     ttft_ms: float | None = None
@@ -202,9 +214,12 @@ async def collect_evidence(
     model_calls += 1
     ttft_ms = response.ttft_ms
 
+    attempts = 0
     for call in response.tool_calls:
-        if len(evidence) >= MAX_INVESTIGATION_TOOL_CALLS:
+        # Бюджет считает попытки, а не только успехи: иначе отказы обходят предел.
+        if attempts >= MAX_INVESTIGATION_TOOL_CALLS:
             break
+        attempts += 1
         name = str((call.get("function") or {}).get("name") or "")
         arguments = (call.get("function") or {}).get("arguments") or {}
         call_id = str(call.get("id") or "")
@@ -220,14 +235,30 @@ async def collect_evidence(
             result = await call_tool(name, parsed)
         except CatalogError as error:
             sources.append(_sources_entry(name or "unknown", False, error=True))
-            messages.append({"role": "assistant", "tool_calls": [call]})
-            messages.append({"role": "tool", "tool_call_id": call_id, "content": json.dumps({"error": str(error)})})
+            # Отказ попадает в пакет: писатель увидит его и скажет, что данные недоступны,
+            # вместо того чтобы выдумывать причину.
+            evidence.append(
+                ToolEvidence(
+                    tool=name or "unknown",
+                    at=_now(),
+                    arguments={},
+                    summary=f"{name or 'инструмент'}: вызов отклонён каталогом",
+                    content=_bounded({"error": str(error)}),
+                )
+            )
             log.warning("investigation_call_rejected", tool=name, error=str(error)[:200])
             continue
-        except Exception as error:  # noqa: BLE001 - отказ инструмента возвращается модели
+        except Exception as error:  # noqa: BLE001 - отказ инструмента виден писателю
             sources.append(_sources_entry(name or "unknown", False, error=True))
-            messages.append({"role": "assistant", "tool_calls": [call]})
-            messages.append({"role": "tool", "tool_call_id": call_id, "content": json.dumps({"error": str(error)})})
+            evidence.append(
+                ToolEvidence(
+                    tool=name or "unknown",
+                    at=_now(),
+                    arguments=dict(arguments) if isinstance(arguments, Mapping) else {},
+                    summary=f"{name or 'инструмент'}: ошибка вызова",
+                    content=_bounded({"error": str(error)}),
+                )
+            )
             log.warning("investigation_tool_error", tool=name, error=str(error)[:200])
             continue
 
@@ -258,13 +289,14 @@ async def write_explanation(
     payload: Mapping[str, Any],
     anomalies: Iterable[Mapping[str, Any]],
     evidence: Iterable[ToolEvidence],
+    account_id: str | None = None,
 ) -> tuple[str | None, float | None]:
     messages = [
         {"role": "system", "content": WRITER_PROMPT},
         {
             "role": "user",
             "content": (
-                _analysis_message(payload, anomalies)
+                _analysis_message(payload, anomalies, account_id)
                 + "\n\nДоказательства из инструментов:\n"
                 + _evidence_message(evidence)
             ),
@@ -277,6 +309,21 @@ async def write_explanation(
     )
     text = (response.content or "").strip()
     return (text or None), response.ttft_ms
+
+
+# START_CONTRACT: template_explanation
+#   PURPOSE: Шаблон при отклонённом тексте: перечислить проверенное и честно сказать, что причина
+#     не установлена, вместо пустой строки.
+#   INPUTS: { evidence: пакет доказательств }
+#   OUTPUTS: { str - текст шаблона }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: template_explanation
+def template_explanation(evidence: Iterable[ToolEvidence]) -> str:
+    items = list(evidence)
+    if not items:
+        return "Проверка причин не завершена: данные не получены."
+    checked = "; ".join(item.summary for item in items)
+    return f"Проверено: {checked}. Причина не установлена."
 
 
 def _evidence_numbers(evidence: Iterable[ToolEvidence]) -> set[str]:
@@ -310,6 +357,7 @@ async def run_investigation(
     payload: Mapping[str, Any],
     anomalies: Iterable[Mapping[str, Any]],
     available_tools: Iterable[str] | None = None,
+    account_id: str | None = None,
 ) -> InvestigationResult:
     started = time.monotonic()
     items = list(anomalies)
@@ -318,7 +366,7 @@ async def run_investigation(
 
     try:
         evidence, sources, model_calls, ttft_ms = await collect_evidence(
-            llm, call_tool, payload, items, available_tools
+            llm, call_tool, payload, items, available_tools, account_id
         )
         if not evidence:
             return InvestigationResult(
@@ -331,14 +379,14 @@ async def run_investigation(
                 reason="no_evidence",
             )
 
-        text, write_ttft = await write_explanation(llm, payload, items, evidence)
+        text, write_ttft = await write_explanation(llm, payload, items, evidence, account_id)
         model_calls += 1
         total_ttft = write_ttft if write_ttft is not None else ttft_ms
         elapsed = (time.monotonic() - started) * 1000
 
         if not text:
             return InvestigationResult(
-                text="", degraded=True, evidence=tuple(evidence), sources=tuple(sources),
+                text=template_explanation(evidence), degraded=True, evidence=tuple(evidence), sources=tuple(sources),
                 model_calls=model_calls, ttft_ms=total_ttft, elapsed_ms=elapsed, reason="empty",
             )
 
@@ -356,7 +404,7 @@ async def run_investigation(
                 unknown_tickers=unknown[:5],
             )
             return InvestigationResult(
-                text="", degraded=True, evidence=tuple(evidence), sources=tuple(sources),
+                text=template_explanation(evidence), degraded=True, evidence=tuple(evidence), sources=tuple(sources),
                 model_calls=model_calls, ttft_ms=total_ttft, elapsed_ms=elapsed,
                 reason="numbers" if invented else "tickers",
                 invented_numbers=invented,

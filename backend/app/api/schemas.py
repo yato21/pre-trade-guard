@@ -258,8 +258,8 @@ class NarrativeResponse(ContractModel):
 class AnomalyRecord(ContractModel):
     """Аномалия заявки: вид, важность и два числа, которые её объясняют."""
 
-    kind: str = Field(min_length=1)
-    severity: str = Field(min_length=1)
+    kind: Literal["spread_skew", "price_move", "near_event", "concentration"]
+    severity: Literal["info", "warning", "critical"]
     message: str = Field(min_length=1)
     actual: float
     threshold: float
@@ -279,7 +279,7 @@ class CheckResponse(ContractModel):
     flags: list[Flag] = Field(min_length=5, max_length=5)
     sources: list[SourceRecord]
     warnings: list[str]
-    anomalies: list[AnomalyRecord]
+    anomalies: list[AnomalyRecord] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _five_distinct_flags(self) -> "CheckResponse":
