@@ -30,10 +30,32 @@
       <Scenario>Каталог не длиннее двадцати инструментов и содержит только read-only: имена сверяются с запрещёнными действиями при импорте и тестом</Scenario>
       <Scenario>Выбор модели проверяется до исполнения: инструмент вне каталога, лишнее поле, неверный тип и отсутствие обязательного поля отклоняются</Scenario>
       <Scenario>Объявления инструментов пригодны для запроса к модели: тип функции, непустое описание, схема объекта с запретом лишних полей</Scenario>
+      <Scenario>Каталог расследования: девятнадцать инструментов, все есть в серверном каталоге с readOnlyHint, обязательные аргументы совпадают с серверными, побочных действий нет</Scenario>
       <TestFiles>
         <File>backend/tests/test_llm_orchestrator.py</File>
+        <File>backend/tests/test_investigation.py</File>
       </TestFiles>
     </V-M-LLM-CATALOG>
+    <V-M-ANOMALY-DETECTOR>
+      <Priority>high</Priority>
+      <Command>cd backend &amp;&amp; pytest -q tests/test_anomalies.py</Command>
+      <Scenario>Спокойная заявка не даёт аномалий; широкий спред, скачок цены, близкое событие и пересечение порога концентрации дают записи с фактическим значением, порогом и окном</Scenario>
+      <Scenario>Далёкое событие и отсутствие истории аномалий не создают; доля, которая была выше порога до заявки, аномалией не считается</Scenario>
+      <Scenario>Калибровка на записанных заявках пишет артефакт с частотой по видам и действующими порогами</Scenario>
+      <TestFiles>
+        <File>backend/tests/test_anomalies.py</File>
+      </TestFiles>
+    </V-M-ANOMALY-DETECTOR>
+    <V-M-INVESTIGATION>
+      <Priority>critical</Priority>
+      <Command>cd backend &amp;&amp; pytest -q tests/test_investigation.py</Command>
+      <Scenario>Спокойная заявка не зовёт ни модель, ни инструменты; аномалия запускает фазу сбора с tool_choice required</Scenario>
+      <Scenario>Повторный одинаковый вызов не исполняется, отказ инструмента возвращается модели и помечается в источниках, бюджет вызовов соблюдён</Scenario>
+      <Scenario>Число вне расчёта и вне ответов инструментов и бумага, которой нет в пакете, дают деградацию с причиной; бумага из доказательств проходит</Scenario>
+      <TestFiles>
+        <File>backend/tests/test_investigation.py</File>
+      </TestFiles>
+    </V-M-INVESTIGATION>
     <V-M-MCP-CLIENT>
       <Priority>critical</Priority>
       <Command>cd backend &amp;&amp; pytest -q tests/test_mcp_client.py</Command>
@@ -152,6 +174,7 @@
       <Scenario>Каждый код ошибки отдаёт свой HTTP-статус и конверт, тело 403 не содержит цен и метрик</Scenario>
       <Scenario>Цена вне коридора и некратная тику дают 422 PRICE_OUT_OF_BOUNDS до карточки</Scenario>
       <Scenario>Пустой стакан и отсутствующий счёт не дают голый 500</Scenario>
+      <Scenario>Расследование: спокойная заявка отвечает пустыми аномалиями и фактами без обращения к модели; аномалия даёт доказательство и текст; без модели — видимая деградация disabled</Scenario>
       <TestFiles>
         <File>backend/tests/test_api.py</File>
       </TestFiles>
@@ -180,6 +203,7 @@
       <Scenario>Состояния checking, error и sent показывают skeleton, сообщение и orderId</Scenario>
       <Scenario>Карточка не выводит вероятность исполнения процентом: число скрыто до калибровки (ADR-0005, C-007)</Scenario>
       <Scenario>Карточка показывает объёмы стакана в лотах и предупреждает, когда видны не все уровни</Scenario>
+      <Scenario>Раздел «что могло повлиять»: без аномалий раздела нет и запрос не уходит; при аномалии — ожидание, факты с временем и объяснение; при незавершённости — явная пометка</Scenario>
       <TestFiles>
         <File>frontend/src/App.test.tsx</File>
         <File>frontend/src/components/CheckCard/CheckCard.test.tsx</File>

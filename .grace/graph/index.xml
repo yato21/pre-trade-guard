@@ -6,6 +6,8 @@
         <M-LLM-CLIENT />
         <M-LLM-ORCHESTRATOR />
         <M-LLM-CATALOG />
+        <M-ANOMALY-DETECTOR />
+        <M-INVESTIGATION />
         <M-MCP-CLIENT />
         <M-ORDERBOOK-STORE />
         <M-ORDERBOOK-COLLECTOR />
