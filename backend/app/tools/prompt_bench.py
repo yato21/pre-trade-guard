@@ -237,11 +237,16 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     rows = asyncio.run(run_current(args.requests, args.fixtures, model))
     baseline_rows = metrics_from_artifact(args.baseline)
+    summary = summarize(rows)
+    # Если модель не ответила ни разу, замер не состоялся: это должно быть видно в артефакте.
+    reasons = sorted({str(row.get("reason")) for row in rows if row.get("reason")})
     artifact = {
         "date": FIXTURE_DATE.isoformat(),
         "model": getattr(model, "model", None),
         "prompt": "plain-language",
-        "current": {"rows": rows, "summary": summarize(rows)},
+        "status": "ok" if summary.get("usableTexts", 0) > 0 else "no-usable-texts",
+        "reasons": reasons,
+        "current": {"rows": rows, "summary": summary},
         "baseline": {"rows": baseline_rows, "summary": summarize(baseline_rows)},
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)

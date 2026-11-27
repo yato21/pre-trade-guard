@@ -2,14 +2,373 @@
   "date": "2026-11-17",
   "model": "nvidia/nemotron-3.5-lightning:free",
   "prompt": "plain-language",
-  "status": "blocked-by-quota",
-  "note": "прогон «после» ждёт сброса суточной квоты провайдера (00:00 UTC); метрики «до» посчитаны по текстам прошлого артефакта, шаблоны исключены",
   "current": {
-    "rows": [],
+    "rows": [
+      {
+        "case": "SBER",
+        "text": "Заявка: покупка 10 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
+        "degraded": true,
+        "reason": "model:LLMRateLimited",
+        "usable": false,
+        "invented": [],
+        "metrics": {
+          "latinOutsideTickers": [],
+          "internalKeys": [],
+          "internalIds": [],
+          "hasRuble": false,
+          "hasDegenerateCaveat": null,
+          "sentences": 2,
+          "length": 82,
+          "clean": true
+        }
+      },
+      {
+        "case": "SBER",
+        "text": "Заявка: покупка 5 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
+        "degraded": true,
+        "reason": "model:LLMRateLimited",
+        "usable": false,
+        "invented": [],
+        "metrics": {
+          "latinOutsideTickers": [],
+          "internalKeys": [],
+          "internalIds": [],
+          "hasRuble": false,
+          "hasDegenerateCaveat": null,
+          "sentences": 2,
+          "length": 81,
+          "clean": true
+        }
+      },
+      {
+        "case": "SBER",
+        "text": "Заявка: продажа 10 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
+        "degraded": true,
+        "reason": "model:LLMRateLimited",
+        "usable": false,
+        "invented": [],
+        "metrics": {
+          "latinOutsideTickers": [],
+          "internalKeys": [],
+          "internalIds": [],
+          "hasRuble": false,
+          "hasDegenerateCaveat": null,
+          "sentences": 2,
+          "length": 82,
+          "clean": true
+        }
+      },
+      {
+        "case": "SBER",
+        "text": "Заявка: продажа 4 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
+        "degraded": true,
+        "reason": "model:LLMRateLimited",
+        "usable": false,
+        "invented": [],
+        "metrics": {
+          "latinOutsideTickers": [],
+          "internalKeys": [],
+          "internalIds": [],
+          "hasRuble": false,
+          "hasDegenerateCaveat": null,
+          "sentences": 2,
+          "length": 81,
+          "clean": true
+        }
+      },
+      {
+        "case": "SBER",
+        "text": "Заявка: покупка 50 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
+        "degraded": true,
+        "reason": "model:LLMRateLimited",
+        "usable": false,
+        "invented": [],
+        "metrics": {
+          "latinOutsideTickers": [],
+          "internalKeys": [],
+          "internalIds": [],
+          "hasRuble": false,
+          "hasDegenerateCaveat": null,
+          "sentences": 2,
+          "length": 82,
+          "clean": true
+        }
+      },
+      {
+        "case": "SBER",
+        "text": "Заявка: покупка 100 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
+        "degraded": true,
+        "reason": "model:LLMRateLimited",
+        "usable": false,
+        "invented": [],
+        "metrics": {
+          "latinOutsideTickers": [],
+          "internalKeys": [],
+          "internalIds": [],
+          "hasRuble": false,
+          "hasDegenerateCaveat": null,
+          "sentences": 2,
+          "length": 83,
+          "clean": true
+        }
+      },
+      {
+        "case": "SBER",
+        "text": "Заявка: продажа 100 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
+        "degraded": true,
+        "reason": "model:LLMRateLimited",
+        "usable": false,
+        "invented": [],
+        "metrics": {
+          "latinOutsideTickers": [],
+          "internalKeys": [],
+          "internalIds": [],
+          "hasRuble": false,
+          "hasDegenerateCaveat": null,
+          "sentences": 2,
+          "length": 83,
+          "clean": true
+        }
+      },
+      {
+        "case": "SBER",
+        "text": "Заявка: продажа 75 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
+        "degraded": true,
+        "reason": "model:LLMRateLimited",
+        "usable": false,
+        "invented": [],
+        "metrics": {
+          "latinOutsideTickers": [],
+          "internalKeys": [],
+          "internalIds": [],
+          "hasRuble": false,
+          "hasDegenerateCaveat": null,
+          "sentences": 2,
+          "length": 82,
+          "clean": true
+        }
+      },
+      {
+        "case": "SBER",
+        "text": "Заявка: покупка 100 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
+        "degraded": true,
+        "reason": "model:LLMRateLimited",
+        "usable": false,
+        "invented": [],
+        "metrics": {
+          "latinOutsideTickers": [],
+          "internalKeys": [],
+          "internalIds": [],
+          "hasRuble": false,
+          "hasDegenerateCaveat": null,
+          "sentences": 2,
+          "length": 83,
+          "clean": true
+        }
+      },
+      {
+        "case": "SBER",
+        "text": "Заявка: продажа 60 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
+        "degraded": true,
+        "reason": "model:LLMRateLimited",
+        "usable": false,
+        "invented": [],
+        "metrics": {
+          "latinOutsideTickers": [],
+          "internalKeys": [],
+          "internalIds": [],
+          "hasRuble": false,
+          "hasDegenerateCaveat": null,
+          "sentences": 2,
+          "length": 82,
+          "clean": true
+        }
+      },
+      {
+        "case": "SBER",
+        "text": "Заявка: покупка 100 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
+        "degraded": true,
+        "reason": "model:LLMRateLimited",
+        "usable": false,
+        "invented": [],
+        "metrics": {
+          "latinOutsideTickers": [],
+          "internalKeys": [],
+          "internalIds": [],
+          "hasRuble": false,
+          "hasDegenerateCaveat": null,
+          "sentences": 2,
+          "length": 83,
+          "clean": true
+        }
+      },
+      {
+        "case": "SBER",
+        "text": "Заявка: продажа 100 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
+        "degraded": true,
+        "reason": "model:LLMRateLimited",
+        "usable": false,
+        "invented": [],
+        "metrics": {
+          "latinOutsideTickers": [],
+          "internalKeys": [],
+          "internalIds": [],
+          "hasRuble": false,
+          "hasDegenerateCaveat": null,
+          "sentences": 2,
+          "length": 83,
+          "clean": true
+        }
+      },
+      {
+        "case": "SBER",
+        "text": "Заявка: покупка 50 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
+        "degraded": true,
+        "reason": "model:LLMRateLimited",
+        "usable": false,
+        "invented": [],
+        "metrics": {
+          "latinOutsideTickers": [],
+          "internalKeys": [],
+          "internalIds": [],
+          "hasRuble": false,
+          "hasDegenerateCaveat": null,
+          "sentences": 2,
+          "length": 82,
+          "clean": true
+        }
+      },
+      {
+        "case": "SBER",
+        "text": "Заявка: продажа 95 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
+        "degraded": true,
+        "reason": "model:LLMRateLimited",
+        "usable": false,
+        "invented": [],
+        "metrics": {
+          "latinOutsideTickers": [],
+          "internalKeys": [],
+          "internalIds": [],
+          "hasRuble": false,
+          "hasDegenerateCaveat": null,
+          "sentences": 2,
+          "length": 82,
+          "clean": true
+        }
+      },
+      {
+        "case": "SBER",
+        "text": "Заявка: покупка 25 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
+        "degraded": true,
+        "reason": "model:LLMRateLimited",
+        "usable": false,
+        "invented": [],
+        "metrics": {
+          "latinOutsideTickers": [],
+          "internalKeys": [],
+          "internalIds": [],
+          "hasRuble": false,
+          "hasDegenerateCaveat": null,
+          "sentences": 2,
+          "length": 82,
+          "clean": true
+        }
+      },
+      {
+        "case": "SBER",
+        "text": "Заявка: продажа 25 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
+        "degraded": true,
+        "reason": "model:LLMRateLimited",
+        "usable": false,
+        "invented": [],
+        "metrics": {
+          "latinOutsideTickers": [],
+          "internalKeys": [],
+          "internalIds": [],
+          "hasRuble": false,
+          "hasDegenerateCaveat": null,
+          "sentences": 2,
+          "length": 82,
+          "clean": true
+        }
+      },
+      {
+        "case": "SBER",
+        "text": "Заявка: покупка 1 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
+        "degraded": true,
+        "reason": "model:LLMRateLimited",
+        "usable": false,
+        "invented": [],
+        "metrics": {
+          "latinOutsideTickers": [],
+          "internalKeys": [],
+          "internalIds": [],
+          "hasRuble": false,
+          "hasDegenerateCaveat": null,
+          "sentences": 2,
+          "length": 81,
+          "clean": true
+        }
+      },
+      {
+        "case": "SBER",
+        "text": "Заявка: продажа 1 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
+        "degraded": true,
+        "reason": "model:LLMRateLimited",
+        "usable": false,
+        "invented": [],
+        "metrics": {
+          "latinOutsideTickers": [],
+          "internalKeys": [],
+          "internalIds": [],
+          "hasRuble": false,
+          "hasDegenerateCaveat": null,
+          "sentences": 2,
+          "length": 81,
+          "clean": true
+        }
+      },
+      {
+        "case": "SBER",
+        "text": "Заявка: покупка 10 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
+        "degraded": true,
+        "reason": "model:LLMRateLimited",
+        "usable": false,
+        "invented": [],
+        "metrics": {
+          "latinOutsideTickers": [],
+          "internalKeys": [],
+          "internalIds": [],
+          "hasRuble": false,
+          "hasDegenerateCaveat": null,
+          "sentences": 2,
+          "length": 82,
+          "clean": true
+        }
+      },
+      {
+        "case": "SBER",
+        "text": "Заявка: продажа 10 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
+        "degraded": true,
+        "reason": "model:LLMRateLimited",
+        "usable": false,
+        "invented": [],
+        "metrics": {
+          "latinOutsideTickers": [],
+          "internalKeys": [],
+          "internalIds": [],
+          "hasRuble": false,
+          "hasDegenerateCaveat": null,
+          "sentences": 2,
+          "length": 82,
+          "clean": true
+        }
+      }
+    ],
     "summary": {
       "texts": 0,
       "usableTexts": 0,
-      "degradedTexts": 0
+      "degradedTexts": 20
     }
   },
   "baseline": {
@@ -401,5 +760,9 @@
       "inventedTexts": 0,
       "sentencesMedian": 7
     }
-  }
+  },
+  "status": "no-usable-texts",
+  "reasons": [
+    "model:LLMRateLimited"
+  ]
 }
