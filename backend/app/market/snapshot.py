@@ -18,11 +18,6 @@
 #   daily_stats - стандартное отклонение доходностей и средний объём
 #   InstrumentStatic - lotSize, tickSize, доступность торговли, тип инструмента
 #   parse_instrument - статика из invest_get_share или invest_get_bond
-#   BOND_CLASS_PREFIXES - классы облигаций, которые грузятся отдельным инструментом
-#   SHARE_VIEW - состав полей для запроса статики акции
-#   BOND_VIEW - состав полей для запроса статики облигации
-#   instrument_tool - имя инструмента статики по классу бумаги
-#   load_instrument_static - статика с правильным инструментом и запасным вариантом
 #   TradingStatus - статус и доступность типов заявок
 #   parse_trading_status - статус из invest_get_trading_statuses
 #   MarketSnapshot - полный рыночный снимок
@@ -276,50 +271,6 @@ class InstrumentStatic:
     asset_uid: str = ""
 
 
-BOND_CLASS_PREFIXES = ("TQOB", "TQCB", "TQOD")
-SHARE_VIEW = {"responseView": ["IDENTIFIERS", "STATIC_DATA", "TRADING_FLAGS"]}
-BOND_VIEW = {"responseView": ["FULL"]}
-
-
-# START_CONTRACT: instrument_tool
-#   PURPOSE: Выбрать инструмент статики по классу бумаги: у облигаций он свой.
-#   INPUTS: { class_code: str | None - код класса, например TQBR или TQOB }
-#   OUTPUTS: { str - имя инструмента MCP }
-#   SIDE_EFFECTS: [none]
-# END_CONTRACT: instrument_tool
-def instrument_tool(class_code: str | None) -> str:
-    code = (class_code or "").upper()
-    return "invest_get_bond" if code.startswith(BOND_CLASS_PREFIXES) else "invest_get_share"
-
-
-# START_CONTRACT: load_instrument_static
-#   PURPOSE: Загрузить статику инструмента правильным инструментом, а при промахе — вторым как запасным.
-#     Раньше облигация падала: вызов акции возвращал ошибку, и до запасного варианта дело не доходило.
-#   INPUTS: { client: MCPClient - клиент, identity: Mapping - идентификация бумаги,
-#             class_code: str | None - код класса, sources: list - журнал вызовов }
-#   OUTPUTS: { InstrumentStatic | None - статика или None }
-#   SIDE_EFFECTS: [вызовы MCP]
-# END_CONTRACT: load_instrument_static
-async def load_instrument_static(
-    client: MCPClient,
-    identity: Mapping[str, Any],
-    class_code: str | None,
-    sources: list[Mapping[str, Any]],
-) -> "InstrumentStatic | None":
-    primary = instrument_tool(class_code)
-    fallback = "invest_get_share" if primary == "invest_get_bond" else "invest_get_bond"
-    for tool in (primary, fallback):
-        view = BOND_VIEW if tool == "invest_get_bond" else SHARE_VIEW
-        try:
-            raw = await _call(client, tool, {**identity, **view}, sources)
-        except MCPError:
-            continue
-        instrument = parse_instrument(raw) if raw else None
-        if instrument is not None and instrument.ticker:
-            return instrument
-    return None
-
-
 # START_CONTRACT: parse_instrument
 #   PURPOSE: Достать лот, шаг цены и доступность торговли из invest_get_share или invest_get_bond.
 #   INPUTS: { payload: Mapping - ответ статики }
@@ -431,9 +382,14 @@ async def build_snapshot(
         instrument_id = f"{ticker}_{class_code}" if ticker and class_code else instrument_id
         identity = {"instrumentId": instrument_id, "idType": "INSTRUMENT_ID_TYPE_TICKER"}
 
-    instrument = await load_instrument_static(client, identity, class_code, sources)
+    static_raw = await _call(
+        client, "invest_get_share", {**identity, "responseView": ["IDENTIFIERS", "STATIC_DATA", "TRADING_FLAGS"]}, sources
+    )
+    instrument = parse_instrument(static_raw) if static_raw else None
+    if instrument is None or not instrument.ticker:
+        static_raw = await _call(client, "invest_get_bond", {**identity, "responseView": ["FULL"]}, sources)
     if instrument is None:
-        raise MarketError("Инструмент не найден по переданной идентификации")
+        instrument = parse_instrument(static_raw)
     if instrument.instrument_kind in {"INSTRUMENT_TYPE_FUTURES", "INSTRUMENT_TYPE_OPTION"}:
         raise UnsupportedInstrumentClass(f"Класс {instrument.instrument_kind} вне границ C-001")
     if not instrument.api_trade_available:
