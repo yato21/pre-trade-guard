@@ -75,7 +75,7 @@ from app.market.snapshot import (
     MarketSnapshot,
     UnsupportedInstrumentClass,
     build_snapshot,
-    parse_instrument,
+    load_instrument_static,
 )
 from app.mcp.client import MCPClient, MCPError, MCPTimeout, MCPUnavailable
 from app.service.errors import (
@@ -228,13 +228,10 @@ class CheckService:
             ticker = request.instrument.ticker or ""
             class_code = request.instrument.class_code or ""
             identity = {"instrumentId": f"{ticker}_{class_code}", "idType": "INSTRUMENT_ID_TYPE_TICKER"}
-        view = {"responseView": ["IDENTIFIERS", "STATIC_DATA", "TRADING_FLAGS"]}
-        raw = await self._call("invest_get_share", {**identity, **view}, sources)
-        instrument = parse_instrument(raw) if raw else None
-        if instrument is None or not instrument.ticker:
-            raw = await self._call("invest_get_bond", {**identity, "responseView": ["FULL"]}, sources)
-            instrument = parse_instrument(raw) if raw else None
-        if instrument is None or not instrument.ticker:
+        instrument = await load_instrument_static(
+            self.client, identity, request.instrument.class_code, sources
+        )
+        if instrument is None:
             raise InstrumentMissing("Инструмент не найден по переданной идентификации")
         return instrument, sources
 
