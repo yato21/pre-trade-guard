@@ -9,6 +9,7 @@
 #   router - маршруты API
 #   check - POST /check
 #   narrative - POST /check/narrative: текст карточки поверх посчитанных чисел
+#   investigate - POST /check/investigate: расследование аномалии заявки
 #   llm_client - ленивый клиент модели из окружения и .env
 #   create_order - POST /orders
 #   list_accounts - GET /accounts
@@ -35,7 +36,14 @@ import uuid
 import structlog
 
 from app.api.contract_schema import ContractViolation, load_schema, validate_or_raise
-from app.api.schemas import CheckRequest, CheckResponse, NarrativeResponse, NarrativeSource
+from app.api.schemas import (
+    CheckRequest,
+    CheckResponse,
+    InvestigationFact,
+    InvestigationResponse,
+    NarrativeResponse,
+    NarrativeSource,
+)
 from app.orders.send import ORDER_SCHEMA, OrderRequest, OrderResponse, OrderSender
 from app.service.check_service import CheckService
 from app.llm.client import create_llm_client, parse_timeout
@@ -107,6 +115,46 @@ async def narrative(request: CheckRequest, http_request: Request) -> NarrativeRe
     response = NarrativeResponse(
         contractVersion=1,
         requestId=result.request_id or str(uuid.uuid4()),
+        text=result.text,
+        degraded=result.degraded,
+        reason=result.reason,
+        sources=[NarrativeSource(**source) for source in result.sources],
+        ttftMs=result.ttft_ms,
+        elapsedMs=result.elapsed_ms,
+    )
+    try:
+        validate_or_raise(response.model_dump(by_alias=True, mode="json"))
+    except ContractViolation as error:
+        raise InternalFailure(f"Ответ не соответствует схеме контракта: {error}") from error
+    return response
+
+
+# START_CONTRACT: investigate
+#   PURPOSE: Расследовать аномалию заявки: ответ с аномалиями, фактами, объяснением и деградацией.
+#   INPUTS: { request: CheckRequest - заявка, http_request: Request - запрос с app.state }
+#   OUTPUTS: { InvestigationResponse - ответ контракта }
+#   SIDE_EFFECTS: [сетевые вызовы MCP и модели]
+# END_CONTRACT: investigate
+@router.post("/check/investigate", response_model=InvestigationResponse)
+async def investigate(request: CheckRequest, http_request: Request) -> InvestigationResponse:
+    service: CheckService = getattr(http_request.app.state, "check_service", None)
+    if service is None:
+        service = CheckService(client=http_request.app.state.resolve_client())
+
+    check, result = await service.investigate(request, llm_client(http_request.app))
+    response = InvestigationResponse(
+        contractVersion=1,
+        requestId=check.request_id,
+        anomalies=check.anomalies,
+        facts=[
+            InvestigationFact(
+                tool=item.tool,
+                at=item.at,
+                arguments=dict(item.arguments),
+                summary=item.summary,
+            )
+            for item in result.evidence
+        ],
         text=result.text,
         degraded=result.degraded,
         reason=result.reason,

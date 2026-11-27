@@ -6,6 +6,7 @@
     { "$ref": "#/$defs/CheckRequest" },
     { "$ref": "#/$defs/CheckResponse" },
     { "$ref": "#/$defs/NarrativeResponse" },
+    { "$ref": "#/$defs/InvestigationResponse" },
     { "$ref": "#/$defs/ErrorEnvelope" }
   ],
   "$defs": {
@@ -48,6 +49,34 @@
         "at": { "$ref": "#/$defs/Timestamp" },
         "cached": { "type": "boolean" },
         "error": { "type": "boolean" }
+      }
+    },
+    "InvestigationFact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tool", "at", "arguments", "summary"],
+      "properties": {
+        "tool": { "type": "string", "minLength": 1 },
+        "at": { "$ref": "#/$defs/Timestamp" },
+        "arguments": { "type": "object" },
+        "summary": { "type": "string", "minLength": 1 }
+      }
+    },
+    "InvestigationResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contractVersion", "requestId", "anomalies", "facts", "text", "degraded", "sources"],
+      "properties": {
+        "contractVersion": { "const": 1 },
+        "requestId": { "type": "string", "minLength": 1 },
+        "anomalies": { "type": "array", "items": { "$ref": "#/$defs/AnomalyRecord" } },
+        "facts": { "type": "array", "items": { "$ref": "#/$defs/InvestigationFact" } },
+        "text": { "type": "string" },
+        "degraded": { "type": "boolean" },
+        "reason": { "type": ["string", "null"] },
+        "sources": { "type": "array", "items": { "$ref": "#/$defs/NarrativeSource" } },
+        "ttftMs": { "type": ["number", "null"], "minimum": 0 },
+        "elapsedMs": { "type": ["number", "null"], "minimum": 0 }
       }
     },
     "NarrativeResponse": {

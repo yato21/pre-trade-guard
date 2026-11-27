@@ -27,6 +27,8 @@
 #   Flag - флаг проверки с числами и источниками
 #   NarrativeResponse - ответ отдельного запроса за текстом карточки
 #   NarrativeSource - источник текста с признаком отказа инструмента
+#   InvestigationFact - доказательство расследования с аргументами и описанием
+#   InvestigationResponse - ответ расследования: аномалии, факты, текст и деградация
 #   CheckResponse - полный ответ контракта
 #   AnomalyRecord - аномалия заявки: вид, важность, значения и окно
 #   ErrorDetail - тело ошибки с кодом
@@ -207,6 +209,30 @@ class Flag(ContractModel):
     message: str = Field(min_length=1)
     sources: list[SourceRecord] = Field(min_length=1)
     estimated: bool
+
+
+class InvestigationFact(ContractModel):
+    """Доказательство из расследования: инструмент, время, аргументы и краткое описание."""
+
+    tool: str = Field(min_length=1)
+    at: str
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    summary: str = Field(min_length=1)
+
+
+class InvestigationResponse(ContractModel):
+    """Ответ расследования аномалии: аномалии, доказательства, объяснение и деградация."""
+
+    contract_version: Literal[1] = Field(alias="contractVersion")
+    request_id: str = Field(alias="requestId", min_length=1)
+    anomalies: list[AnomalyRecord]
+    facts: list[InvestigationFact]
+    text: str
+    degraded: bool
+    reason: str | None = None
+    sources: list[NarrativeSource]
+    ttft_ms: float | None = Field(alias="ttftMs", default=None, ge=0)
+    elapsed_ms: float | None = Field(alias="elapsedMs", default=None, ge=0)
 
 
 class NarrativeSource(ContractModel):

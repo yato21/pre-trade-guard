@@ -443,3 +443,110 @@ async def test_narrative_survives_broken_timeout_setting(app_with, monkeypatch) 
     assert response.status_code == 200, response.text
     assert response.json()["degraded"] is True
     assert seen["timeout_seconds"] == DEFAULT_TIMEOUT_SECONDS, "опечатка даёт значение по умолчанию"
+
+
+# ── C-014 T-006: расследование аномалии ──
+
+
+def handlers_with_big_portfolio() -> dict[str, Any]:
+    """Тот же снимок, но портфель большой: заявка не переводит долю через порог."""
+    payloads = handlers()
+    payloads["invest_get_broker_account_margin"] = {
+        **payloads["invest_get_broker_account_margin"],
+        "liquidPortfolio": q("10000000"),
+    }
+    return payloads
+
+
+def handlers_with_near_dividend() -> dict[str, Any]:
+    """Ответы MCP с дивидендной отсечкой через два дня: детектор обязан заметить событие."""
+    payloads = handlers()
+    payloads["invest_get_share_dividends"] = {
+        "dividends": [{"paymentDate": "2026-11-19", "dividendNet": {"units": 1, "nano": 0}}]
+    }
+    return payloads
+
+
+def app_with_payloads(payloads: dict[str, Any]):
+    app = create_app()
+    app.state.check_service = CheckService(
+        client=FakeClient(payloads),
+        today=date(2026, 11, 17),
+        clock=lambda: 0.0,
+        id_factory=lambda: uuid.UUID("7f1c2c9e-1a44-4b8e-9f3f-2d5a1c0b9e11"),
+    )
+    return app
+
+
+async def post_json(app, path: str, body: dict[str, Any]) -> Any:
+    transport = ASGITransport(app=app, raise_app_exceptions=False)
+    async with AsyncClient(transport=transport, base_url="http://test") as http_client:
+        return await http_client.post(path, json=body)
+
+
+async def test_investigate_calm_order_has_no_facts_and_no_model_calls(app_with) -> None:
+    """Спокойная заявка: пустые аномалии и факты, ноль обращений к модели."""
+    from fakes.llm import FakeLLM
+
+    app = app_with_payloads(handlers_with_big_portfolio())
+    app.state.llm_client = FakeLLM()
+
+    response = await post_json(app, "/check/investigate", request_body())
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["anomalies"] == []
+    assert payload["facts"] == []
+    assert payload["text"] == ""
+    assert payload["degraded"] is False
+    assert app.state.llm_client.recorded_calls() == [], "на спокойной заявке модель не нужна"
+
+
+async def test_investigate_anomaly_collects_evidence_and_text() -> None:
+    """Аномалия: модель собирает доказательство и пишет объяснение по нему."""
+    from fakes.llm import FakeLLM, FakeLLMResponse
+
+    app = app_with_payloads(handlers_with_near_dividend())
+    app.state.llm_client = FakeLLM(responses=[
+        FakeLLMResponse(
+            tool_calls=[{
+                "id": "c1",
+                "type": "function",
+                "function": {"name": "invest_get_share_dividends", "arguments": {"instrumentId": "SBER_TQBR"}},
+            }],
+            finish_reason="tool_calls",
+            ttft_ms=100.0,
+        ),
+        FakeLLMResponse(content="Дивидендная отсечка через два дня: событие попадает в горизонт.", ttft_ms=80.0),
+    ])
+
+    response = await post_json(app, "/check/investigate", request_body())
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    kinds = [anomaly["kind"] for anomaly in payload["anomalies"]]
+    assert "near_event" in kinds, kinds
+    assert payload["facts"] and payload["facts"][0]["tool"] == "invest_get_share_dividends"
+    assert payload["facts"][0]["summary"]
+    assert "отсечка" in payload["text"]
+    assert payload["degraded"] is False
+    assert payload["sources"] and payload["sources"][0]["tool"] == "invest_get_share_dividends"
+
+
+async def test_investigate_without_model_degrades_visibly(monkeypatch) -> None:
+    """Без модели расследование не падает: ответ с видимой незавершённостью."""
+    from app.api import routes
+
+    app = app_with_payloads(handlers_with_near_dividend())
+    monkeypatch.setattr(routes, "create_llm_client", lambda **kwargs: None)
+    if hasattr(app.state, "llm_client"):
+        del app.state.llm_client
+
+    response = await post_json(app, "/check/investigate", request_body())
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["degraded"] is True
+    assert payload["reason"] == "disabled"
+    assert payload["text"] == ""
+    assert "near_event" in [anomaly["kind"] for anomaly in payload["anomalies"]]

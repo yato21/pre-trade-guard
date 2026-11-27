@@ -13,6 +13,7 @@
 #   ToolExecutor - тип исполнителя инструмента
 #   MAX_INVESTIGATION_TOOL_CALLS - предел вызовов инструментов за расследование
 #   MAX_INVESTIGATION_MODEL_CALLS - предел обращений к модели: сбор и письмо
+#   INVESTIGATION_TIMEOUT_SECONDS - общий таймаут расследования
 #   EVIDENCE_CONTENT_LIMIT - предел символов содержимого одного доказательства
 #   INVESTIGATION_PROMPT - системная инструкция фазы сбора доказательств
 #   WRITER_PROMPT - системная инструкция фазы письма
@@ -49,6 +50,7 @@ log = structlog.get_logger("llm.investigation")
 
 MAX_INVESTIGATION_TOOL_CALLS = 4
 MAX_INVESTIGATION_MODEL_CALLS = 2
+INVESTIGATION_TIMEOUT_SECONDS = 10.0
 EVIDENCE_CONTENT_LIMIT = 4000
 
 TICKER_PATTERN = re.compile(r"\b[A-Z]{2,6}\b")
