@@ -16,6 +16,7 @@
 #   catalog_declarations - объявления инструментов для модели
 #   catalog_names - имена инструментов каталога
 #   validate_call - проверить вызов по каталогу и вернуть нормализованные аргументы
+#   validate_investigation_call - проверить вызов по каталогу расследования
 #   INVESTIGATION_TOOL_NAMES - имена инструментов расследования в четырёх группах
 #   INVESTIGATION_TOOLS - каталог расследования: рынок, события, контекст и счёт
 #   investigation_declarations - объявления каталога расследования для модели
@@ -470,12 +471,17 @@ def catalog_names() -> tuple[str, ...]:
 #   OUTPUTS: { dict[str, Any] - аргументы, пригодные для вызова }
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: validate_call
-def validate_call(name: str, arguments: Any = None) -> dict[str, Any]:
+def _validate_against(
+    catalog: tuple[ToolSpec, ...],
+    label: str,
+    name: str,
+    arguments: Any = None,
+) -> dict[str, Any]:
     if not isinstance(name, str) or not name:
         raise CatalogError("Имя инструмента пустое")
-    spec = next((item for item in TOOL_CATALOG if item.name == name), None)
+    spec = next((item for item in catalog if item.name == name), None)
     if spec is None:
-        raise CatalogError(f"Инструмент {name} не входит в каталог read-only")
+        raise CatalogError(f"Инструмент {name} не входит в {label}")
 
     if arguments is None:
         raw: dict[str, Any] = {}
@@ -502,4 +508,16 @@ def validate_call(name: str, arguments: Any = None) -> dict[str, Any]:
             raise CatalogError(f"Поле {field_name} инструмента {name} должно быть числом")
         if expected == "boolean" and not isinstance(value, bool):
             raise CatalogError(f"Поле {field_name} инструмента {name} должно быть логическим")
+        if expected == "array" and not isinstance(value, list):
+            raise CatalogError(f"Поле {field_name} инструмента {name} должно быть массивом")
     return raw
+
+
+def validate_call(name: str, arguments: Any = None) -> dict[str, Any]:
+    """Проверить вызов по основному каталогу оркестратора."""
+    return _validate_against(TOOL_CATALOG, "каталог read-only", name, arguments)
+
+
+def validate_investigation_call(name: str, arguments: Any = None) -> dict[str, Any]:
+    """Проверить вызов по каталогу расследования."""
+    return _validate_against(INVESTIGATION_TOOLS, "каталог расследования", name, arguments)

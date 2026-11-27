@@ -76,3 +76,174 @@ def test_required_arguments_match_server_schema() -> None:
         server_required = set((catalog[spec.name].get("inputSchema") or {}).get("required") or [])
         missing = server_required - set(spec.required)
         assert not missing, f"{spec.name}: не объявлены обязательные аргументы сервера {missing}"
+
+
+# ── T-004 и T-005: цикл расследования, пакет доказательств и верификатор ──
+
+import pytest
+
+from fakes.llm import FakeLLM, FakeLLMResponse
+
+from app.llm.investigation import (
+    MAX_INVESTIGATION_TOOL_CALLS,
+    run_investigation,
+)
+from app.llm.orchestrator import ToolResult
+
+PAYLOAD = {
+    "instrument": {"ticker": "SBER", "classCode": "TQBR"},
+    "order": {"direction": "buy", "quantity": 10, "price": "286.00"},
+    "book": {"bestBid": "285.99", "bestAsk": "286.01", "spreadBps": 0.7},
+    "anomalies": [{"kind": "spread_skew", "severity": "warning", "actual": 40.0, "threshold": 5.0}],
+}
+ANOMALIES = PAYLOAD["anomalies"]
+
+
+class Executor:
+    """Исполнитель инструментов: пишет вызовы и отдаёт заготовленные ответы."""
+
+    def __init__(self, answers: dict[str, object] | None = None, error: Exception | None = None) -> None:
+        self.answers = answers or {}
+        self.error = error
+        self.calls: list[tuple[str, dict]] = []
+
+    async def __call__(self, name: str, arguments: dict) -> ToolResult:
+        self.calls.append((name, arguments))
+        if self.error is not None:
+            raise self.error
+        return ToolResult(data=self.answers.get(name, {"items": [{"title": "новость"}]}), cached=False)
+
+
+def call(name: str, arguments: dict, call_id: str = "c1") -> dict:
+    return {"id": call_id, "type": "function", "function": {"name": name, "arguments": arguments}}
+
+
+def evidence_response(*calls: dict) -> FakeLLMResponse:
+    return FakeLLMResponse(tool_calls=list(calls), finish_reason="tool_calls", ttft_ms=90.0)
+
+
+@pytest.mark.asyncio
+async def test_calm_order_does_not_call_model_or_tools() -> None:
+    """Без аномалий расследование не начинается: ни модели, ни инструментов."""
+    llm = FakeLLM()
+    executor = Executor()
+
+    result = await run_investigation(llm, executor, PAYLOAD, [])
+
+    assert result.text == "" and result.degraded is False
+    assert llm.recorded_calls() == [] and executor.calls == []
+
+
+@pytest.mark.asyncio
+async def test_anomaly_starts_required_tool_phase() -> None:
+    """Аномалия запускает сбор: tool_choice required, пакет с инструментом, временем и аргументами."""
+    llm = FakeLLM(responses=[
+        evidence_response(call("invest_get_news", {"instrumentId": "SBER_TQBR", "limit": 5})),
+        FakeLLMResponse(content="По бумаге 10 новостей за день.", ttft_ms=70.0),
+    ])
+    executor = Executor({"invest_get_news": {"items": [{"title": "SBER вырос"}]}})
+
+    result = await run_investigation(llm, executor, PAYLOAD, ANOMALIES)
+
+    options = llm.recorded_calls()[0]["options"]
+    assert options["tool_choice"] == "required"
+    assert executor.calls == [("invest_get_news", {"instrumentId": "SBER_TQBR", "limit": 5})]
+    assert len(result.evidence) == 1
+    item = result.evidence[0]
+    assert item.tool == "invest_get_news" and item.at and item.arguments
+    assert "новостей" in item.summary or "записей" in item.summary
+    assert result.degraded is False and result.model_calls == 2
+
+
+@pytest.mark.asyncio
+async def test_same_tool_call_is_executed_once() -> None:
+    """Повторный одинаковый вызов не исполняется второй раз."""
+    llm = FakeLLM(responses=[
+        evidence_response(
+            call("invest_get_news", {"instrumentId": "SBER_TQBR"}, "a"),
+            call("invest_get_news", {"instrumentId": "SBER_TQBR"}, "b"),
+        ),
+        FakeLLMResponse(content="Новости по бумаге.", ttft_ms=10.0),
+    ])
+    executor = Executor()
+
+    await run_investigation(llm, executor, PAYLOAD, ANOMALIES)
+
+    assert len(executor.calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_tool_error_is_returned_to_model_and_marked() -> None:
+    """Отказ инструмента попадает в источники как ошибка, а цикл не падает."""
+    llm = FakeLLM(responses=[
+        evidence_response(call("invest_get_news", {"instrumentId": "SBER_TQBR"})),
+        FakeLLMResponse(content="Данных не получено, связь не подтверждена.", ttft_ms=10.0),
+    ])
+    executor = Executor(error=RuntimeError("MCP недоступен"))
+
+    result = await run_investigation(llm, executor, PAYLOAD, ANOMALIES)
+
+    assert result.degraded is True and result.reason == "no_evidence"
+    assert result.sources and result.sources[0]["error"] is True
+
+
+@pytest.mark.asyncio
+async def test_tool_budget_is_enforced() -> None:
+    """Больше четырёх вызовов за расследование не исполняется."""
+    calls = [
+        call("invest_get_news", {"instrumentId": f"SBER_TQBR", "limit": index + 1}, f"c{index}")
+        for index in range(MAX_INVESTIGATION_TOOL_CALLS + 2)
+    ]
+    llm = FakeLLM(responses=[evidence_response(*calls), FakeLLMResponse(content="Итог.", ttft_ms=10.0)])
+    executor = Executor()
+
+    result = await run_investigation(llm, executor, PAYLOAD, ANOMALIES)
+
+    assert len(executor.calls) <= MAX_INVESTIGATION_TOOL_CALLS
+    assert len(result.evidence) == len(executor.calls)
+
+
+@pytest.mark.asyncio
+async def test_invented_number_degrades_explanation() -> None:
+    """Число вне расчёта и вне ответов инструментов заменяет текст деградацией."""
+    llm = FakeLLM(responses=[
+        evidence_response(call("invest_get_news", {"instrumentId": "SBER_TQBR"})),
+        FakeLLMResponse(content="Причина в новости от 17 января 2024 года.", ttft_ms=10.0),
+    ])
+    executor = Executor({"invest_get_news": {"items": [{"title": "Без числовых дат"}]}})
+
+    result = await run_investigation(llm, executor, PAYLOAD, ANOMALIES)
+
+    assert result.degraded is True and result.reason == "numbers"
+    assert "2024" in result.invented_numbers or "17" in result.invented_numbers
+    assert result.text == ""
+
+
+@pytest.mark.asyncio
+async def test_unknown_ticker_degrades_explanation() -> None:
+    """Бумага, которой нет в пакете доказательств, не может быть названа в тексте."""
+    llm = FakeLLM(responses=[
+        evidence_response(call("invest_get_news", {"instrumentId": "SBER_TQBR"})),
+        FakeLLMResponse(content="Причина та же, что у GAZP: распродажа.", ttft_ms=10.0),
+    ])
+    executor = Executor({"invest_get_news": {"items": [{"title": "новость без тикеров"}]}})
+
+    result = await run_investigation(llm, executor, PAYLOAD, ANOMALIES)
+
+    assert result.degraded is True and result.reason == "tickers"
+    assert "GAZP" in result.unknown_tickers
+
+
+@pytest.mark.asyncio
+async def test_ticker_from_evidence_is_allowed() -> None:
+    """Бумага из доказательств упоминается свободно: связь подтверждена данными."""
+    llm = FakeLLM(responses=[
+        evidence_response(call("invest_get_news", {"instrumentId": "GAZP_TQBR"})),
+        FakeLLMResponse(content="Новости GAZP объясняют движение сектора.", ttft_ms=10.0),
+    ])
+    executor = Executor({"invest_get_news": {"items": [{"ticker": "GAZP", "title": "новость"}]}})
+
+    result = await run_investigation(llm, executor, PAYLOAD, ANOMALIES)
+
+    assert result.degraded is False
+    assert "GAZP" in result.text
