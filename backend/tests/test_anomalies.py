@@ -133,3 +133,18 @@ def test_missing_history_does_not_invent_anomalies() -> None:
     )
 
     assert found == ()
+
+
+@pytest.mark.asyncio
+async def test_calibration_artifact_has_shape_and_thresholds() -> None:
+    """Калибровка на записанных заявках: артефакт с частотой по видам и действующими порогами."""
+    from app.tools.bench_latency import fixture_cases
+    from app.tools.calibrate_anomalies import DEFAULT_FIXTURES, calibrate
+
+    artifact = await calibrate(fixture_cases(DEFAULT_FIXTURES))
+
+    assert artifact["cases"] == 20
+    assert 0 <= artifact["casesWithAnomalies"] <= artifact["cases"]
+    assert set(artifact["byKind"]) <= {"spread_skew", "price_move", "near_event", "concentration"}
+    assert artifact["thresholds"]["spreadSkewFactor"] == 2.0
+    assert all("anomalies" in row for row in artifact["rows"])
