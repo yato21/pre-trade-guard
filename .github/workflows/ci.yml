@@ -13,6 +13,45 @@ permissions:
   contents: read
 
 jobs:
+  main-guard:
+    name: "Напоминание: main только через PR (флаг, не защита)"
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Проверить, что в main приехали мержи пул-реквестов
+        run: |
+          set -euo pipefail
+          before="${{ github.event.before }}"
+          after="${{ github.event.after }}"
+          if [ -z "$before" ] || [ "$before" = "0000000000000000000000000000000000000000" ]; then
+            echo "Первый пуш в main: истории «до» нет, проверять нечего."
+            exit 0
+          fi
+          status=0
+          # Первая родительская линия — то, что легло на main. Коммиты ветки PR идут вторым
+          # родителем и сюда не попадают, поэтому проверка не ругается на саму работу в ветке.
+          while read -r line; do
+            [ -z "$line" ] && continue
+            sha=$(echo "$line" | cut -d' ' -f1)
+            parents=$(( $(echo "$line" | wc -w) - 1 ))
+            subject=$(git log -1 --pretty=%s "$sha")
+            if [ "$parents" -ge 2 ] && printf '%s' "$subject" | grep -qE '^Merge pull request #[0-9]+ from '; then
+              echo "ok: $subject"
+              continue
+            fi
+            # Точная подпись git revert: слово «revert» в заголовке флаг не обходит.
+            if printf '%s' "$subject" | grep -qE '^Revert "[^"]+"$'; then
+              echo "ok (реверт): $subject"
+              continue
+            fi
+            echo "::error::Прямой пуш в main: '$subject' (родителей $parents). Нужен PR, мерж — мерж-коммитом."
+            status=1
+          done < <(git rev-list --first-parent --parents "$before".."$after")
+          exit $status
+
   backend:
     name: "Бэкенд: pytest"
     runs-on: ubuntu-latest
