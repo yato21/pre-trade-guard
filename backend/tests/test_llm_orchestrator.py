@@ -403,3 +403,90 @@ def test_parse_timeout_survives_garbage() -> None:
     assert parse_timeout("") == DEFAULT_TIMEOUT_SECONDS
     assert parse_timeout(None) == DEFAULT_TIMEOUT_SECONDS
     assert parse_timeout("-1") == DEFAULT_TIMEOUT_SECONDS
+
+
+# ── Проекция payload для модели: без повторов, без потери чисел, без внутренних имён ──
+
+SOURCES = [{"tool": f"invest_get_tool_{index}", "at": "2026-11-17T09:30:00+00:00", "cached": False}
+           for index in range(12)]
+FLAGGED = {
+    **PAYLOAD,
+    "contractVersion": 1,
+    "requestId": "00000000-1111-2222-3333-444444444444",
+    "latencyMs": 429,
+    "snapshotAt": "2026-11-17T09:30:00Z",
+    "sources": SOURCES,
+    "warnings": [],
+    "flags": [
+        {"id": flag_id, "severity": "warning", "values": [22.4], "message": "Сообщение флага.",
+         "sources": SOURCES, "estimated": False}
+        for flag_id in ("slippage", "concentration", "margin", "costs", "eligibility")
+    ],
+}
+
+
+def test_projection_drops_repeated_sources() -> None:
+    """Флаги теряют списки источников, а служебные поля не уходят модели вовсе."""
+    from app.llm.orchestrator import project_payload
+
+    projected = project_payload(FLAGGED)
+
+    assert all("sources" not in flag for flag in projected["flags"])
+    assert "sources" not in projected
+    assert "requestId" not in projected and "latencyMs" not in projected
+
+
+def test_projection_hides_snapshot_time() -> None:
+    """Метки снимка в проекции нет: её цифры запрещены как числа расчёта.
+
+    Иначе модель, назвав время проверки, получала бы шаблон вместо текста.
+    """
+    from app.llm.orchestrator import project_payload
+
+    projected = project_payload(FLAGGED)
+
+    assert "snapshotAt" not in projected
+    assert "2026" not in str(projected), "год из метки не должен попадать модели"
+
+
+def test_projection_keeps_every_number() -> None:
+    """Проекция не меняет набор чисел: проверка текста остаётся такой же строгой."""
+    from app.llm.orchestrator import numbers_in_payload, project_payload
+
+    assert numbers_in_payload(project_payload(FLAGGED)) == numbers_in_payload(FLAGGED)
+
+
+def test_projection_does_not_mutate_payload() -> None:
+    """Проекция — копия: правка проекции не меняет исходный ответ расчёта."""
+    from app.llm.orchestrator import project_payload
+
+    projected = project_payload(FLAGGED)
+    projected["flags"][0]["message"] = "испорчено"
+    projected["order"]["quantity"] = 999
+
+    assert FLAGGED["flags"][0]["message"] == "Сообщение флага."
+    assert FLAGGED["order"]["quantity"] == 300
+
+
+def test_projection_is_significantly_smaller() -> None:
+    """Экономия входа заметна: на пяти флагах со списками она больше половины."""
+    import json
+
+    from app.llm.orchestrator import project_payload
+
+    full = len(json.dumps(FLAGGED, ensure_ascii=False))
+    projected = len(json.dumps(project_payload(FLAGGED), ensure_ascii=False))
+
+    assert projected < full / 2, f"{projected} из {full}"
+
+
+@pytest.mark.asyncio
+async def test_model_receives_projection_without_internal_names() -> None:
+    """В сообщении модели нет ни списков источников, ни имён инструментов."""
+    llm = FakeLLM(responses=[FakeLLMResponse(content="Текст карточки.")])
+
+    await run_narrative(llm, RecordingExecutor(), FLAGGED)
+
+    message = json.dumps(llm.recorded_calls(), ensure_ascii=False)
+    assert "invest_get_tool" not in message, "имена инструментов — внутренние идентификаторы"
+    assert '"at":' not in message, "метки времени источников модели не нужны"

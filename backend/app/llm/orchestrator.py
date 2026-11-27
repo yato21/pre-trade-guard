@@ -16,7 +16,9 @@
 #   MAX_TOOL_CALLS_PER_CALL - предел вызовов инструментов в одном ответе модели
 #   SYSTEM_PROMPT - системная инструкция оркестратора
 #   NUMBER_PATTERN - шаблон числа в тексте для сверки с расчётом
-#   META_KEYS - метаполя ответа, чьи цифры не считаются числами расчёта
+#   META_KEYS - метаполя ответа, чьи цифры не считаются числами расчёта (включая имена инструментов)
+#   MODEL_PAYLOAD_DROP - служебные поля ответа, которые модели не нужны
+#   project_payload - проекция ответа для модели без повторов источников
 #   log - логгер оркестратора: отказ инструмента, отказ модели, отклонённые числа
 #   numbers_in_text - нормализованные числа, которые видит клиент
 #   numbers_in_payload - все числа, которые есть в ответе расчёта
@@ -33,6 +35,7 @@
 from __future__ import annotations
 
 import json
+from copy import deepcopy
 import re
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -69,7 +72,7 @@ SYSTEM_PROMPT = (
 # а «40 180» как два числа не разбирается. Знак захватываем, чтобы не терять минус.
 NUMBER_PATTERN = re.compile(r"[-\u2212+]?\d+(?:[ \u00a0\u202f]\d{3})*(?:[.,]\d+)?")
 # Метаполя не участвуют в проверке: иначе «2026» из даты и цифры из UUID становятся законными.
-META_KEYS = frozenset({"requestId", "latencyMs", "snapshotAt", "sources", "warnings"})
+META_KEYS = frozenset({"requestId", "latencyMs", "snapshotAt", "sources", "sourcesUsed", "warnings"})
 
 
 @dataclass(frozen=True)
@@ -184,6 +187,37 @@ def _tool_message(call_id: str, name: str, content: Any) -> dict[str, Any]:
     }
 
 
+# Служебные поля: идентификаторы, задержка и метка снимка не несут чисел расчёта и только тратят вход.
+# Метки снимка нет в проекции осознанно: её цифры запрещены как числа расчёта, и модель,
+# назвав время проверки, получала бы шаблон вместо текста.
+MODEL_PAYLOAD_DROP = frozenset({"sources", "latencyMs", "requestId", "snapshotAt"})
+
+
+# START_CONTRACT: project_payload
+#   PURPOSE: Проекция ответа проверки для модели: флаги без повторов списка источников и один общий
+#     список имён инструментов вместо шести копий с метками времени. Числа не меняются.
+#   INPUTS: { payload: Mapping - ответ расчёта }
+#   OUTPUTS: { dict - копия ответа для сообщения модели }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: project_payload
+def project_payload(payload: Mapping[str, Any]) -> dict[str, Any]:
+    # Копия, а не ссылки: проекция не должна менять исходный ответ, даже если её потом правят.
+    projected = deepcopy(dict(payload))
+    for key in MODEL_PAYLOAD_DROP:
+        projected.pop(key, None)
+    # Список источников нужен интерфейсу, а не тексту: имена инструментов — внутренние
+    # идентификаторы, и модель тащила их в русскую фразу вместо тикера. Провенанс остаётся
+    # в ответе контракта, модели нужны только числа.
+    flags: list[Any] = []
+    for flag in projected.get("flags") or []:
+        if isinstance(flag, Mapping):
+            flags.append({key: value for key, value in flag.items() if key != "sources"})
+        else:
+            flags.append(flag)
+    projected["flags"] = flags
+    return projected
+
+
 def _order_message(payload: Mapping[str, Any]) -> dict[str, Any]:
     return {
         "role": "user",
@@ -222,6 +256,8 @@ async def run_narrative(
     # Числа считаются только по ответу расчёта. Данные, которые модель добирает инструментами,
     # в набор не входят: иначе проверка разрешала бы любые числа, пришедшие извне расчёта.
     allowed_numbers = numbers_in_payload(payload)
+    # Модель видит проекцию без повторов; проверка чисел и шаблон работают по полному ответу.
+    model_payload = project_payload(payload)
     tools = catalog_declarations()
     if available_tools is not None:
         tools = [
@@ -232,7 +268,7 @@ async def run_narrative(
 
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": SYSTEM_PROMPT},
-        _order_message(payload),
+        _order_message(model_payload),
     ]
     executed: set[str] = set()
     model_calls = 0
