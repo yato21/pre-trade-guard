@@ -2,13 +2,18 @@
   "date": "2026-11-17",
   "model": "nvidia/nemotron-3.5-lightning:free",
   "prompt": "plain-language",
+  "status": "ok",
+  "reasons": [
+    "model:LLMRateLimited",
+    "numbers"
+  ],
   "current": {
     "rows": [
       {
         "case": "SBER",
         "text": "Заявка: покупка 10 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
         "degraded": true,
-        "reason": "model:LLMRateLimited",
+        "reason": "numbers",
         "usable": false,
         "invented": [],
         "metrics": {
@@ -24,19 +29,19 @@
       },
       {
         "case": "SBER",
-        "text": "Заявка: покупка 5 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
-        "degraded": true,
-        "reason": "model:LLMRateLimited",
-        "usable": false,
+        "text": "Заявка на покупку 5 лотов SBER по 300,15 ₽ исполнится по лучшей цене 300,15 ₽. Разница между лучшей ценой покупки и продажи — 10 копеек, исполнение по рынку обойдётся примерно в 15 007,50 ₽. Полные издержки составят 0,70 ₽ (0,00%). Это расчёт на момент проверки.",
+        "degraded": false,
+        "reason": null,
+        "usable": true,
         "invented": [],
         "metrics": {
           "latinOutsideTickers": [],
           "internalKeys": [],
           "internalIds": [],
-          "hasRuble": false,
+          "hasRuble": true,
           "hasDegenerateCaveat": null,
-          "sentences": 2,
-          "length": 81,
+          "sentences": 4,
+          "length": 262,
           "clean": true
         }
       },
@@ -44,7 +49,7 @@
         "case": "SBER",
         "text": "Заявка: продажа 10 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
         "degraded": true,
-        "reason": "model:LLMRateLimited",
+        "reason": "numbers",
         "usable": false,
         "invented": [],
         "metrics": {
@@ -62,7 +67,7 @@
         "case": "SBER",
         "text": "Заявка: продажа 4 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
         "degraded": true,
-        "reason": "model:LLMRateLimited",
+        "reason": "numbers",
         "usable": false,
         "invented": [],
         "metrics": {
@@ -80,7 +85,7 @@
         "case": "SBER",
         "text": "Заявка: покупка 50 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
         "degraded": true,
-        "reason": "model:LLMRateLimited",
+        "reason": "numbers",
         "usable": false,
         "invented": [],
         "metrics": {
@@ -96,19 +101,19 @@
       },
       {
         "case": "SBER",
-        "text": "Заявка: покупка 100 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
-        "degraded": true,
-        "reason": "model:LLMRateLimited",
-        "usable": false,
+        "text": "Заявка на покупку 100 лотов SBER по 300,15 ₽ исполнится частично: исполнится 50 лотов по лучшей цене 300,15 ₽, оставшиеся 50 лотов останутся в заявке. Издержки составят 5,45 ₽ (0,00% суммы заявки). Это расчёт на момент проверки.",
+        "degraded": false,
+        "reason": null,
+        "usable": true,
         "invented": [],
         "metrics": {
           "latinOutsideTickers": [],
           "internalKeys": [],
           "internalIds": [],
-          "hasRuble": false,
+          "hasRuble": true,
           "hasDegenerateCaveat": null,
-          "sentences": 2,
-          "length": 83,
+          "sentences": 3,
+          "length": 228,
           "clean": true
         }
       },
@@ -116,7 +121,7 @@
         "case": "SBER",
         "text": "Заявка: продажа 100 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
         "degraded": true,
-        "reason": "model:LLMRateLimited",
+        "reason": "numbers",
         "usable": false,
         "invented": [],
         "metrics": {
@@ -132,19 +137,19 @@
       },
       {
         "case": "SBER",
-        "text": "Заявка: продажа 75 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
-        "degraded": true,
-        "reason": "model:LLMRateLimited",
-        "usable": false,
+        "text": "Заявка на продажу 75 лотов SBER по 300,05 ₽ исполнится частично: 50 лотов пойдут на исполнение сразу, оставшиеся 25 лотов останутся в заявке. Полная стоимость исполнения — 225 037,50 ₽, издержки — 4,20 ₽ (0,00% от суммы). Это расчёт на момент проверки.",
+        "degraded": false,
+        "reason": null,
+        "usable": true,
         "invented": [],
         "metrics": {
           "latinOutsideTickers": [],
           "internalKeys": [],
           "internalIds": [],
-          "hasRuble": false,
+          "hasRuble": true,
           "hasDegenerateCaveat": null,
-          "sentences": 2,
-          "length": 82,
+          "sentences": 3,
+          "length": 252,
           "clean": true
         }
       },
@@ -152,7 +157,7 @@
         "case": "SBER",
         "text": "Заявка: покупка 100 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
         "degraded": true,
-        "reason": "model:LLMRateLimited",
+        "reason": "numbers",
         "usable": false,
         "invented": [],
         "metrics": {
@@ -170,7 +175,7 @@
         "case": "SBER",
         "text": "Заявка: продажа 60 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
         "degraded": true,
-        "reason": "model:LLMRateLimited",
+        "reason": "numbers",
         "usable": false,
         "invented": [],
         "metrics": {
@@ -186,37 +191,37 @@
       },
       {
         "case": "SBER",
-        "text": "Заявка: покупка 100 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
-        "degraded": true,
-        "reason": "model:LLMRateLimited",
-        "usable": false,
+        "text": "Заявка на покупку 100 лотов SBER по рынку встанет в очередь перед другими 100 лотов. Исполнение по рынку составит 50,096 руб., а суммарная издержка — 9,05 руб. (0,02% стоимости заявки). Это расчёт на момент проверки.",
+        "degraded": false,
+        "reason": null,
+        "usable": true,
         "invented": [],
         "metrics": {
           "latinOutsideTickers": [],
           "internalKeys": [],
           "internalIds": [],
-          "hasRuble": false,
+          "hasRuble": true,
           "hasDegenerateCaveat": null,
-          "sentences": 2,
-          "length": 83,
+          "sentences": 4,
+          "length": 216,
           "clean": true
         }
       },
       {
         "case": "SBER",
-        "text": "Заявка: продажа 100 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
-        "degraded": true,
-        "reason": "model:LLMRateLimited",
-        "usable": false,
+        "text": "Заявка на продажу 100 лотов SBER по рыночной цене исполнится по лучшей покупке, но с небольшим проскальзыванием. К котировкам добавится около 1 копейки, итоговая сумма сделки составит около 50010 ₽. Полная сумма издержек по сделке — 10,95 руб. (около 0,02% от стоимости). Это расчёт на момент проверки.",
+        "degraded": false,
+        "reason": null,
+        "usable": true,
         "invented": [],
         "metrics": {
           "latinOutsideTickers": [],
           "internalKeys": [],
           "internalIds": [],
-          "hasRuble": false,
+          "hasRuble": true,
           "hasDegenerateCaveat": null,
-          "sentences": 2,
-          "length": 83,
+          "sentences": 5,
+          "length": 302,
           "clean": true
         }
       },
@@ -224,7 +229,7 @@
         "case": "SBER",
         "text": "Заявка: покупка 50 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
         "degraded": true,
-        "reason": "model:LLMRateLimited",
+        "reason": "numbers",
         "usable": false,
         "invented": [],
         "metrics": {
@@ -240,109 +245,109 @@
       },
       {
         "case": "SBER",
-        "text": "Заявка: продажа 95 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
-        "degraded": true,
-        "reason": "model:LLMRateLimited",
-        "usable": false,
+        "text": "Заявка на продажу 95 лотов SBER по рыночной цене исполнится по лучшей цене покупки 50,00 ₽. Сумма сделки составит 47 509,50 ₽, а итоговые издержки — 10,40 ₽ (0,02% от стоимости). Это расчёт на момент проверки.",
+        "degraded": false,
+        "reason": null,
+        "usable": true,
         "invented": [],
         "metrics": {
           "latinOutsideTickers": [],
           "internalKeys": [],
           "internalIds": [],
-          "hasRuble": false,
+          "hasRuble": true,
           "hasDegenerateCaveat": null,
-          "sentences": 2,
-          "length": 82,
+          "sentences": 3,
+          "length": 209,
           "clean": true
         }
       },
       {
         "case": "SBER",
-        "text": "Заявка: покупка 25 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
-        "degraded": true,
-        "reason": "model:LLMRateLimited",
-        "usable": false,
+        "text": "Заявка на покупку 25 лотов SBER по рыночной цене встанет в очередь перед 2 лотами. Разница между лучшей ценой покупки и продажи — 10 копеек, исполнение по рынку обойдётся в 1,70 ₽ (0,00% суммы заявки). Это расчёт на момент проверки.",
+        "degraded": false,
+        "reason": null,
+        "usable": true,
         "invented": [],
         "metrics": {
           "latinOutsideTickers": [],
           "internalKeys": [],
           "internalIds": [],
-          "hasRuble": false,
+          "hasRuble": true,
           "hasDegenerateCaveat": null,
-          "sentences": 2,
-          "length": 82,
+          "sentences": 3,
+          "length": 232,
           "clean": true
         }
       },
       {
         "case": "SBER",
-        "text": "Заявка: продажа 25 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
-        "degraded": true,
-        "reason": "model:LLMRateLimited",
-        "usable": false,
+        "text": "Заявка на продажу 25 лотов SBER исполняется по рыночной цене: стакан имеет лучшую цену продажи 300,05 ₽, ваша заявка исполнится сразу, не зайдет в очередь. Разница между лучшей ценой покупки и продажи — 10 копеек, исполнение по рынку займет 1,70 ₽ (это полные издержки). Это расчёт на момент проверки.",
+        "degraded": false,
+        "reason": null,
+        "usable": true,
         "invented": [],
         "metrics": {
           "latinOutsideTickers": [],
           "internalKeys": [],
           "internalIds": [],
-          "hasRuble": false,
+          "hasRuble": true,
           "hasDegenerateCaveat": null,
-          "sentences": 2,
-          "length": 82,
+          "sentences": 3,
+          "length": 301,
           "clean": true
         }
       },
       {
         "case": "SBER",
-        "text": "Заявка: покупка 1 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
-        "degraded": true,
-        "reason": "model:LLMRateLimited",
-        "usable": false,
+        "text": "Заявка на покупку 1 лота SBER по рыночной цене встанет в очередь за лучшими предложениями. Сумма сделки составит 3 001,00 ₽, а полные издержки — 0,50 ₽ (2,0% от суммы). Это расчёт на момент проверки.",
+        "degraded": false,
+        "reason": null,
+        "usable": true,
         "invented": [],
         "metrics": {
           "latinOutsideTickers": [],
           "internalKeys": [],
           "internalIds": [],
-          "hasRuble": false,
+          "hasRuble": true,
           "hasDegenerateCaveat": null,
-          "sentences": 2,
-          "length": 81,
+          "sentences": 3,
+          "length": 199,
           "clean": true
         }
       },
       {
         "case": "SBER",
-        "text": "Заявка: продажа 1 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
-        "degraded": true,
-        "reason": "model:LLMRateLimited",
-        "usable": false,
+        "text": "Заявка на продажу 1 лота SBER по рыночной цене исполнится по лучшей цене покупки 300,05 ₽. Разница между лучшими ценами покупки и продажи — 10 копеек (10,0 коп.), поэтому на стоимость сделки (3 001,00 ₽) издержки составят 0,50 ₽ (0,02%). Это расчёт на момент проверки.",
+        "degraded": false,
+        "reason": null,
+        "usable": true,
         "invented": [],
         "metrics": {
           "latinOutsideTickers": [],
           "internalKeys": [],
           "internalIds": [],
-          "hasRuble": false,
+          "hasRuble": true,
           "hasDegenerateCaveat": null,
-          "sentences": 2,
-          "length": 81,
+          "sentences": 3,
+          "length": 268,
           "clean": true
         }
       },
       {
         "case": "SBER",
-        "text": "Заявка: покупка 10 лотов SBER. Это расчёт на момент проверки, без оценки будущего.",
-        "degraded": true,
-        "reason": "model:LLMRateLimited",
-        "usable": false,
+        "text": "Заявка на покупку 10 лотов SBER по 50.02 ₽ исполнится частично: исполнится 5 лотов по лучшей цене, остальные 5 останутся в заявке. Издержки составят 0.55 ₽ (0,01% от стоимости заявки). Это расчёт на момент проверки.",
+        "degraded": false,
+        "reason": null,
+        "usable": true,
         "invented": [],
         "metrics": {
           "latinOutsideTickers": [],
           "internalKeys": [],
           "internalIds": [],
-          "hasRuble": false,
+          "hasRuble": true,
           "hasDegenerateCaveat": null,
-          "sentences": 2,
-          "length": 82,
+          "sentences": 3,
+          "length": 215,
           "clean": true
         }
       },
@@ -366,9 +371,14 @@
       }
     ],
     "summary": {
-      "texts": 0,
-      "usableTexts": 0,
-      "degradedTexts": 20
+      "texts": 11,
+      "usableTexts": 11,
+      "degradedTexts": 9,
+      "cleanShare": 100,
+      "rubleShare": 100,
+      "degenerateCaveatShare": null,
+      "inventedTexts": 0,
+      "sentencesMedian": 3
     }
   },
   "baseline": {
@@ -760,9 +770,5 @@
       "inventedTexts": 0,
       "sentencesMedian": 7
     }
-  },
-  "status": "no-usable-texts",
-  "reasons": [
-    "model:LLMRateLimited"
-  ]
+  }
 }

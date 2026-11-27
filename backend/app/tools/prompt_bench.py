@@ -46,7 +46,7 @@ from typing import Any, Iterable, Sequence
 from app.api.schemas import CheckRequest
 from app.config import BACKEND_ROOT, REPO_ROOT, load_env_file
 from app.llm.client import create_llm_client, parse_timeout
-from app.llm.orchestrator import numbers_in_payload, numbers_in_text
+from app.llm.orchestrator import derived_numbers, numbers_in_payload, numbers_in_text
 from app.service.check_service import CheckService
 from app.tools.bench_latency import FixtureClient, fixture_cases
 
@@ -163,9 +163,10 @@ async def run_current(requests: int, fixtures: Path, model_client: Any) -> list[
             if isinstance(value, (int, float))
         ]
         degenerate = any(value > 100 for value in share_values)
-        invented = sorted(numbers_in_text(result.text) - numbers_in_payload(payload))
-        # Отказ провайдера даёт шаблон: это не текст модели и в метрики языка не идёт.
-        usable = not (result.degraded and str(result.reason or "").startswith("model:"))
+        allowed = numbers_in_payload(payload) | numbers_in_payload({"derived": derived_numbers(payload)})
+        invented = sorted(numbers_in_text(result.text) - allowed)
+        # Любая деградация означает шаблон, а не текст модели: в метрики языка он не идёт.
+        usable = not result.degraded
         rows.append(
             {
                 "case": body["instrument"]["ticker"],
