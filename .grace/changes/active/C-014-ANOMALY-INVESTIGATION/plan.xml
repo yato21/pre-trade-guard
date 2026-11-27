@@ -1,0 +1,338 @@
+<GraceChangePlan graceVersion="4.0" status="approved">
+  <C-014-ANOMALY-INVESTIGATION>
+    <IntentSummary>
+      Добавить расследование аномалий: детектор в коде помечает аномалию в ответе проверки, отдельный
+      запрос с tool_choice required даёт модели собрать доказательства из read-only инструментов MCP
+      (рынок, события, контекст, счёт), писатель объясняет причину, верификатор сверяет числа по двум
+      источникам и упоминания бумаг по пакету. Карточка остаётся детерминированной, на спокойной
+      заявке вызовов нет.
+    </IntentSummary>
+
+    <BaselineAssertions>
+      <MustExist>
+        <Value>.grace/changes/active/C-014-ANOMALY-INVESTIGATION/spec.xml</Value>
+        <Value>.grace/changes/active/C-014-ANOMALY-INVESTIGATION/design-context.xml</Value>
+        <Value>backend/app/llm/orchestrator.py</Value>
+        <Value>backend/app/llm/catalog.py</Value>
+        <Value>backend/app/llm/client.py</Value>
+        <Value>backend/app/service/check_service.py</Value>
+        <Value>backend/app/api/schemas.py</Value>
+        <Value>backend/app/api/routes.py</Value>
+        <Value>backend/app/checks/flags.py</Value>
+        <Value>backend/contract/check.schema.json</Value>
+        <Value>backend/tests/test_api.py</Value>
+        <Value>backend/tests/test_llm_orchestrator.py</Value>
+        <Value>frontend/src/api/types.ts</Value>
+        <Value>frontend/src/components/CheckCard/CheckCard.tsx</Value>
+        <Value>reference/mcp/mcp-tools-sandbox.json</Value>
+      </MustExist>
+      <MustContain>
+        <File>backend/contract/check.schema.json</File>
+        <Text>NarrativeResponse</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/llm/catalog.py</File>
+        <Text>invest_get_orderbook</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/service/check_service.py</File>
+        <Text>build_snapshot</Text>
+      </MustContain>
+      <MustContain>
+        <File>reference/mcp/mcp-tools-sandbox.json</File>
+        <Text>readOnlyHint</Text>
+      </MustContain>
+    </BaselineAssertions>
+
+    <TargetAssertions>
+      <MustVerify>
+        <Module>M-ANOMALY-DETECTOR</Module>
+        <Module>M-INVESTIGATION</Module>
+        <Module>M-LLM-CATALOG</Module>
+        <Module>M-CHECK-API</Module>
+        <Module>M-CHECK-UI</Module>
+      </MustVerify>
+      <MustExist>
+        <Value>backend/app/checks/anomalies.py</Value>
+        <Value>backend/app/llm/investigation.py</Value>
+        <Value>backend/app/tools/calibrate_anomalies.py</Value>
+        <Value>backend/tests/test_anomalies.py</Value>
+        <Value>backend/tests/test_investigation.py</Value>
+        <Value>frontend/src/components/CheckCard/sections/InvestigationSection.tsx</Value>
+        <Value>docs/decisions/0017-anomaly-investigation.md</Value>
+        <Value>docs/evidence/C-014.md</Value>
+        <Value>backend/artifacts/anomalies-c014.json</Value>
+      </MustExist>
+      <MustContain>
+        <File>backend/contract/check.schema.json</File>
+        <Text>AnomalyRecord</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/contract/check.schema.json</File>
+        <Text>InvestigationResponse</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/checks/anomalies.py</File>
+        <Text>spread_skew</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/llm/investigation.py</File>
+        <Text>tool_choice</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/llm/catalog.py</File>
+        <Text>INVESTIGATION_TOOLS</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/api/routes.py</File>
+        <Text>/check/investigate</Text>
+      </MustContain>
+      <MustContain>
+        <File>docs/decisions/0017-anomaly-investigation.md</File>
+        <Text>гипотез</Text>
+      </MustContain>
+      <MustContain>
+        <File>docs/evidence/C-014.md</File>
+        <Text>вызов</Text>
+      </MustContain>
+      <MustNotContain>
+        <File>backend/app/llm/catalog.py</File>
+        <Text>invest_create_order</Text>
+      </MustNotContain>
+      <MustPassCommand>
+        <Command budgetSeconds="900">cd backend &amp;&amp; pytest -q</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="600">cd frontend &amp;&amp; npx vitest run</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="300">cd frontend &amp;&amp; npx tsc -p tsconfig.json</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+
+    <DurableScope>
+      <GraphAnchors>
+        <M-ANOMALY-DETECTOR />
+        <M-INVESTIGATION />
+      </GraphAnchors>
+      <VerificationAnchors>
+        <V-M-ANOMALY-DETECTOR />
+        <V-M-INVESTIGATION />
+        <V-M-LLM-CATALOG />
+        <V-M-CHECK-API />
+        <V-M-CHECK-UI />
+      </VerificationAnchors>
+    </DurableScope>
+
+    <ObservedWriteScope>
+      <File>backend/app/checks/anomalies.py</File>
+      <File>backend/app/service/check_service.py</File>
+      <File>backend/app/api/schemas.py</File>
+      <File>backend/app/api/routes.py</File>
+      <File>backend/contract/check.schema.json</File>
+      <File>backend/app/llm/catalog.py</File>
+      <File>backend/app/llm/investigation.py</File>
+      <File>backend/app/llm/orchestrator.py</File>
+      <File>backend/app/tools/calibrate_anomalies.py</File>
+      <File>backend/tests/test_anomalies.py</File>
+      <File>backend/tests/test_investigation.py</File>
+      <File>backend/tests/test_api.py</File>
+      <File>backend/tests/test_llm_orchestrator.py</File>
+      <File>backend/artifacts/anomalies-c014.json</File>
+      <File>backend/artifacts/investigation-c014.json</File>
+      <File>frontend/src/api/types.ts</File>
+      <File>frontend/src/api/client.ts</File>
+      <File>frontend/src/hooks/useCheckFlow.ts</File>
+      <File>frontend/src/components/CheckCard/CheckCard.tsx</File>
+      <File>frontend/src/components/CheckCard/sections/InvestigationSection.tsx</File>
+      <File>frontend/src/components/CheckCard/CheckCard.test.tsx</File>
+      <File>frontend/src/test/fixtures/check.ts</File>
+      <File>docs/decisions/0017-anomaly-investigation.md</File>
+      <File>docs/evidence/C-014.md</File>
+      <File>docs/state.md</File>
+      <File>docs/roadmap.md</File>
+      <File>docs/board.md</File>
+      <File>.grace/graph/main.xml</File>
+      <File>.grace/graph/index.xml</File>
+      <File>.grace/verification/main.xml</File>
+      <File>.grace/verification/index.xml</File>
+    </ObservedWriteScope>
+
+    <ImplementationPlan>
+      <T-001>
+        <Title>
+          Детектор аномалий и поле в контракте: четыре вида (спред и глубина против истории, движение
+          цены, близкое событие, концентрация) с параметрами, без оценок и прилагательных
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Спокойная заявка даёт пустой список аномалий; заявка с широким спредом даёт spread_skew
+            с фактическим значением, порогом и окном; близкая отсечка даёт near_event с датой;
+            концентрация берётся из существующего порога флага.
+          </Criterion>
+          <Criterion>
+            Контракт расширен аддитивно: определение AnomalyRecord и поле anomalies в ответе проверки,
+            версия контракта не меняется; прежние ответы проходят валидацию.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_anomalies.py tests/test_api.py tests/test_contract.py</Command>
+        </Verification>
+      </T-001>
+
+      <T-002>
+        <Title>
+          Калибровка порогов на записях: инструмент прогоняет детектор по записанным данным и
+          показывает частоту срабатывания по видам, артефакт с выбранными порогами
+        </Title>
+        <DependsOn>T-001</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Инструмент работает на фикстурах детерминированно и печатает частоту срабатывания по
+            каждому виду аномалии и порогу.
+          </Criterion>
+          <Criterion>
+            Артефакт с выбранными порогами записан и совпадает со значениями в коде.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_anomalies.py -k calibration</Command>
+        </Verification>
+      </T-002>
+
+      <T-003>
+        <Title>
+          Каталог расследования: восемнадцать read-only инструментов в четырёх группах, сверка
+          readOnlyHint с серверным каталогом при сборке
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Каталог содержит 18 инструментов, все имена есть в reference/mcp/mcp-tools-sandbox.json
+            и помечены readOnlyHint: true; инструментов с побочными действиями нет.
+          </Criterion>
+          <Criterion>
+            Каталог не зависит от вида аномалии и не сужается по её типу; объявления пригодны для
+            запроса к модели.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_investigation.py -k catalog</Command>
+        </Verification>
+      </T-003>
+
+      <T-004>
+        <Title>
+          Фаза расследования: цикл с tool_choice required, пакет доказательств (инструмент, время,
+          аргументы, факты), бюджет вызовов и видимая деградация
+        </Title>
+        <DependsOn>T-001, T-003</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            В запросе к модели передаётся tool_choice required; на заявке без аномалий модели не
+            вызывается вовсе.
+          </Criterion>
+          <Criterion>
+            Бюджет соблюдён: не больше четырёх вызовов инструментов и двух обращений к модели;
+            ошибка инструмента возвращается модели, повторный одинаковый вызов не исполняется;
+            таймаут даёт причину деградации, а не исключение.
+          </Criterion>
+          <Criterion>
+            Пакет доказательств содержит инструмент, время, аргументы и извлечённые значения по
+            каждому вызову.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_investigation.py</Command>
+        </Verification>
+      </T-004>
+
+      <T-005>
+        <Title>
+          Верификатор расследования: числа по двум источникам (расчёт и фактические ответы
+          инструментов) и упоминания бумаг только из пакета
+        </Title>
+        <DependsOn>T-004</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Число из расчёта или из ответа вызванного инструмента проходит; выдуманное — заменяет
+            текст шаблоном с признаком деградации и причиной.
+          </Criterion>
+          <Criterion>
+            Тикер или название бумаги, которых нет в пакете, дают деградацию; бумага из пакета
+            проходит.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_investigation.py</Command>
+        </Verification>
+      </T-005>
+
+      <T-006>
+        <Title>
+          Контракт и маршрут /check/investigate: ответ с аномалиями, фактами, текстом и деградацией,
+          корреляция с проверкой, обработка отказа MCP
+        </Title>
+        <DependsOn>T-001, T-004</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Маршрут отвечает по контракту: аномалии, факты с источником и временем, текст, признак
+            деградации и причина; ответ проходит проверку схемой.
+          </Criterion>
+          <Criterion>
+            Заявка без аномалий даёт 200 с пустым списком и без обращений к модели; отказ MCP
+            отдаётся типизированной ошибкой, а не 500.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_api.py</Command>
+        </Verification>
+      </T-006>
+
+      <T-007>
+        <Title>
+          Карточка: раздел «что могло повлиять» с аномалиями, ожиданием, фактами и явной
+          незавершённостью; на спокойной заявке раздела нет
+        </Title>
+        <DependsOn>T-006</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            При аномалии раздел показывает ожидание, затем факты и объяснение; при отказе —
+            «расследование не завершено», числа и флаги карточки остаются.
+          </Criterion>
+          <Criterion>
+            Без аномалий раздела нет и запрос не отправляется; тесты покрывают три состояния.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd frontend &amp;&amp; npx vitest run</Command>
+        </Verification>
+      </T-007>
+
+      <T-008>
+        <Title>
+          Durable и доказательства: модули и записи верификации, ADR о границе «гипотеза и факт»,
+          живой прогон расследований с артефактом, состояние, дорожная карта, доска
+        </Title>
+        <DependsOn>T-002, T-005, T-007</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            В графе и верификации появились M-ANOMALY-DETECTOR и M-INVESTIGATION с записями и
+            сценариями; индексы проекций обновлены.
+          </Criterion>
+          <Criterion>
+            Живой прогон на десяти заявках с аномалиями записан артефактом: время, число вызовов,
+            выбранные инструменты и разбор, какие данные модель сочла причиной.
+          </Criterion>
+          <Criterion>
+            Доказательство и ADR опубликованы, состояние и доска отражают фактическую готовность.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q</Command>
+        </Verification>
+      </T-008>
+    </ImplementationPlan>
+  </C-014-ANOMALY-INVESTIGATION>
+</GraceChangePlan>

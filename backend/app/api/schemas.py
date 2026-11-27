@@ -28,6 +28,7 @@
 #   NarrativeResponse - ответ отдельного запроса за текстом карточки
 #   NarrativeSource - источник текста с признаком отказа инструмента
 #   CheckResponse - полный ответ контракта
+#   AnomalyRecord - аномалия заявки: вид, важность, значения и окно
 #   ErrorDetail - тело ошибки с кодом
 #   ErrorEnvelope - конверт ошибки
 #   format_money - деньги в строку с округлением half-up на границе сериализации
@@ -228,6 +229,17 @@ class NarrativeResponse(ContractModel):
     elapsed_ms: float | None = Field(alias="elapsedMs", default=None, ge=0)
 
 
+class AnomalyRecord(ContractModel):
+    """Аномалия заявки: вид, важность и два числа, которые её объясняют."""
+
+    kind: str = Field(min_length=1)
+    severity: str = Field(min_length=1)
+    message: str = Field(min_length=1)
+    actual: float
+    threshold: float
+    window: str = Field(min_length=1)
+
+
 class CheckResponse(ContractModel):
     contract_version: Literal[1] = Field(alias="contractVersion")
     request_id: str = Field(alias="requestId", min_length=1)
@@ -241,6 +253,7 @@ class CheckResponse(ContractModel):
     flags: list[Flag] = Field(min_length=5, max_length=5)
     sources: list[SourceRecord]
     warnings: list[str]
+    anomalies: list[AnomalyRecord]
 
     @model_validator(mode="after")
     def _five_distinct_flags(self) -> "CheckResponse":

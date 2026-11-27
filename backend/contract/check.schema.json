@@ -263,6 +263,19 @@
         "estimated": { "type": "boolean" }
       }
     },
+    "AnomalyRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "severity", "message", "actual", "threshold", "window"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["spread_skew", "price_move", "near_event", "concentration"] },
+        "severity": { "type": "string", "enum": ["info", "warning", "critical"] },
+        "message": { "type": "string", "minLength": 1 },
+        "actual": { "type": "number" },
+        "threshold": { "type": "number" },
+        "window": { "type": "string", "minLength": 1 }
+      }
+    },
     "CheckResponse": {
       "type": "object",
       "additionalProperties": false,
@@ -278,7 +291,8 @@
         "alternative",
         "flags",
         "sources",
-        "warnings"
+        "warnings",
+        "anomalies"
       ],
       "properties": {
         "contractVersion": { "const": 1 },
@@ -317,7 +331,8 @@
           ]
         },
         "sources": { "type": "array", "items": { "$ref": "#/$defs/SourceRecord" } },
-        "warnings": { "type": "array", "items": { "type": "string" } }
+        "warnings": { "type": "array", "items": { "type": "string" } },
+        "anomalies": { "type": "array", "items": { "$ref": "#/$defs/AnomalyRecord" } }
       }
     },
     "ErrorEnvelope": {

@@ -42,6 +42,7 @@ from app.account.snapshot import (
 )
 from app.api.schemas import (
     Alternative as AlternativeModel,
+    AnomalyRecord,
     AsIsExecution,
     BookView,
     CheckRequest,
@@ -55,6 +56,7 @@ from app.api.schemas import (
     format_bps,
     format_money,
 )
+from app.checks.anomalies import detect_anomalies
 from app.checks.flags import (
     FlagData,
     build_flags,
@@ -337,6 +339,16 @@ def to_response(
         today,
         thresholds.event_horizon_days,
     )
+    # Аномалии считаются по тем же данным, что и флаги: отдельного источника не появляется.
+    anomalies = detect_anomalies(
+        book=book,
+        candles=market.candles_1m,
+        event_days=event_days,
+        share_after=share_after,
+        sector_after=sector_after,
+        thresholds=thresholds,
+        horizon_minutes=request.horizon_minutes,
+    )
 
     flags = build_flags(
         [
@@ -424,6 +436,7 @@ def to_response(
         ],
         sources=[SourceRecord(**dict(entry)) for entry in sources],
         warnings=all_warnings,
+        anomalies=[AnomalyRecord(**anomaly.to_payload()) for anomaly in anomalies],
     )
 
 
