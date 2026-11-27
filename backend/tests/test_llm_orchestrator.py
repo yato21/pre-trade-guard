@@ -177,7 +177,7 @@ async def test_narrative_uses_tools_then_writes_text() -> None:
     )
     executor = RecordingExecutor()
 
-    result = await run_narrative(llm, executor, PAYLOAD)
+    result = await run_narrative(llm, executor, PAYLOAD, available_tools=["invest_get_candles"])
 
     assert isinstance(result, NarrativeResult)
     assert result.degraded is False
@@ -206,7 +206,7 @@ async def test_tool_error_goes_back_to_the_model() -> None:
     )
     executor = RecordingExecutor(error=RuntimeError("нет связи"))
 
-    result = await run_narrative(llm, executor, PAYLOAD)
+    result = await run_narrative(llm, executor, PAYLOAD, available_tools=["invest_get_orderbook"])
 
     assert result.degraded is False
     tool_message = next(
@@ -249,7 +249,7 @@ async def test_unknown_tool_is_rejected_before_execution() -> None:
     )
     executor = RecordingExecutor()
 
-    result = await run_narrative(llm, executor, PAYLOAD)
+    result = await run_narrative(llm, executor, PAYLOAD, available_tools=["invest_get_orderbook"])
 
     assert executor.calls == [], "вызов вне каталога не исполняется"
     assert result.degraded is False
@@ -490,3 +490,85 @@ async def test_model_receives_projection_without_internal_names() -> None:
     message = json.dumps(llm.recorded_calls(), ensure_ascii=False)
     assert "invest_get_tool" not in message, "имена инструментов — внутренние идентификаторы"
     assert '"at":' not in message, "метки времени источников модели не нужны"
+
+
+# ── C-015: инструкция для человека, производные числа и режим инструментов ──
+
+DERIVED_PAYLOAD = {
+    "instrument": {"ticker": "SBER", "classCode": "TQBR", "lotSize": 10},
+    "order": {"direction": "buy", "quantity": 100, "price": "286.00"},
+    "book": {"bestBid": "285.99", "bestAsk": "286.01", "mid": "286.00", "spreadBps": 0.7},
+    "execution": {"is": {"totalBps": 22.4, "totalRub": "640.00"}},
+}
+
+
+def test_prompt_reads_as_plain_language_without_unconditional_tool_rule() -> None:
+    """Инструкция требует простых слов и рублей, а безусловного правила про инструменты больше нет."""
+    from app.llm.orchestrator import STYLE_EXAMPLE, SYSTEM_PROMPT, TOOLS_RULE
+
+    assert "простыми словами" in SYSTEM_PROMPT
+    assert "руб" in SYSTEM_PROMPT
+    assert "вырожденное" in SYSTEM_PROMPT
+    assert "не проверенным" in SYSTEM_PROMPT or "не проверено" in SYSTEM_PROMPT
+    assert "Латиницей — только тикеры" in SYSTEM_PROMPT
+    assert "Пример стиля" in STYLE_EXAMPLE
+    assert "Если нужных данных не хватает, вызови доступный инструмент" not in SYSTEM_PROMPT
+    assert "инструмент" not in SYSTEM_PROMPT.lower(), "правило про инструменты живёт отдельно"
+    assert "вызови подходящий" in TOOLS_RULE
+
+
+@pytest.mark.asyncio
+async def test_no_tools_are_sent_by_default() -> None:
+    """Инструменты opt-in: без явного списка объявления не передаются и правила нет."""
+    llm = FakeLLM(responses=[FakeLLMResponse(content="Издержки 22.4 б.п.", ttft_ms=10.0)])
+
+    await run_narrative(llm, RecordingExecutor(), PAYLOAD)
+
+    call = llm.recorded_calls()[0]
+    assert call["tools"] is None
+    system = call["messages"][0]["content"]
+    assert "вызови подходящий" not in system
+
+
+@pytest.mark.asyncio
+async def test_tools_are_sent_when_enabled_explicitly() -> None:
+    """С явным списком объявления возвращаются и правило про вызов появляется."""
+    llm = FakeLLM(responses=[FakeLLMResponse(content="Издержки 22.4 б.п.", ttft_ms=10.0)])
+
+    await run_narrative(llm, RecordingExecutor(), PAYLOAD, available_tools=["invest_get_candles"])
+
+    call = llm.recorded_calls()[0]
+    assert [declaration["function"]["name"] for declaration in call["tools"]] == ["invest_get_candles"]
+    assert "вызови подходящий" in call["messages"][0]["content"]
+
+
+def test_derived_numbers_are_computed_by_code() -> None:
+    """Человеческие числа считает код: копейки разницы, сумма заявки и доля издержек."""
+    from app.llm.orchestrator import derived_numbers
+
+    derived = derived_numbers(DERIVED_PAYLOAD)
+
+    assert derived["spreadRub"] == "0.02"
+    assert derived["spreadRubText"] == "2.0 коп."
+    assert derived["orderValueRub"] == "286000.00"
+    assert derived["costRub"] == "640.00"
+    assert derived["costSharePercent"] == "0.22"
+
+
+@pytest.mark.asyncio
+async def test_model_sees_derived_numbers_and_may_cite_them() -> None:
+    """Производные числа попадают в сообщение модели и проходят проверку чисел."""
+    llm = FakeLLM(
+        responses=[
+            FakeLLMResponse(
+                content="Заявка на 286 000 ₽: издержки 640 ₽, это 0.22% суммы. Это расчёт на момент проверки.",
+                ttft_ms=10.0,
+            )
+        ]
+    )
+
+    result = await run_narrative(llm, RecordingExecutor(), DERIVED_PAYLOAD)
+
+    message = llm.recorded_calls()[0]["messages"][1]["content"]
+    assert '"derived"' in message and "spreadRub" in message
+    assert result.degraded is False, result.reason
