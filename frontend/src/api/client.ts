@@ -1,4 +1,5 @@
 import type {
+  InvestigationResponse,
   NarrativeResponse, Account, CheckRequest, CheckResponse, OrderRequest, OrderResponse } from "./types";
 
 export class ApiError extends Error {
@@ -38,6 +39,13 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
 
 export function postCheck(body: CheckRequest): Promise<CheckResponse> {
   return request<CheckResponse>("/check", { method: "POST", body: JSON.stringify(body) });
+}
+
+export function fetchInvestigation(body: CheckRequest): Promise<InvestigationResponse> {
+  return request<InvestigationResponse>("/check/investigate", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
 }
 
 export function fetchNarrative(body: CheckRequest): Promise<NarrativeResponse> {

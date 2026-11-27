@@ -282,6 +282,23 @@
   line-height: 1.5;
 }
 
+.check-card__anomalies,
+.check-card__facts {
+  margin: 0 0 8px;
+  padding-left: 18px;
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.check-card__anomaly--critical {
+  color: var(--danger, #b42318);
+}
+
+.check-card__fact-time {
+  color: var(--text-secondary);
+}
+
 .check-card__note {
   margin: var(--space-2) 0 0;
   color: var(--text-secondary);

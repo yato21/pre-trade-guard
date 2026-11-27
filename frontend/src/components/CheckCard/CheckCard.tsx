@@ -1,7 +1,7 @@
 import { useId } from "react";
 import type { ReactElement } from "react";
 
-import type { CheckResponse, Flag, NarrativeResponse } from "../../api/types";
+import type { CheckResponse, Flag, InvestigationResponse, NarrativeResponse } from "../../api/types";
 import { FLAG_ORDER } from "../../domain/check";
 import { currencyUnit } from "./format";
 import Header from "./sections/Header";
@@ -9,6 +9,7 @@ import ExecutionSection from "./sections/ExecutionSection";
 import IsSection from "./sections/IsSection";
 import FlagsSection from "./sections/FlagsSection";
 import AlternativeSection from "./sections/AlternativeSection";
+import InvestigationSection from "./sections/InvestigationSection";
 import NarrativeSection from "./sections/NarrativeSection";
 import WarningsSection from "./sections/WarningsSection";
 import "./CheckCard.css";
@@ -19,6 +20,8 @@ export interface CheckCardProps {
   applying?: boolean;
   narrative?: NarrativeResponse | null;
   narrativeLoading?: boolean;
+  investigation?: InvestigationResponse | null;
+  investigationLoading?: boolean;
 }
 
 export default function CheckCard({
@@ -27,6 +30,8 @@ export default function CheckCard({
   applying = false,
   narrative = null,
   narrativeLoading = false,
+  investigation = null,
+  investigationLoading = false,
 }: CheckCardProps): ReactElement {
   const titleId = useId();
   const priceUnit = currencyUnit(check.instrument.priceCurrency);
@@ -48,6 +53,11 @@ export default function CheckCard({
         onApply={onApplyAlternative}
       />
       <NarrativeSection narrative={narrative} loading={narrativeLoading} />
+      <InvestigationSection
+        anomalies={check.anomalies}
+        investigation={investigation}
+        loading={investigationLoading}
+      />
       <WarningsSection warnings={check.warnings} />
     </section>
   );

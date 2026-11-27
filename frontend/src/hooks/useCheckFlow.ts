@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { ApiError, fetchNarrative, listAccounts, postCheck, postOrder } from "../api/client";
+import { ApiError, fetchInvestigation, fetchNarrative, listAccounts, postCheck, postOrder } from "../api/client";
 import type {
   Account,
   CheckRequest,
   CheckResponse,
+  InvestigationResponse,
   NarrativeResponse,
   OrderRequest,
   OrderResponse,
@@ -23,6 +24,7 @@ export interface CheckApi {
   listAccounts: () => Promise<Account[]>;
   postCheck: (body: CheckRequest) => Promise<CheckResponse>;
   fetchNarrative: (body: CheckRequest) => Promise<NarrativeResponse>;
+  fetchInvestigation: (body: CheckRequest) => Promise<InvestigationResponse>;
   postOrder: (body: OrderRequest) => Promise<OrderResponse>;
 }
 
@@ -35,6 +37,8 @@ export interface UseCheckFlowResult {
   check: CheckResponse | null;
   narrative: NarrativeResponse | null;
   narrativeLoading: boolean;
+  investigation: InvestigationResponse | null;
+  investigationLoading: boolean;
   order: OrderResponse | null;
   error: FlowError | null;
   setField: (patch: Partial<OrderFormValue>) => void;
@@ -59,6 +63,7 @@ export function useCheckFlow(api: Partial<CheckApi> = {}): UseCheckFlowResult {
     listAccounts,
     postCheck,
     fetchNarrative,
+    fetchInvestigation,
     postOrder,
     ...api,
   }).current;
@@ -71,6 +76,9 @@ export function useCheckFlow(api: Partial<CheckApi> = {}): UseCheckFlowResult {
   // Текст приходит отдельным запросом: числа показываются сразу, текст доезжает следом.
   const [narrative, setNarrative] = useState<NarrativeResponse | null>(null);
   const [narrativeLoading, setNarrativeLoading] = useState(false);
+  // Расследование запускается только при аномалии: спокойная заявка не тратит вызовы.
+  const [investigation, setInvestigation] = useState<InvestigationResponse | null>(null);
+  const [investigationLoading, setInvestigationLoading] = useState(false);
   const [order, setOrder] = useState<OrderResponse | null>(null);
   const [error, setError] = useState<FlowError | null>(null);
 
@@ -149,6 +157,8 @@ export function useCheckFlow(api: Partial<CheckApi> = {}): UseCheckFlowResult {
       setError(null);
       setNarrative(null);
       setNarrativeLoading(false);
+      setInvestigation(null);
+      setInvestigationLoading(false);
       try {
         const result = await client.postCheck(buildCheckRequest(current));
         // Ответ старого запроса не должен переводить изменённую форму в checked.
@@ -177,6 +187,26 @@ export function useCheckFlow(api: Partial<CheckApi> = {}): UseCheckFlowResult {
               setNarrativeLoading(false);
             }
           });
+        if (result.anomalies.length > 0) {
+          setInvestigationLoading(true);
+          void client
+            .fetchInvestigation(buildCheckRequest(current))
+            .then((answer) => {
+              if (token === checkTokenRef.current) {
+                setInvestigation(answer);
+              }
+            })
+            .catch(() => {
+              if (token === checkTokenRef.current) {
+                setInvestigation(null);
+              }
+            })
+            .finally(() => {
+              if (token === checkTokenRef.current) {
+                setInvestigationLoading(false);
+              }
+            });
+        }
       } catch (failure) {
         if (token !== checkTokenRef.current) {
           return;
@@ -255,6 +285,8 @@ export function useCheckFlow(api: Partial<CheckApi> = {}): UseCheckFlowResult {
     check,
     narrative,
     narrativeLoading,
+    investigation,
+    investigationLoading,
     order,
     error,
     setField,
