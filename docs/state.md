@@ -34,7 +34,7 @@
 
 | Что | Значение | Дата | Где |
 | --- | --- | --- | --- |
-| Тесты бэкенда | 320 | 27.11.2026 | `pytest -q` |
+| Тесты бэкенда | 321 | 27.11.2026 | `pytest -q` |
 | Тесты LLM-адаптера | 65 | 27.11.2026 | `pytest -q tests/test_llm_client.py tests/test_llm_fake.py` |
 | Тесты замера калибровки | 24 | 26.11.2026 | `pytest -q tests/test_calibrate_probability.py` |
 | Тесты оркестратора | 27 | 27.11.2026 | `pytest -q tests/test_llm_orchestrator.py` |
