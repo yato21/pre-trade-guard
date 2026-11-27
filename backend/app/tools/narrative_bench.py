@@ -38,7 +38,13 @@ import structlog
 from app.api.schemas import CheckRequest
 from app.config import BACKEND_ROOT, REPO_ROOT, load_env_file
 from app.llm.client import create_llm_client, parse_timeout
-from app.llm.orchestrator import numbers_in_payload, numbers_in_text, run_narrative, ToolResult
+from app.llm.orchestrator import (
+    numbers_in_payload,
+    numbers_in_text,
+    project_payload,
+    run_narrative,
+    ToolResult,
+)
 from app.service.check_service import CheckService
 from app.tools.bench_latency import FixtureClient, fixture_cases
 
@@ -113,6 +119,9 @@ async def run_acceptance(
             ),
             "text": result.text,
             "textLength": len(result.text),
+            # Вход для модели: полный ответ против проекции — измеряем на каждой заявке.
+            "payloadChars": len(json.dumps(payload, ensure_ascii=False)),
+            "projectedChars": len(json.dumps(project_payload(payload), ensure_ascii=False)),
         }
 
     cases = fixture_cases(fixtures)
@@ -124,6 +133,9 @@ async def run_acceptance(
     model_texts = [row for row in results if not row["degraded"]]
     by_numbers = [row for row in results if row["reason"] == "numbers"]
     other = [row for row in results if row["degraded"] and row["reason"] != "numbers"]
+    savings = sorted(
+        round(100 - row["projectedChars"] * 100 / row["payloadChars"]) for row in results
+    )
     ttfts = [row["ttftMs"] for row in results if row["ttftMs"] is not None]
     times = [row["elapsedMs"] for row in results if row["elapsedMs"] is not None]
 
@@ -140,6 +152,13 @@ async def run_acceptance(
         "inventedSample": sorted({number for row in results for number in row["inventedNumbers"]})[:10],
         "ttftMs": {"p50": _percentile(ttfts, 0.5), "p95": _percentile(ttfts, 0.95)},
         "elapsedMs": {"p50": _percentile(times, 0.5), "p95": _percentile(times, 0.95)},
+        "payloadProjection": {
+            "fullChars": [row["payloadChars"] for row in results],
+            "projectedChars": [row["projectedChars"] for row in results],
+            "savingPercentP50": savings[len(savings) // 2] if savings else None,
+            "savingPercentMin": savings[0] if savings else None,
+            "savingPercentMax": savings[-1] if savings else None,
+        },
         "toolsUsed": sorted({tool for row in results for tool in row["tools"]}),
         "results": results,
         "disabledModel": disabled,

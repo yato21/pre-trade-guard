@@ -35,6 +35,7 @@
 from __future__ import annotations
 
 import json
+from copy import deepcopy
 import re
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -186,8 +187,10 @@ def _tool_message(call_id: str, name: str, content: Any) -> dict[str, Any]:
     }
 
 
-# Служебные поля: идентификаторы и задержка не несут чисел расчёта и только тратят вход.
-MODEL_PAYLOAD_DROP = frozenset({"sources", "latencyMs", "requestId"})
+# Служебные поля: идентификаторы, задержка и метка снимка не несут чисел расчёта и только тратят вход.
+# Метки снимка нет в проекции осознанно: её цифры запрещены как числа расчёта, и модель,
+# назвав время проверки, получала бы шаблон вместо текста.
+MODEL_PAYLOAD_DROP = frozenset({"sources", "latencyMs", "requestId", "snapshotAt"})
 
 
 # START_CONTRACT: project_payload
@@ -198,25 +201,20 @@ MODEL_PAYLOAD_DROP = frozenset({"sources", "latencyMs", "requestId"})
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: project_payload
 def project_payload(payload: Mapping[str, Any]) -> dict[str, Any]:
-    projected: dict[str, Any] = {
-        key: value for key, value in payload.items() if key not in MODEL_PAYLOAD_DROP
-    }
-    tools: set[str] = set()
+    # Копия, а не ссылки: проекция не должна менять исходный ответ, даже если её потом правят.
+    projected = deepcopy(dict(payload))
+    for key in MODEL_PAYLOAD_DROP:
+        projected.pop(key, None)
+    # Список источников нужен интерфейсу, а не тексту: имена инструментов — внутренние
+    # идентификаторы, и модель тащила их в русскую фразу вместо тикера. Провенанс остаётся
+    # в ответе контракта, модели нужны только числа.
     flags: list[Any] = []
-    for flag in payload.get("flags") or []:
-        if not isinstance(flag, Mapping):
+    for flag in projected.get("flags") or []:
+        if isinstance(flag, Mapping):
+            flags.append({key: value for key, value in flag.items() if key != "sources"})
+        else:
             flags.append(flag)
-            continue
-        # Интерфейсу список источников нужен у каждого флага, модели — один общий список имён.
-        flags.append({key: value for key, value in flag.items() if key != "sources"})
-        for source in flag.get("sources") or []:
-            if isinstance(source, Mapping) and source.get("tool"):
-                tools.add(str(source["tool"]))
-    for source in payload.get("sources") or []:
-        if isinstance(source, Mapping) and source.get("tool"):
-            tools.add(str(source["tool"]))
     projected["flags"] = flags
-    projected["sourcesUsed"] = sorted(tools)
     return projected
 
 

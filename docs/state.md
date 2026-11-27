@@ -51,7 +51,7 @@
 | Полный ответ LLM-текста | p50 1 278 мс | 26.11.2026 | там же, тот же прогон |
 | Tool-call LLM | p50 585 мс, p95 684 мс | 26.11.2026 | там же, 8 прогонов |
 | Текст карточки: время до первого токена | p50 **418 мс**, p95 471 мс | 27.11.2026 | [narrative-c012-nemotron.json](../backend/artifacts/narrative-c012-nemotron.json), OpenRouter `nvidia/nemotron-3.5-lightning:free`, 20 заявок |
-| Вход для модели в запросе текста | 10 327 → 2 720 символов (−74%), ≈3.4k → 0.9k токенов | 27.11.2026 | проекция ответа без повторов списка источников; живая заявка SBER |
+| Вход для модели в запросе текста | полный p50 9 759 → проекция 2 237 символов, экономия p50 77% (76–77% на 20 заявках); на примере контракта −28% | 27.11.2026 | [narrative-projection.json](../backend/artifacts/narrative-projection.json), команда `python3 -m app.tools.narrative_bench` |
 | Текст карточки: время до первого токена (второй провайдер) | p50 1770 мс, p95 3228 мс | 27.11.2026 | [narrative-c012.json](../backend/artifacts/narrative-c012.json), TokenHarbor `deepseek-v4.1-flash:free` |
 | Текст карточки: полное время | p50 1755 мс | 27.11.2026 | там же, nemotron |
 | Текст карточки: приёмка на 20 заявках | nemotron: 16 текстов, 4 отклонены числами; deepseek: 20 текстов, 0 отклонений | 27.11.2026 | [C-012-nemotron-budget](evidence/C-012-nemotron-budget.md); команда `python3 -m app.tools.narrative_bench --requests 20` |
