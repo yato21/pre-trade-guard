@@ -60,7 +60,7 @@ def test_calm_order_has_no_anomalies() -> None:
     """Спокойная заявка: ни одного повода для расследования."""
     found = detect_anomalies(
         book=book("1.0"), candles=candles(), event_days=None,
-        share_after=Decimal(5), sector_after=Decimal(10), thresholds=THRESHOLDS, horizon_minutes=5,
+        share_before=Decimal(3), share_after=Decimal(5), sector_after=Decimal(10), thresholds=THRESHOLDS, horizon_minutes=5,
     )
 
     assert found == ()
@@ -70,7 +70,7 @@ def test_wide_spread_is_an_anomaly_with_numbers() -> None:
     """Спред шире обычного хода цены: в записи фактические значения, порог и окно."""
     found = detect_anomalies(
         book=book("40"), candles=candles(spread="0.01"), event_days=None,
-        share_after=Decimal(5), sector_after=Decimal(10), thresholds=THRESHOLDS, horizon_minutes=5,
+        share_before=Decimal(3), share_after=Decimal(5), sector_after=Decimal(10), thresholds=THRESHOLDS, horizon_minutes=5,
     )
 
     kinds = [anomaly.kind for anomaly in found]
@@ -86,7 +86,7 @@ def test_price_jump_is_an_anomaly() -> None:
     """Нетипичное движение цены за горизонт: аномалия с фактическим ходом и порогом."""
     found = detect_anomalies(
         book=book("1.0"), candles=candles(count=61, spread="0.01", spike=55), event_days=None,
-        share_after=Decimal(5), sector_after=Decimal(10), thresholds=THRESHOLDS, horizon_minutes=10,
+        share_before=Decimal(3), share_after=Decimal(5), sector_after=Decimal(10), thresholds=THRESHOLDS, horizon_minutes=10,
     )
 
     kinds = [anomaly.kind for anomaly in found]
@@ -100,11 +100,11 @@ def test_near_event_is_an_anomaly_and_far_event_is_not() -> None:
     """Событие в пределах окна — аномалия; за пределами окна — нет."""
     near = detect_anomalies(
         book=book("1.0"), candles=candles(), event_days=2,
-        share_after=Decimal(5), sector_after=Decimal(10), thresholds=THRESHOLDS, horizon_minutes=5,
+        share_before=Decimal(3), share_after=Decimal(5), sector_after=Decimal(10), thresholds=THRESHOLDS, horizon_minutes=5,
     )
     far = detect_anomalies(
         book=book("1.0"), candles=candles(), event_days=EVENT_WINDOW_DAYS + 5,
-        share_after=Decimal(5), sector_after=Decimal(10), thresholds=THRESHOLDS, horizon_minutes=5,
+        share_before=Decimal(3), share_after=Decimal(5), sector_after=Decimal(10), thresholds=THRESHOLDS, horizon_minutes=5,
     )
 
     assert [anomaly.kind for anomaly in near] == ["near_event"]
@@ -113,15 +113,16 @@ def test_near_event_is_an_anomaly_and_far_event_is_not() -> None:
 
 
 def test_concentration_is_an_anomaly() -> None:
-    """Концентрация выше порога — аномалия с долей и порогом в числах."""
+    """Заявка, переводящая долю через порог, — аномалия с долей до и после."""
     found = detect_anomalies(
         book=book("1.0"), candles=candles(), event_days=None,
-        share_after=Decimal(60), sector_after=Decimal(80), thresholds=THRESHOLDS, horizon_minutes=5,
+        share_before=Decimal(20), share_after=Decimal(60), sector_after=Decimal(80), thresholds=THRESHOLDS, horizon_minutes=5,
     )
 
     assert [anomaly.kind for anomaly in found] == ["concentration"]
     assert found[0].actual == pytest.approx(60)
     assert found[0].threshold == pytest.approx(25)
+    assert "было 20" in found[0].message and "станет 60" in found[0].message
     assert "сектора 80" in found[0].message
 
 
@@ -129,7 +130,7 @@ def test_missing_history_does_not_invent_anomalies() -> None:
     """Нет истории — нет аномалии: детектор не выдумывает отклонение на пустых данных."""
     found = detect_anomalies(
         book=book("40"), candles=[], event_days=None,
-        share_after=Decimal(5), sector_after=Decimal(10), thresholds=THRESHOLDS, horizon_minutes=5,
+        share_before=Decimal(3), share_after=Decimal(5), sector_after=Decimal(10), thresholds=THRESHOLDS, horizon_minutes=5,
     )
 
     assert found == ()

@@ -332,7 +332,7 @@ def to_response(
         all_warnings.append(WARNING_UPPER_BOUND)
     all_warnings.append("Доля сектора не рассчитана: сектор других позиций портфеля не получен.")
 
-    share_after, sector_after = _concentration(quantity, market, account)
+    share_before, share_after, sector_after = _concentration(quantity, market, account)
     margin_rub, sufficiency, margin_reason = _margin(quantity, market, account, side)
     event_days = days_until(
         [event.payment_date for event in account.dividends] + [event.at for event in account.bond_events],
@@ -344,6 +344,7 @@ def to_response(
         book=book,
         candles=market.candles_1m,
         event_days=event_days,
+        share_before=share_before,
         share_after=share_after,
         sector_after=sector_after,
         thresholds=thresholds,
@@ -442,18 +443,19 @@ def to_response(
 
 def _concentration(
     quantity: Decimal, market: MarketSnapshot, account: AccountSnapshot
-) -> tuple[Decimal | None, Decimal | None]:
+) -> tuple[Decimal | None, Decimal | None, Decimal | None]:
     liquid = account.margin.liquid_portfolio
     if liquid <= 0:
-        return None, None
+        return None, None, None
     position = account.portfolio.position_for(market.instrument.instrument_uid)
     if position is None:
         fallback = f"{market.instrument.ticker}_{market.instrument.class_code}"
         position = account.portfolio.position_for(fallback)
     existing = position.value if position is not None else Decimal(0)
     trade_value = quantity * market.instrument.lot_size * market.book.mid
+    share_before = existing / liquid * Decimal(100)
     share_after = (existing + trade_value) / liquid * Decimal(100)
-    return share_after, None
+    return share_before, share_after, None
 
 
 def _margin(

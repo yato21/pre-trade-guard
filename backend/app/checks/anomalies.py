@@ -194,13 +194,22 @@ def near_event_anomaly(event_days: int | None) -> Anomaly | None:
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: concentration_anomaly
 def concentration_anomaly(
-    share_after: Decimal,
+    share_before: Decimal | None,
+    share_after: Decimal | None,
     sector_after: Decimal | None,
     thresholds: Thresholds,
 ) -> Anomaly | None:
+    """Аномалия только если заявка сама переводит долю через порог.
+
+    Доля, которая была выше порога до заявки, — это состояние портфеля, а не событие заявки:
+    флаг концентрации о нём уже говорит, и расследовать нечего.
+    """
+    if share_before is None or share_after is None:
+        return None
+    before = float(share_before)
     share = float(share_after)
     threshold = float(thresholds.share_warning)
-    if share < threshold:
+    if not (before < threshold <= share):
         return None
     severity = SEVERITY_CRITICAL if share >= 2 * threshold else SEVERITY_WARNING
     sector_note = (
@@ -212,8 +221,8 @@ def concentration_anomaly(
         kind="concentration",
         severity=severity,
         message=(
-            f"Доля бумаги в портфеле после исполнения {share:.1f}% при пороге {threshold:.0f}%."
-            + sector_note
+            f"Заявка переводит долю бумаги через порог: было {before:.1f}%, станет {share:.1f}% "
+            f"при пороге {threshold:.0f}%." + sector_note
         ),
         actual=round(share, 2),
         threshold=round(threshold, 2),
@@ -224,8 +233,8 @@ def concentration_anomaly(
 # START_CONTRACT: detect_anomalies
 #   PURPOSE: Собрать все аномалии заявки в одном месте, без оценок и советов.
 #   INPUTS: { book: OrderBookView, candles: Sequence[Candle], event_days: int | None,
-#             share_after: Decimal, sector_after: Decimal, thresholds: Thresholds,
-#             horizon_minutes: int }
+#             share_before: Decimal | None, share_after: Decimal | None,
+#             sector_after: Decimal | None, thresholds: Thresholds, horizon_minutes: int }
 #   OUTPUTS: { tuple[Anomaly, ...] - аномалии в устойчивом порядке }
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: detect_anomalies
@@ -233,7 +242,8 @@ def detect_anomalies(
     book: OrderBookView,
     candles: Iterable[Candle],
     event_days: int | None,
-    share_after: Decimal,
+    share_before: Decimal | None,
+    share_after: Decimal | None,
     sector_after: Decimal | None,
     thresholds: Thresholds,
     horizon_minutes: int,
@@ -243,7 +253,7 @@ def detect_anomalies(
         spread_skew_anomaly(book, history),
         price_move_anomaly(history, horizon_minutes),
         near_event_anomaly(event_days),
-        concentration_anomaly(share_after, sector_after, thresholds),
+        concentration_anomaly(share_before, share_after, sector_after, thresholds),
     )
     return tuple(anomaly for anomaly in candidates if anomaly is not None)
 
