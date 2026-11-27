@@ -403,3 +403,67 @@ def test_parse_timeout_survives_garbage() -> None:
     assert parse_timeout("") == DEFAULT_TIMEOUT_SECONDS
     assert parse_timeout(None) == DEFAULT_TIMEOUT_SECONDS
     assert parse_timeout("-1") == DEFAULT_TIMEOUT_SECONDS
+
+
+# ── Проекция payload для модели: без повторов и без потери чисел ──
+
+SOURCES = [{"tool": f"invest_get_tool_{index}", "at": "2026-11-17T09:30:00+00:00", "cached": False}
+           for index in range(12)]
+FLAGGED = {
+    **PAYLOAD,
+    "contractVersion": 1,
+    "requestId": "00000000-1111-2222-3333-444444444444",
+    "latencyMs": 429,
+    "snapshotAt": "2026-11-17T09:30:00Z",
+    "sources": SOURCES,
+    "warnings": [],
+    "flags": [
+        {"id": flag_id, "severity": "warning", "values": [22.4], "message": "Сообщение флага.",
+         "sources": SOURCES, "estimated": False}
+        for flag_id in ("slippage", "concentration", "margin", "costs", "eligibility")
+    ],
+}
+
+
+def test_projection_drops_repeated_sources() -> None:
+    """Флаги теряют списки источников, вместо шести копий остаётся один список имён."""
+    from app.llm.orchestrator import project_payload
+
+    projected = project_payload(FLAGGED)
+
+    assert all("sources" not in flag for flag in projected["flags"])
+    assert projected["sourcesUsed"] == sorted(f"invest_get_tool_{index}" for index in range(12))
+    assert "sources" not in projected and "requestId" not in projected and "latencyMs" not in projected
+    assert projected["snapshotAt"] == FLAGGED["snapshotAt"], "время снимка модели нужно"
+
+
+def test_projection_keeps_every_number() -> None:
+    """Проекция не меняет набор чисел: проверка текста остаётся такой же строгой."""
+    from app.llm.orchestrator import numbers_in_payload, project_payload
+
+    assert numbers_in_payload(project_payload(FLAGGED)) == numbers_in_payload(FLAGGED)
+
+
+def test_projection_is_significantly_smaller() -> None:
+    """Экономия входа заметна: на пяти флагах со списками она больше половины."""
+    import json
+
+    from app.llm.orchestrator import project_payload
+
+    full = len(json.dumps(FLAGGED, ensure_ascii=False))
+    projected = len(json.dumps(project_payload(FLAGGED), ensure_ascii=False))
+
+    assert projected < full / 2, f"{projected} из {full}"
+
+
+@pytest.mark.asyncio
+async def test_model_receives_projection_not_repeated_lists() -> None:
+    """В сообщении модели нет повторённых списков источников: только имена инструментов."""
+    llm = FakeLLM(responses=[FakeLLMResponse(content="Текст карточки.")])
+
+    await run_narrative(llm, RecordingExecutor(), FLAGGED)
+
+    message = json.dumps(llm.recorded_calls(), ensure_ascii=False)
+    assert "sourcesUsed" in message, "модель должна видеть, какими инструментами получены данные"
+    assert '"at":' not in message, "метки времени источников модели не нужны"
+    assert message.count("invest_get_tool_0") <= 2, "список не должен повторяться во флагах"
