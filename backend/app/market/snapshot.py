@@ -308,15 +308,21 @@ async def load_instrument_static(
 ) -> "InstrumentStatic | None":
     primary = instrument_tool(class_code)
     fallback = "invest_get_share" if primary == "invest_get_bond" else "invest_get_bond"
+    first_error: MCPError | None = None
     for tool in (primary, fallback):
         view = BOND_VIEW if tool == "invest_get_bond" else SHARE_VIEW
         try:
             raw = await _call(client, tool, {**identity, **view}, sources)
-        except MCPError:
+        except MCPError as error:
+            # Отказ провайдера не равен «бумаги нет»: ошибку запоминаем и поднимем, если и второй
+            # инструмент не ответил. Иначе недоступность MCP выглядела бы как отсутствие инструмента.
+            first_error = first_error or error
             continue
         instrument = parse_instrument(raw) if raw else None
         if instrument is not None and instrument.ticker:
             return instrument
+    if first_error is not None:
+        raise first_error
     return None
 
 

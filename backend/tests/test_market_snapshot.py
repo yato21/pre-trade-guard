@@ -385,3 +385,19 @@ async def test_unknown_class_falls_back_to_bond_after_share_error() -> None:
 
     assert instrument is not None and instrument.ticker == "SU26243RMFS4"
     assert client.calls == ["invest_get_share", "invest_get_bond"]
+
+
+async def test_provider_failure_is_not_reported_as_missing_instrument() -> None:
+    """Отказ обоих инструментов поднимает ошибку MCP, а не превращается в «бумаги нет»."""
+    from app.market.snapshot import load_instrument_static
+    from app.mcp.client import MCPError
+
+    client = _StubMCP(answers={}, fail=frozenset({"invest_get_share", "invest_get_bond"}))
+    sources: list[Mapping[str, Any]] = []
+
+    with pytest.raises(MCPError) as error:
+        await load_instrument_static(
+            client, {"instrumentId": "SBER_TQBR", "idType": "INSTRUMENT_ID_TYPE_TICKER"}, "TQBR", sources
+        )
+
+    assert "Instrument" in str(error.value) or "MCP" in type(error.value).__name__
