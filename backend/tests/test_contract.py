@@ -197,3 +197,33 @@ def test_flag_message_is_optional() -> None:
     assert "message" not in schema["$defs"]["Flag"]["required"], "текст не в списке обязательных"
     message_type = schema["$defs"]["Flag"]["properties"]["message"]["type"]
     assert message_type == ["string", "null"]
+
+
+# ── C-019: контракт журнала действий ──
+
+
+def test_journal_schema_stays_within_supported_keywords() -> None:
+    """Схема журнала укладывается в поддерживаемое подмножество ключевых слов."""
+    used = _keywords(load("journal.schema.json"))
+
+    assert used <= SUPPORTED_KEYWORDS, f"схема использует неподдержанные ключевые слова: {used - SUPPORTED_KEYWORDS}"
+
+
+def test_journal_examples_match_schema() -> None:
+    """Примеры ответа журнала и сводки проходят схему."""
+    schema = load("journal.schema.json")
+
+    assert_valid(load("examples/journal-event.json"), schema)
+    assert_valid(load("examples/journal-summary.json"), schema)
+
+
+def test_journal_schema_rejects_broken_summary() -> None:
+    """Схема ловит расхождение: сводка без целостности и с чужой долей не проходит."""
+    schema = load("journal.schema.json")
+    summary = load("examples/journal-summary.json")
+    summary["changeShare"] = 140
+    del summary["integrity"]
+
+    errors = validate(summary, schema)
+
+    assert errors, "схема обязана заметить расхождение"

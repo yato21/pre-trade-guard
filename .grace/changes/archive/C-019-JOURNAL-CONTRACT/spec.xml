@@ -1,4 +1,4 @@
-<GraceChangeSpec graceVersion="4.0" status="approved">
+<GraceChangeSpec graceVersion="4.0" status="applied">
   <C-019-JOURNAL-CONTRACT>
     <Summary>
       Ответы журнала действий описываются машинной схемой в `backend/contract/` и проверяются так же,

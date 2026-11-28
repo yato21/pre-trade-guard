@@ -23,6 +23,8 @@
 #   JournalStore.read - прочитать события по порядку
 #   JournalStore.verify - проверить цепочку хешей
 #   JournalStore.verify_anchored - проверить цепочку и якорь (видит удаление хвоста)
+#   TAIL_WINDOW_LINES - сколько последних строк читается для сверки номеров
+#   instance_id - идентификатор процесса, который пишет события
 #   clean_value - очистить значение клиента перед записью
 #   safe_session - привести идентификатор сессии к безопасному виду
 #   utc_now - текущее время в UTC в формате ISO-8601
@@ -45,7 +47,9 @@ import hashlib
 import json
 import os
 import re
-from collections.abc import Iterable, Mapping, Sequence
+import socket
+from contextlib import contextmanager
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -66,6 +70,8 @@ MAX_KEY_LENGTH = 60
 MAX_VALUE_LENGTH = 300
 MAX_KEYS = 20
 MAX_EVENT_BYTES = 4096
+# Хвост, по которому восстанавливаются номера шагов при нескольких писателях.
+TAIL_WINDOW_LINES = 200
 HASH_LENGTH = 32
 ANCHOR_SUFFIX = ".head"
 
@@ -82,6 +88,21 @@ SESSION_PATTERN = re.compile(r"[A-Za-z0-9._:-]{1,64}")
 def utc_now() -> str:
     """Отметка времени в UTC: одинаковый вид в любом часовом поясе."""
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+# START_CONTRACT: instance_id
+#   PURPOSE: Идентификатор писателя: по нему видно, какой процесс записал событие.
+#   INPUTS: {}
+#   OUTPUTS: { str - хост и номер процесса }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: instance_id
+def instance_id() -> str:
+    """Хост и номер процесса: не персональные данные, но помогают разобрать журнал."""
+    try:
+        host = socket.gethostname()
+    except OSError:
+        host = "unknown"
+    return f"{host}:{os.getpid()}"[:60]
 
 
 # START_CONTRACT: clean_value
@@ -167,6 +188,29 @@ class JournalStore:
             return None
         try:
             self._load()
+            with self._locked():
+                return self._append_locked(
+                    step=step, action=action, before=before, after=after,
+                    session_id=session_id, correlation_id=correlation_id, event_id=event_id,
+                )
+        except (OSError, ValueError, TypeError) as error:
+            log.warning("journal_write_failed", path=str(self.path), error=str(error))
+            return None
+
+    def _append_locked(
+        self,
+        *,
+        step: str,
+        action: str,
+        before: Mapping[str, Any] | None,
+        after: Mapping[str, Any] | None,
+        session_id: str | None,
+        correlation_id: str | None,
+        event_id: str | None,
+    ) -> dict[str, Any] | None:
+        """Собрать и записать событие под блокировкой: состояние сверено с файлом и якорем."""
+        try:
+            self._sync_from_storage()
             session = safe_session(session_id) or safe_session(correlation_id) or "unknown"
             identity = clean_value(event_id)
             # Пространство имён — сессия: чужой eventId не может погасить чужое событие.
@@ -185,6 +229,7 @@ class JournalStore:
                 "step": step if step in STEP_NAMES else "unknown",
                 "action": clean_value(action),
                 "at": utc_now(),
+                "instance": instance_id(),
                 "before": _clean_params(before),
                 "after": _clean_params(after),
                 "prevHash": self._prev_hash,
@@ -261,6 +306,56 @@ class JournalStore:
                     "reason": "tail"}
         return {"ok": ok, "brokenAt": broken_at, "events": len(events), "anchored": True,
                 "reason": None if ok else "chain"}
+
+    @contextmanager
+    def _locked(self) -> Iterator[None]:
+        """Блокировка файла на одну запись: два процесса не разойдутся в цепочке."""
+        try:
+            import fcntl
+        except ImportError:  # pragma: no cover - платформа без flock
+            log.warning("journal_lock_unavailable", path=str(self.path))
+            yield
+            return
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        # Блокировка на отдельном файле: захват не создаёт пустой журнал.
+        lock_path = self.path.with_name(self.path.name + ".lock")
+        descriptor = os.open(lock_path, os.O_APPEND | os.O_CREAT | os.O_WRONLY, 0o600)
+        try:
+            fcntl.flock(descriptor, fcntl.LOCK_EX)
+            yield
+        finally:
+            fcntl.flock(descriptor, fcntl.LOCK_UN)
+            os.close(descriptor)
+
+    def _sync_from_storage(self) -> None:
+        """Под блокировкой привести состояние к файлу: хеш головы, число событий, номера сессий."""
+        anchor = self._read_anchor()
+        if anchor is not None:
+            head = str(anchor.get("head") or "")
+            if head:
+                self._prev_hash = head
+            count = anchor.get("events")
+            if isinstance(count, int) and count >= 0:
+                self._count = count
+        for event in self._tail_events():
+            session = safe_session(event.get("sessionId")) or "unknown"
+            self._seq[session] = max(self._seq.get(session, 0), self._int(event.get("seq")))
+            identity = str(event.get("eventId") or "")
+            if identity:
+                self._event_ids.add(f"{session}:{identity}")
+
+    def _tail_events(self, limit: int = TAIL_WINDOW_LINES) -> list[dict[str, Any]]:
+        """Последние события файла: нужны, чтобы увидеть записи других процессов."""
+        if not self.path.exists():
+            return []
+        lines = [line for line in self.path.read_text(encoding="utf-8").splitlines() if line.strip()]
+        tail: list[dict[str, Any]] = []
+        for line in lines[-limit:]:
+            try:
+                tail.append(json.loads(line))
+            except json.JSONDecodeError:
+                continue
+        return tail
 
     def _iter_lines(self, path: Path) -> Iterable[str]:
         if not path.exists():

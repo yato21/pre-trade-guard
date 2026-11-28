@@ -43,6 +43,7 @@ CSV_COLUMNS = (
     "correlationId",
     "before",
     "after",
+    "instance",
 )
 
 # Русский Excel ожидает точку с запятой, потому что запятая у него — десятичный разделитель.
@@ -107,6 +108,7 @@ def to_csv(events: Sequence[Mapping[str, Any]]) -> str:
                 guard_cell(event.get("correlationId", "")),
                 guard_cell(params_to_text(event.get("before"))),
                 guard_cell(params_to_text(event.get("after"))),
+                guard_cell(event.get("instance", "")),
             ]
         )
     return buffer.getvalue()

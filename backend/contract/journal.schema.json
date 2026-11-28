@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://t-invest.local/contract/journal.schema.json",
+  "title": "Журнал действий: ответ на запись события и сводка",
+  "description": "Ошибки журнала приходят тем же конвертом, что и остальной API (check.schema.json).",
+  "oneOf": [
+    { "$ref": "#/$defs/JournalEventResponse" },
+    { "$ref": "#/$defs/JournalSummary" }
+  ],
+  "$defs": {
+    "ClientStep": {
+      "type": "string",
+      "enum": ["alternative_applied", "status_seen"],
+      "description": "Шаг, который знает только интерфейс; серверные шаги пишет сервер"
+    },
+    "ParamValue": { "type": ["string", "number", "boolean", "null"] },
+    "Params": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/ParamValue" },
+      "description": "Плоские параметры шага: цена, количество, статус"
+    },
+    "JournalEventResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["recorded", "sessionId"],
+      "properties": {
+        "recorded": { "type": "boolean" },
+        "sessionId": { "type": "string", "minLength": 1 },
+        "seq": { "type": ["integer", "null"], "minimum": 1 },
+        "reason": {
+          "type": ["string", "null"],
+          "description": "Машинный код отказа: disabled, duplicate"
+        }
+      }
+    },
+    "JournalStepCounts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["check", "alternative_applied", "order_sent", "status_seen"],
+      "properties": {
+        "check": { "type": "integer", "minimum": 0 },
+        "alternative_applied": { "type": "integer", "minimum": 0 },
+        "order_sent": { "type": "integer", "minimum": 0 },
+        "status_seen": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "JournalIntegrity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ok", "brokenAt", "events", "anchored", "reason"],
+      "properties": {
+        "ok": { "type": "boolean" },
+        "brokenAt": { "type": ["integer", "null"], "minimum": 0 },
+        "events": { "type": "integer", "minimum": 0 },
+        "anchored": { "type": "boolean" },
+        "reason": { "type": ["string", "null"], "enum": [null, "chain", "tail"] }
+      }
+    },
+    "JournalSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sessions", "sessionsChanged", "sessionsWithOrder", "changeShare", "events", "steps", "note", "integrity"
+      ],
+      "properties": {
+        "sessions": { "type": "integer", "minimum": 0 },
+        "sessionsChanged": { "type": "integer", "minimum": 0 },
+        "sessionsWithOrder": { "type": "integer", "minimum": 0 },
+        "changeShare": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "events": { "type": "integer", "minimum": 0 },
+        "steps": { "$ref": "#/$defs/JournalStepCounts" },
+        "note": { "type": "string", "minLength": 1 },
+        "integrity": { "$ref": "#/$defs/JournalIntegrity" }
+      }
+    }
+  }
+}

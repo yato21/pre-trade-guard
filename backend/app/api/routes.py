@@ -17,6 +17,8 @@
 #   journal_export_enabled - выключена ли выгрузка журнала (по умолчанию выключена)
 #   journal_session - идентификатор сессии из заголовка
 #   record - записать событие журнала, не ломая ответ клиенту
+#   JOURNAL_SCHEMA - файл схемы контракта журнала
+#   validate_journal_response - проверить ответ журнала схемой
 #   journal_event - POST /journal/events: событие от клиента
 #   journal_export - GET /journal/export.csv: журнал таблицей
 #   journal_report - GET /journal/summary: сводка и целостность цепочки
@@ -105,6 +107,24 @@ def journal_store(app: Any) -> JournalStore | None:
     store = JournalStore(path=path, max_bytes=max_bytes, keep_files=keep_files)
     app.state.journal = store
     return store
+
+
+# Схема журнала: ответы проверяются так же, как ответы проверки и отправки.
+JOURNAL_SCHEMA = "journal.schema.json"
+
+
+# START_CONTRACT: validate_journal_response
+#   PURPOSE: Проверить ответ журнала схемой: расхождение должно падать у нас, а не уходить клиенту.
+#   INPUTS: { payload: Mapping - ответ маршрута журнала }
+#   OUTPUTS: { None - ответ соответствует схеме }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: validate_journal_response
+def validate_journal_response(payload: Mapping[str, Any]) -> None:
+    """Проверка ответа журнала схемой контракта."""
+    try:
+        validate_or_raise(dict(payload), load_schema(JOURNAL_SCHEMA))
+    except ContractViolation as error:
+        raise InternalFailure(f"Ответ журнала не соответствует схеме контракта: {error}") from error
 
 
 def journal_export_enabled(app: Any) -> bool:
@@ -328,7 +348,9 @@ async def journal_event(request: JournalEventRequest, http_request: Request) -> 
     session = journal_session(http_request) or "unknown"
     store = journal_store(http_request.app)
     if store is None:
-        return JournalEventResponse(recorded=False, sessionId=session, reason="disabled")
+        answer = JournalEventResponse(recorded=False, sessionId=session, reason="disabled")
+        validate_journal_response(answer.model_dump(by_alias=True, mode="json"))
+        return answer
     event = store.append(
         step=request.step,
         action=request.action,
@@ -338,8 +360,11 @@ async def journal_event(request: JournalEventRequest, http_request: Request) -> 
         event_id=request.event_id,
     )
     if event is None:
-        return JournalEventResponse(recorded=False, sessionId=session, reason="duplicate")
-    return JournalEventResponse(recorded=True, sessionId=event["sessionId"], seq=event["seq"])
+        answer = JournalEventResponse(recorded=False, sessionId=session, reason="duplicate")
+    else:
+        answer = JournalEventResponse(recorded=True, sessionId=event["sessionId"], seq=event["seq"])
+    validate_journal_response(answer.model_dump(by_alias=True, mode="json"))
+    return answer
 
 
 # START_CONTRACT: journal_export
@@ -384,6 +409,7 @@ async def journal_report(http_request: Request) -> Response:
         if store is not None
         else {"ok": True, "brokenAt": None, "events": 0, "anchored": False, "reason": None}
     )
+    validate_journal_response(result)
     return JSONResponse(content=result)
 
 
