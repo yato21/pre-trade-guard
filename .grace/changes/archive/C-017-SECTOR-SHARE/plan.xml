@@ -1,0 +1,209 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-017-SECTOR-SHARE>
+    <IntentSummary>
+      Собрать секторы бумажных позиций портфеля справочными вызовами с кешем на час, посчитать долю
+      сектора кодом, отдать её во флаге концентрации и снять предупреждение, когда расчёт получился.
+      Денежные позиции в расчёт не входят, отказ справочника виден как оценка. Контракт не меняется.
+    </IntentSummary>
+
+    <BaselineAssertions>
+      <MustExist>
+        <Value>.grace/changes/active/C-017-SECTOR-SHARE/spec.xml</Value>
+        <Value>.grace/changes/active/C-017-SECTOR-SHARE/design-context.xml</Value>
+        <Value>backend/app/account/snapshot.py</Value>
+        <Value>backend/app/service/check_service.py</Value>
+        <Value>backend/app/checks/flags.py</Value>
+        <Value>backend/app/checks/thresholds.py</Value>
+        <Value>backend/tests/test_account_snapshot.py</Value>
+        <Value>backend/tests/test_checks.py</Value>
+      </MustExist>
+      <MustContain>
+        <File>backend/app/service/check_service.py</File>
+        <Text>def _concentration</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/checks/flags.py</File>
+        <Text>sectorAfter</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/account/snapshot.py</File>
+        <Text>parse_sector</Text>
+      </MustContain>
+    </BaselineAssertions>
+
+    <TargetAssertions>
+      <MustVerify>
+        <Module>M-ACCOUNT-SNAPSHOT</Module>
+        <Module>M-CHECK-SERVICE</Module>
+        <Module>M-PRETRADE-CHECKS</Module>
+      </MustVerify>
+      <MustExist>
+        <Value>docs/decisions/0022-sector-share.md</Value>
+        <Value>docs/evidence/C-017.md</Value>
+        <Value>backend/artifacts/latency-c017.json</Value>
+        <Value>backend/artifacts/sector-share-c017.json</Value>
+      </MustExist>
+      <MustContain>
+        <File>backend/app/account/snapshot.py</File>
+        <Text>sector_for</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/account/snapshot.py</File>
+        <Text>is_money_position</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/service/check_service.py</File>
+        <Text>sector_after</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/config.py</File>
+        <Text>sector_lookup_limit</Text>
+      </MustContain>
+      <MustContain>
+        <File>docs/decisions/0022-sector-share.md</File>
+        <Text>справочные</Text>
+      </MustContain>
+      <MustContain>
+        <File>docs/evidence/C-017.md</File>
+        <Text>SBER</Text>
+      </MustContain>
+      <MustPassCommand>
+        <Command budgetSeconds="900">cd backend &amp;&amp; pytest -q</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="600">cd frontend &amp;&amp; npx vitest run</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="600">cd frontend &amp;&amp; npx tsc -p tsconfig.json</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+
+    <DurableScope>
+      <VerificationAnchors>
+        <V-M-ACCOUNT-SNAPSHOT />
+        <V-M-CHECK-SERVICE />
+        <V-M-PRETRADE-CHECKS />
+      </VerificationAnchors>
+    </DurableScope>
+
+    <ObservedWriteScope>
+      <File>backend/app/account/snapshot.py</File>
+      <File>backend/app/service/check_service.py</File>
+      <File>backend/app/checks/flags.py</File>
+      <File>backend/app/checks/thresholds.py</File>
+      <File>backend/app/config.py</File>
+      <File>backend/tests/test_account_snapshot.py</File>
+      <File>backend/tests/test_checks.py</File>
+      <File>backend/tests/test_api.py</File>
+      <File>backend/artifacts/latency-c017.json</File>
+      <File>backend/artifacts/sector-share-c017.json</File>
+      <File>docs/decisions/0022-sector-share.md</File>
+      <File>docs/evidence/C-017.md</File>
+      <File>docs/state.md</File>
+      <File>docs/roadmap.md</File>
+      <File>docs/board.md</File>
+      <File>docs/ops.md</File>
+      <File>.grace/verification/main.xml</File>
+    </ObservedWriteScope>
+
+    <ImplementationPlan>
+      <T-001>
+        <Title>
+          Секторы бумажных позиций в снимке счёта: признак денежной позиции, справочная цепочка
+          бумага → актив → бренд с кешем и пределом вызовов, признак неполных секторов
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Денежные позиции (тикер и режим торгов валюты) не попадают в список бумажных, а
+            остальные получают сектор из справочника.
+          </Criterion>
+          <Criterion>
+            Число справочных вызовов на снимок ограничено настройкой; при превышении секторы
+            считаются неполными, а не запрашиваются дальше.
+          </Criterion>
+          <Criterion>
+            Отказ справочника не поднимает исключение: позиция остаётся без сектора, снимок
+            помечается как неполный.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_account_snapshot.py</Command>
+        </Verification>
+      </T-001>
+
+      <T-002>
+        <Title>
+          Расчёт доли сектора в проверке и во флаге концентрации: сумма позиций того же сектора плюс
+          заявка, оценка при неполных данных, снятие предупреждения при успехе
+        </Title>
+        <DependsOn>T-001</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Доля сектора считается кодом и попадает во флаг концентрации вместе с долей бумаги;
+            текст называет сектор, значение и порог.
+          </Criterion>
+          <Criterion>
+            Предупреждение о несчитанном секторе исчезает, когда расчёт получился, и остаётся, когда
+            секторы неполные; во втором случае флаг помечен оценкой.
+          </Criterion>
+          <Criterion>
+            Пустой портфель даёт долю сектора от одной заявки, а не отсутствие значения.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_checks.py tests/test_api.py</Command>
+        </Verification>
+      </T-002>
+
+      <T-003>
+        <Title>
+          Тесты: деньги исключены, сектор посчитан, неполные секторы дают оценку и предупреждение,
+          предел вызовов соблюдён, контракт не изменён
+        </Title>
+        <DependsOn>T-002</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Тест на портфеле с крупной валютной позицией показывает, что она не влияет на долю
+            сектора.
+          </Criterion>
+          <Criterion>
+            Тест на недоступном справочнике показывает оценку и сохранённое предупреждение; тест на
+            пределе вызовов считает обращения к клиенту.
+          </Criterion>
+          <Criterion>
+            Примеры и ответы контракта остаются валидными: изменение контракта не требуется.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_account_snapshot.py tests/test_checks.py tests/test_contract.py</Command>
+        </Verification>
+      </T-003>
+
+      <T-004>
+        <Title>
+          Замер холодного и тёплого расчёта, живой прогон в торговую сессию, ADR-0022, доказательство
+          и документы
+        </Title>
+        <DependsOn>T-003</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Артефакт замера показывает стоимость холодного и тёплого расчёта и число справочных
+            вызовов; вывод о влиянии на время ответа записан.
+          </Criterion>
+          <Criterion>
+            Живой прогон заявки показывает долю сектора в карточке; при закрытой сессии прогон
+            отмечен как непроведённый и записан план на торговые часы.
+          </Criterion>
+          <Criterion>
+            ADR, доказательство, состояние, дорожная карта, доска и сценарии верификации отражают
+            результат.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q</Command>
+        </Verification>
+      </T-004>
+    </ImplementationPlan>
+  </C-017-SECTOR-SHARE>
+</GraceChangePlan>

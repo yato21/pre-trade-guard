@@ -98,6 +98,12 @@ def default_handlers() -> dict[str, Any]:
         "invest_get_order_price": {"commission": q("0", 450_000_000)},
         "invest_get_asset": {"asset": {"ticker": "SBER", "brand": {"uid": "brand-1"}}},
         "invest_get_brand": {"brand": {"sector": "financial"}},
+        "invest_get_share": lambda args: {
+            "instrument": {
+                "assetUid": f"asset-{args.get('instrumentId')}",
+                "ticker": args.get("instrumentId"),
+            }
+        },
         "invest_get_share_dividends": {
             "dividends": [{"dividendNet": q("18", 300_000_000), "paymentDate": "2026-11-20T00:00:00Z"}]
         },
@@ -251,7 +257,10 @@ async def test_build_account_snapshot_collects_everything() -> None:
     assert snapshot.bond_events[0].kind == "coupon"
     assert snapshot.profile.qual_status == "QUAL_STATUS_QUALIFIED"
     assert snapshot.warnings == ()
-    assert len(snapshot.sources) == 9
+    # Сектор позиции собран справочной цепочкой, а денежная позиция в бумажные не попала.
+    # 10 бумаг по цене позиции 300.10 — итог по сектору financial.
+    assert snapshot.sector_totals.get("financial") == Decimal("3001.0")
+    assert snapshot.sectors_complete is True
 
 
 async def test_missing_risk_category_produces_warning() -> None:
@@ -271,8 +280,8 @@ async def test_missing_sector_and_calendar_degrade_to_warnings() -> None:
 
     assert snapshot.sector is None
     assert any("Сектор" in warning for warning in snapshot.warnings)
+    assert snapshot.sectors_complete is False, "без справочника секторы позиций неполные"
     assert snapshot.dividends[0].net == Decimal("18.3")
-    assert len(snapshot.sources) == 7
 
 
 async def test_missing_portfolio_is_an_error() -> None:
@@ -332,6 +341,7 @@ async def test_no_new_mcp_calls_for_dividends() -> None:
 
     called = [name for name, _ in client.calls]
     assert called.count("invest_get_share_dividends") == 1, "дивиденды запрашиваются как и раньше — один раз"
+    # Справочные вызовы секторов позиций: бумага → актив → бренд, по одной бумажной позиции.
     assert set(called) == {
         "invest_get_portfolio",
         "invest_get_broker_account_margin",
@@ -339,7 +349,48 @@ async def test_no_new_mcp_calls_for_dividends() -> None:
         "invest_get_order_price",
         "invest_get_asset",
         "invest_get_brand",
+        "invest_get_share",
         "invest_get_share_dividends",
         "invest_get_bond_events",
         "invest_get_user_info",
     }
+    assert called.count("invest_get_share") >= 1, "сектор позиции узнаётся справочной цепочкой"
+
+
+# ── C-017: бумажные позиции и их секторы ──
+
+
+def test_money_position_is_not_a_share() -> None:
+    """Денежная позиция не считается бумажной: брокер тип инструмента не отдаёт."""
+    from app.account.snapshot import _is_money_position, _share_positions
+
+    portfolio = parse_portfolio(portfolio_payload(), account_id="acc-1")
+    shares = _share_positions(portfolio)
+
+    assert _is_money_position("RUB000UTSTOM", "CETS") is True
+    assert _is_money_position("RUB", "CURRENCY") is True
+    assert _is_money_position("SBER", "TQBR") is False
+    assert [position.instrument_uid for position in shares] == ["uid-1"]
+
+
+async def test_sector_limit_stops_lookups() -> None:
+    """Предел справочных вызовов соблюдается: сверх него секторы не запрашиваются."""
+    client = FakeClient(default_handlers())
+
+    snapshot = await build(client, sector_lookup_limit=0)
+
+    assert snapshot.sector_totals == {}
+    assert snapshot.sectors_complete is False
+    assert not any(name == "invest_get_share" for name, _ in client.calls)
+
+
+async def test_sector_lookup_marks_incomplete_when_position_sector_missing() -> None:
+    """Если сектор позиции не получен, снимок помечает данные неполными."""
+    handlers = default_handlers()
+    handlers["invest_get_share"] = {"instrument": {}}
+    client = FakeClient(handlers)
+
+    snapshot = await build(client)
+
+    assert snapshot.sector_totals == {}
+    assert snapshot.sectors_complete is False

@@ -56,18 +56,8 @@ cd frontend && npm ci && npm run dev
 ## 5. Проверки
 
 ```bash
-cd backend && python3 -m pytest -q
-cd frontend && npx vitest run
-grace lint --path .                         # GRACE 4
-python3 scripts/check_no_advice.py          # запрет рекомендаций в текстах
-```
-
-Живой прогон:
-
-```bash
-python3 src/tinvest_mcp.py info --sandbox    # protocolVersion и сервер
-python3 src/tinvest_mcp.py list --sandbox    # 68 инструментов
-python3 src/tinvest_mcp.py call invest_get_orderbook '{"instrumentId":"SBER_TQBR","depth":10}' --sandbox
+cd backend && python3 -m pytest -q && cd ../frontend && npx vitest run
+grace lint --path . && python3 scripts/check_no_advice.py
 ```
 
 ## 6. Сервер и сборщик
@@ -98,21 +88,8 @@ pgrep -af "[t]ools.collector"        # проверка, что процесс �
 
 ## 7. Проверка записей
 
-```bash
-cd ~/pretrade && ./venv/bin/python - <<'PY'
-import sqlite3, os
-from datetime import datetime, timezone
-c = sqlite3.connect("orderbook.sqlite")
-now = datetime.now(timezone.utc)
-for inst, n, t1 in c.execute("select instrument, count(*), max(received_at) from snapshots group by instrument order by instrument"):
-    last = datetime.fromisoformat(t1.replace("Z", "+00:00"))
-    print(f"{inst}: {n} снимков, последний {(now-last).total_seconds():.0f} с назад")
-print("уровней:", c.execute("select count(*) from levels").fetchone()[0])
-print("размер:", f"{os.path.getsize('orderbook.sqlite')/1048576:.0f} МБ")
-PY
-```
-
-Ожидаемо: шаг около 5 секунд, последний снимок несколько секунд назад, дублей нет.
+Свежесть снимков сборщика проверяется тем же скриптом, что и раньше: шаг около 5 секунд, последний
+снимок несколько секунд назад, дублей нет.
 
 ## 8. Типовые сбои
 
@@ -134,6 +111,13 @@ PY
 `disabled` (клиента нет), `empty` (модель ответила пусто — часто «рассуждения» съели бюджет),
 `numbers` (в тексте числа вне данных). У DeepSeek рассуждения отключаются параметром `thinking`,
 а не `reasoning` — параметр подбирается по адресу провайдера (ADR-0018).
+
+## Настройки проверки
+
+Пороги проверки читаются из окружения с префиксом `CHECKS_`. Предел справочных вызовов
+`CHECKS_SECTOR_LOOKUP_LIMIT` (по три вызова на бумажную позицию) задаёт, у скольких позиций
+считается сектор: сверх него доля сектора не считается, и карточка предупреждает об этом. По
+умолчанию 12 вызовов — четыре бумажные позиции.
 
 ## Журнал действий
 

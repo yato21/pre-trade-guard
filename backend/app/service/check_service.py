@@ -175,6 +175,7 @@ class CheckService:
                         price=Decimal(request.price or "0"),
                         risk_level_code="",
                         asset_uid=instrument.asset_uid,
+                        sector_lookup_limit=thresholds.sector_lookup_limit,
                     ),
                 ),
                 timeout=self.total_timeout_seconds,
@@ -400,9 +401,9 @@ def to_response(
     else:
         all_warnings.append(WARNING_UPPER_BOUND)
     share_before, share_after, sector_after = _concentration(quantity, market, account)
-    if sector_after is None and account.portfolio.positions:
-        # Предупреждаем только когда есть что суммировать: без позиций сектор не при чём.
-        all_warnings.append("Доля сектора не рассчитана: сектор других позиций портфеля не получен.")
+    if sector_after is None and not account.sectors_complete:
+        # Предупреждаем, только когда суммировать было что: пустой портфель — не ошибка.
+        all_warnings.append("Доля сектора не рассчитана: секторы бумажных позиций не получены.")
     margin_rub, sufficiency, margin_reason = _margin(quantity, market, account, side)
     event_days = days_until(
         [event.payment_date for event in account.dividends] + [event.at for event in account.bond_events],
@@ -528,7 +529,28 @@ def _concentration(
     trade_value = quantity * market.instrument.lot_size * market.book.mid
     share_before = existing / liquid * Decimal(100)
     share_after = (existing + trade_value) / liquid * Decimal(100)
-    return share_before, share_after, None
+    return share_before, share_after, _sector_share(market, account, trade_value, liquid)
+
+
+# START_CONTRACT: _sector_share
+#   PURPOSE: Посчитать долю сектора после сделки: позиции того же сектора плюс заявка.
+#   INPUTS: { market: MarketSnapshot - снимок рынка, account: AccountSnapshot - снимок счёта,
+#             trade_value: Decimal - стоимость заявки, liquid: Decimal - ликвидная часть портфеля }
+#   OUTPUTS: { Decimal | None - доля сектора в процентах или None, если данных не хватает }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: _sector_share
+def _sector_share(
+    market: MarketSnapshot,
+    account: AccountSnapshot,
+    trade_value: Decimal,
+    liquid: Decimal,
+) -> Decimal | None:
+    """Доля сектора: бумажные позиции того же сектора плюс стоимость заявки."""
+    if not account.sector or not account.sectors_complete:
+        return None
+    # Суммы по секторам считает снимок счёта; здесь только арифметика доли.
+    same_sector = account.sector_totals.get(account.sector, Decimal(0))
+    return (same_sector + trade_value) / liquid * Decimal(100)
 
 
 def _margin(

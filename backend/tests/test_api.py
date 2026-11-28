@@ -88,6 +88,7 @@ def handlers() -> dict[str, Any]:
             "ticker": "SBER",
             "classCode": "TQBR",
             "instrumentUid": "uid-1",
+            "assetUid": "asset-1",
             "lot": 10,
             "minPriceIncrement": {"units": "0", "nano": 10_000_000},
             "currency": "rub",
@@ -137,7 +138,7 @@ def handlers() -> dict[str, Any]:
             ]
         },
         "invest_get_order_price": {"commission": q("0", 450_000_000)},
-        "invest_get_asset": {"asset": {"ticker": "SBER"}},
+        "invest_get_asset": {"asset": {"ticker": "SBER", "brand": {"uid": "brand-1"}}},
         "invest_get_brand": {"brand": {"sector": "financial"}},
         "invest_get_dividends": {"dividends": []},
         "invest_get_bond_events": {"events": []},
@@ -615,3 +616,84 @@ async def test_cors_allows_configured_origin(fake: FakeClient) -> None:
 
     assert response.status_code == 200
     assert response.headers.get("access-control-allow-origin") == "http://localhost:5173"
+
+
+# ── C-017: доля сектора ──
+
+
+async def test_sector_share_counts_same_sector_positions(app_with) -> None:
+    """Доля сектора складывает позиции того же сектора, а не только саму бумагу."""
+    payloads = handlers()
+    payloads["invest_get_portfolio"]["positions"].append({
+        "instrumentUid": "uid-2",
+        "ticker": "VTBR",
+        "classCode": "TQBR",
+        "quantity": q("100"),
+        "currentPrice": q("100"),
+        "instrumentType": "share",
+    })
+    app = create_app()
+    app.state.check_service = CheckService(
+        client=FakeClient(payloads),
+        today=date(2026, 11, 17),
+        clock=lambda: 0.0,
+        id_factory=lambda: uuid.UUID("7f1c2c9e-1a44-4b8e-9f3f-2d5a1c0b9e11"),
+    )
+
+    response = await post_path(app, "/v1/check", request_body())
+
+    flags = {flag["id"]: flag for flag in response.json()["flags"]}
+    concentration = flags["concentration"]
+    assert "sectorAfter" in concentration["values"], "доля сектора посчитана"
+    assert concentration["values"]["sectorAfter"] > concentration["values"]["shareAfter"], (
+        "доля сектора включает вторую бумагу того же сектора"
+    )
+    assert "сектор" in concentration["message"].lower()
+    assert not any("сектор" in warning.lower() and "не рассчитан" in warning.lower()
+                   for warning in response.json()["warnings"])
+
+
+async def test_sector_share_absent_when_lookup_incomplete(app_with) -> None:
+    """Если сектор позиции не получен, доля сектора не считается и видно предупреждение."""
+    payloads = handlers()
+    # Статика бумаги приходит как обычно, но без идентификатора актива: цепочка сектора обрывается.
+    payloads["invest_get_share"] = {
+        key: value for key, value in payloads["invest_get_share"].items() if key != "assetUid"
+    }
+    app = create_app()
+    app.state.check_service = CheckService(
+        client=FakeClient(payloads),
+        today=date(2026, 11, 17),
+        clock=lambda: 0.0,
+        id_factory=lambda: uuid.UUID("7f1c2c9e-1a44-4b8e-9f3f-2d5a1c0b9e11"),
+    )
+
+    response = await post_path(app, "/v1/check", request_body())
+
+    flags = {flag["id"]: flag for flag in response.json()["flags"]}
+    assert "sectorAfter" not in flags["concentration"]["values"]
+    assert any("сектор" in warning.lower() for warning in response.json()["warnings"])
+
+
+async def test_money_position_does_not_change_sector_share(app_with) -> None:
+    """Крупная валютная позиция не влияет на долю сектора."""
+    payloads = handlers()
+    payloads["invest_get_portfolio"]["positions"].append({
+        "instrumentUid": "uid-cash", "ticker": "RUB000UTSTOM", "classCode": "CETS",
+        "quantity": q("-5000000"), "currentPrice": q("1"), "instrumentType": "currency",
+    })
+    app = create_app()
+    app.state.check_service = CheckService(
+        client=FakeClient(payloads),
+        today=date(2026, 11, 17),
+        clock=lambda: 0.0,
+        id_factory=lambda: uuid.UUID("7f1c2c9e-1a44-4b8e-9f3f-2d5a1c0b9e11"),
+    )
+
+    response = await post_path(app, "/v1/check", request_body())
+
+    flags = {flag["id"]: flag for flag in response.json()["flags"]}
+    concentration = flags["concentration"]
+    assert concentration["values"]["sectorAfter"] == concentration["values"]["shareAfter"], (
+        "кроме бумаги заявки в том же секторе позиций нет"
+    )
