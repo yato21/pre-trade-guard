@@ -38,12 +38,16 @@ from app.account.snapshot import (
     AccountError,
     AccountSnapshot,
     build_account_snapshot,
+    days_before,
     days_until,
+    nearest_dividend,
     parse_profile,
 )
 from app.api.schemas import (
     Alternative as AlternativeModel,
     AnomalyRecord,
+    DividendFacts,
+    DividendRecord,
     AsIsExecution,
     BookView,
     CheckRequest,
@@ -323,6 +327,31 @@ def to_response(
     quantity = Decimal(request.quantity)
     side = request.direction
     book = market.book
+    # Дивидендные факты: ближайший будущий дивиденд, если данные вообще получены.
+    nearest = nearest_dividend(account.dividends, today) if account.dividends_checked else None
+    dividend_facts = DividendFacts(
+        checked=account.dividends_checked,
+        nearest=(
+            DividendRecord(
+                lastBuyDate=nearest.last_buy_date.isoformat() if nearest.last_buy_date else None,
+                recordDate=nearest.record_date.isoformat() if nearest.record_date else None,
+                paymentDate=nearest.payment_date.isoformat() if nearest.payment_date else None,
+                declaredDate=nearest.declared_date.isoformat() if nearest.declared_date else None,
+                amountPerShare=format_money(nearest.net) if nearest.net is not None else None,
+                currency=nearest.currency,
+                yieldPercent=(
+                    f"{nearest.dividend_yield:.2f}" if nearest.dividend_yield is not None else None
+                ),
+                regularity=nearest.regularity,
+                daysToLastBuy=days_before(nearest.last_buy_date, today),
+                daysToRecord=days_before(nearest.record_date, today),
+                daysToPayment=days_before(nearest.payment_date, today),
+                estimated=nearest.net is None or nearest.dividend_yield is None,
+            )
+            if nearest is not None
+            else None
+        ),
+    )
     tick = market.instrument.tick_size
 
     sigma_d = market.daily.sigma_d if market.daily is not None else None
@@ -389,6 +418,8 @@ def to_response(
         sector_after=sector_after,
         thresholds=thresholds,
         horizon_minutes=request.horizon_minutes,
+        dividend=nearest_dividend(account.dividends, today) if account.dividends_checked else None,
+        today=today,
     )
 
     flags = build_flags(
@@ -477,6 +508,7 @@ def to_response(
         ],
         sources=[SourceRecord(**dict(entry)) for entry in sources],
         warnings=all_warnings,
+        dividends=dividend_facts,
         anomalies=[AnomalyRecord(**anomaly.to_payload()) for anomaly in anomalies],
     )
 

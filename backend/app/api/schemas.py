@@ -31,6 +31,8 @@
 #   InvestigationResponse - ответ расследования: аномалии, факты, текст и деградация
 #   CheckResponse - полный ответ контракта
 #   AnomalyRecord - аномалия заявки: вид, важность, значения и окно
+#   DividendRecord - ближайший дивиденд фактами: даты, сумма, доходность, дни
+#   DividendFacts - дивидендный блок: проверено ли и что найдено
 #   ErrorDetail - тело ошибки с кодом
 #   ErrorEnvelope - конверт ошибки
 #   format_money - деньги в строку с округлением half-up на границе сериализации
@@ -211,6 +213,30 @@ class Flag(ContractModel):
     estimated: bool
 
 
+class DividendRecord(ContractModel):
+    """Ближайший дивиденд фактами: даты, сумма на акцию, доходность и дни до дат."""
+
+    last_buy_date: str | None = Field(alias="lastBuyDate", default=None)
+    record_date: str | None = Field(alias="recordDate", default=None)
+    payment_date: str | None = Field(alias="paymentDate", default=None)
+    declared_date: str | None = Field(alias="declaredDate", default=None)
+    amount_per_share: str | None = Field(alias="amountPerShare", default=None)
+    currency: str | None = None
+    yield_percent: str | None = Field(alias="yieldPercent", default=None)
+    regularity: str | None = None
+    days_to_last_buy: int | None = Field(alias="daysToLastBuy", default=None)
+    days_to_record: int | None = Field(alias="daysToRecord", default=None)
+    days_to_payment: int | None = Field(alias="daysToPayment", default=None)
+    estimated: bool = False
+
+
+class DividendFacts(ContractModel):
+    """Дивидендный блок: проверяли ли данные и что нашли."""
+
+    checked: bool
+    nearest: DividendRecord | None = None
+
+
 class InvestigationFact(ContractModel):
     """Доказательство из расследования: инструмент, время, аргументы и краткое описание."""
 
@@ -280,6 +306,7 @@ class CheckResponse(ContractModel):
     sources: list[SourceRecord]
     warnings: list[str]
     anomalies: list[AnomalyRecord] = Field(default_factory=list)
+    dividends: DividendFacts = Field(default_factory=lambda: DividendFacts(checked=False))
 
     @model_validator(mode="after")
     def _five_distinct_flags(self) -> "CheckResponse":

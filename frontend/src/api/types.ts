@@ -144,6 +144,27 @@ export interface InvestigationResponse {
   elapsedMs?: number | null;
 }
 
+export interface DividendRecord {
+  lastBuyDate?: string | null;
+  recordDate?: string | null;
+  paymentDate?: string | null;
+  declaredDate?: string | null;
+  amountPerShare?: string | null;
+  currency?: string | null;
+  yieldPercent?: string | null;
+  regularity?: string | null;
+  daysToLastBuy?: number | null;
+  daysToRecord?: number | null;
+  daysToPayment?: number | null;
+  estimated?: boolean;
+}
+
+export interface DividendFacts {
+  /** Ложь, когда данные о дивидендах не получены: показываем «не проверено». */
+  checked: boolean;
+  nearest?: DividendRecord | null;
+}
+
 export interface CheckResponse {
   contractVersion: number;
   requestId: string;
@@ -158,6 +179,7 @@ export interface CheckResponse {
   sources: SourceRef[];
   warnings: string[];
   anomalies: AnomalyRecord[];
+  dividends?: DividendFacts;
 }
 
 export interface OrderRequest {

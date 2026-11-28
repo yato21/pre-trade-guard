@@ -146,3 +146,74 @@ async def test_calibration_artifact_has_shape_and_thresholds() -> None:
     assert set(artifact["byKind"]) <= {"spread_skew", "price_move", "near_event", "concentration"}
     assert artifact["thresholds"]["spreadSkewFactor"] == 2.0
     assert all("anomalies" in row for row in artifact["rows"])
+
+
+# ── C-016: дивиденд как повод ──
+
+
+def test_dividend_within_window_is_an_anomaly_with_facts() -> None:
+    """Дивиденд в окне даёт повод с датами, суммой и доходностью, без прогноза."""
+    from datetime import date, timedelta
+    from decimal import Decimal as D
+
+    from app.account.snapshot import DividendEvent
+    from app.checks.anomalies import dividend_anomaly
+
+    today = date(2026, 11, 28)
+    dividend = DividendEvent(
+        payment_date=today + timedelta(days=25),
+        net=D("535.00"),
+        last_buy_date=today + timedelta(days=10),
+        record_date=today + timedelta(days=11),
+        dividend_yield=D("5.12"),
+        currency="rub",
+    )
+
+    found = dividend_anomaly(dividend, today, THRESHOLDS)
+
+    assert found is not None
+    assert found.kind == "near_event" and found.actual == 10
+    assert "Последний день покупки с дивидендом через 10 дн." in found.message
+    assert "535.00 ₽ на акцию" in found.message and "5.12%" in found.message
+    assert "прогноз" not in found.message.lower()
+
+
+def test_dividend_outside_window_is_not_an_anomaly() -> None:
+    """Дивиденд за окном поводом не считается."""
+    from datetime import date, timedelta
+    from decimal import Decimal as D
+
+    from app.account.snapshot import DividendEvent
+    from app.checks.anomalies import dividend_anomaly
+
+    today = date(2026, 11, 28)
+    dividend = DividendEvent(
+        payment_date=today + timedelta(days=60),
+        net=D("10"),
+        last_buy_date=today + timedelta(days=30),
+        record_date=today + timedelta(days=31),
+    )
+
+    assert dividend_anomaly(dividend, today, THRESHOLDS) is None
+
+
+def test_dividend_replaces_generic_event_trigger() -> None:
+    """Когда есть дивиденд, повод описывает его, а не безымянное событие."""
+    from datetime import date, timedelta
+    from decimal import Decimal as D
+
+    from app.account.snapshot import DividendEvent
+
+    today = date(2026, 11, 28)
+    dividend = DividendEvent(payment_date=today + timedelta(days=9), net=D("12"),
+                             last_buy_date=today + timedelta(days=4), record_date=today + timedelta(days=5))
+
+    found = detect_anomalies(
+        book=book("1.0"), candles=candles(), event_days=9,
+        share_before=Decimal(3), share_after=Decimal(5), sector_after=Decimal(10),
+        thresholds=THRESHOLDS, horizon_minutes=5, dividend=dividend, today=today,
+    )
+
+    events = [anomaly for anomaly in found if anomaly.kind == "near_event"]
+    assert len(events) == 1, "повод должен быть один"
+    assert "дивиденд" in events[0].message.lower()

@@ -203,5 +203,22 @@
       "threshold": 31.0,
       "window": "60 минутных свечей"
     }
-  ]
+  ],
+  "dividends": {
+    "checked": true,
+    "nearest": {
+      "lastBuyDate": "2026-12-08",
+      "recordDate": "2026-12-09",
+      "paymentDate": "2026-12-23",
+      "declaredDate": "2026-11-21",
+      "amountPerShare": "535.00",
+      "currency": "rub",
+      "yieldPercent": "5.12",
+      "regularity": "Annual",
+      "daysToLastBuy": 10,
+      "daysToRecord": 11,
+      "daysToPayment": 25,
+      "estimated": false
+    }
+  }
 }

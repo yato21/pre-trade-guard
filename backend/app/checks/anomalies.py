@@ -18,6 +18,7 @@
 #   price_move_anomaly - нетипичное движение цены за горизонт
 #   near_event_anomaly - близкое событие по бумаге
 #   concentration_anomaly - концентрация выше порога
+#   dividend_anomaly - дивиденд в пределах окна как повод
 #   detect_anomalies - найти аномалии по данным проверки
 #   anomaly_records - записи аномалий для ответа контракта
 # END_MODULE_MAP
@@ -37,6 +38,10 @@ from typing import Any, Iterable, Mapping, Sequence
 
 from app.checks.thresholds import Thresholds
 from app.market.snapshot import Candle, OrderBookView
+
+from datetime import date
+
+from app.account.snapshot import DividendEvent
 
 BPS = Decimal(10000)
 
@@ -192,6 +197,46 @@ def near_event_anomaly(event_days: int | None, thresholds: Thresholds) -> Anomal
     )
 
 
+# START_CONTRACT: dividend_anomaly
+#   PURPOSE: Заметить дивиденд, до которого клиент ещё успевает купить: последний день покупки
+#     или отсечка попадает в окно. Показываем даты и сумму, но не прогнозируем разрыв.
+#   INPUTS: { dividend: DividendEvent - ближайший дивиденд, today: date - дата проверки,
+#             thresholds: Thresholds }
+#   OUTPUTS: { Anomaly | None - аномалия или None }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: dividend_anomaly
+def dividend_anomaly(
+    dividend: DividendEvent,
+    today: date,
+    thresholds: Thresholds,
+) -> Anomaly | None:
+    key = dividend.last_buy_date or dividend.record_date
+    if key is None:
+        return None
+    days = (key - today).days
+    window = thresholds.anomaly_dividend_window_days
+    if days < 0 or days > window:
+        return None
+    severity = SEVERITY_WARNING if days <= 3 else SEVERITY_INFO
+    parts = [f"Последний день покупки с дивидендом через {days} дн."]
+    if dividend.record_date is not None:
+        parts.append(f"отсечка {dividend.record_date.isoformat()}")
+    if dividend.payment_date is not None:
+        parts.append(f"выплата {dividend.payment_date.isoformat()}")
+    if dividend.net is not None:
+        parts.append(f"{dividend.net} ₽ на акцию")
+    if dividend.dividend_yield is not None:
+        parts.append(f"доходность {dividend.dividend_yield:.2f}%")
+    return Anomaly(
+        kind="near_event",
+        severity=severity,
+        message="; ".join(parts) + ".",
+        actual=float(days),
+        threshold=float(window),
+        window=f"{window} календарных дней",
+    )
+
+
 # START_CONTRACT: concentration_anomaly
 #   PURPOSE: Заметить концентрацию выше порога: повод объяснить, из чего сложилась доля.
 #   INPUTS: { share_after: Decimal, sector_after: Decimal, thresholds: Thresholds }
@@ -252,12 +297,22 @@ def detect_anomalies(
     sector_after: Decimal | None,
     thresholds: Thresholds,
     horizon_minutes: int,
+    dividend: DividendEvent | None = None,
+    today: date | None = None,
 ) -> tuple[Anomaly, ...]:
     history = list(candles)
+    # Дивиденд даёт более точный повод, чем общая дата события: с датами, суммой и доходностью.
+    event_anomaly = (
+        dividend_anomaly(dividend, today, thresholds)
+        if dividend is not None and today is not None
+        else None
+    )
+    if event_anomaly is None:
+        event_anomaly = near_event_anomaly(event_days, thresholds)
     candidates = (
         spread_skew_anomaly(book, history, thresholds),
         price_move_anomaly(history, horizon_minutes, thresholds),
-        near_event_anomaly(event_days, thresholds),
+        event_anomaly,
         concentration_anomaly(share_before, share_after, sector_after, thresholds),
     )
     return tuple(anomaly for anomaly in candidates if anomaly is not None)

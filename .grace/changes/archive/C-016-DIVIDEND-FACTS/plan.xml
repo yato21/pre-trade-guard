@@ -1,4 +1,4 @@
-<GraceChangePlan graceVersion="4.0" status="approved">
+<GraceChangePlan graceVersion="4.0" status="applied">
   <C-016-DIVIDEND-FACTS>
     <IntentSummary>
       Прочитать из ответа брокера все дивидендные поля, показать в карточке ближайший будущий дивиденд

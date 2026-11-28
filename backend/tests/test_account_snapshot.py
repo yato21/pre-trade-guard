@@ -280,3 +280,66 @@ async def test_missing_portfolio_is_an_error() -> None:
 
     with pytest.raises(MCPUnavailable):
         await build(client)
+
+
+# ── C-016: полный разбор дивидендов и отсутствие новых вызовов MCP ──
+
+
+async def test_dividends_are_parsed_fully() -> None:
+    """Дивиденды читаются целиком: даты решения, отсечки и покупки, сумма, доходность, регулярность."""
+    client = FakeClient({
+        **default_handlers(),
+        "invest_get_share_dividends": {
+            "dividends": [{
+                "dividendNet": q("535"),
+                "paymentDate": "2026-12-23",
+                "declaredDate": "2026-11-21",
+                "lastBuyDate": "2026-12-08",
+                "recordDate": "2026-12-09",
+                "regularity": "Annual",
+                "yieldValue": {"value": "9.05"},
+            }]
+        },
+    })
+
+    snapshot = await build(client)
+    event = snapshot.dividends[0]
+
+    assert event.last_buy_date.isoformat() == "2026-12-08"
+    assert event.record_date.isoformat() == "2026-12-09"
+    assert event.declared_date.isoformat() == "2026-11-21"
+    assert event.payment_date.isoformat() == "2026-12-23"
+    assert event.dividend_yield == Decimal("9.05")
+    assert event.regularity == "Annual"
+    assert snapshot.dividends_checked is True
+
+
+async def test_missing_dividend_fields_stay_empty_and_checked_flag_marks_failure() -> None:
+    """Пустые поля остаются пустыми, а отказ инструмента помечается как непроверенные данные."""
+    client = FakeClient(default_handlers(), fail=frozenset({"invest_get_share_dividends"}))
+
+    snapshot = await build(client)
+
+    assert snapshot.dividends == ()
+    assert snapshot.dividends_checked is False
+
+
+async def test_no_new_mcp_calls_for_dividends() -> None:
+    """Поля дивидендов читаются из того же ответа: новых вызовов MCP не появляется."""
+    client = FakeClient(default_handlers())
+
+    await build(client)
+
+    called = [name for name, _ in client.calls]
+    assert called.count("invest_get_share_dividends") == 1, "дивиденды запрашиваются как и раньше — один раз"
+    assert set(called) == {
+        "invest_get_portfolio",
+        "invest_get_broker_account_margin",
+        "invest_get_risk_rates",
+        "invest_get_order_price",
+        "invest_get_asset",
+        "invest_get_brand",
+        "invest_get_share_dividends",
+        "invest_get_bond_events",
+        "invest_get_user_info",
+    }
