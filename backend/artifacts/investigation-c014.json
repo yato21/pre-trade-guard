@@ -1,0 +1,401 @@
+{
+  "date": "2026-11-28",
+  "session": "выходные торги (суббота)",
+  "model": "nvidia/nemotron-3.5-lightning:free",
+  "checkedOrders": 20,
+  "errors": 0,
+  "requests": 10,
+  "withToolCalls": 9,
+  "degraded": 5,
+  "elapsedMs": {
+    "p50": 3381.6,
+    "max": 6946.9
+  },
+  "toolsUsed": {
+    "invest_get_candles": 9,
+    "invest_get_last_trades": 8,
+    "invest_get_orderbook": 6,
+    "invest_get_trading_statuses": 6,
+    "invest_get_news": 1,
+    "invest_get_portfolio": 2
+  },
+  "rows": [
+    {
+      "instrument": "RNFT",
+      "classCode": "TQBR",
+      "direction": "buy",
+      "quantity": 10,
+      "price": "70.65",
+      "anomalies": [
+        {
+          "kind": "spread_skew",
+          "severity": "critical",
+          "message": "Спред 28.3 б.п. — в 4.0 раза шире обычного хода цены 7.0 б.п. за минуту.",
+          "actual": 28.27,
+          "threshold": 14.1,
+          "window": "60 минутных свечей"
+        }
+      ],
+      "degraded": false,
+      "reason": null,
+      "modelCalls": 2,
+      "ttftMs": 322.1,
+      "elapsedMs": 3381.6,
+      "tools": [
+        {
+          "tool": "invest_get_candles",
+          "summary": "invest_get_candles: свечей 60"
+        },
+        {
+          "tool": "invest_get_last_trades",
+          "summary": "invest_get_last_trades: поля priceCurrency, trades"
+        },
+        {
+          "tool": "invest_get_orderbook",
+          "summary": "invest_get_orderbook: уровней bid 20, ask 20"
+        },
+        {
+          "tool": "invest_get_trading_statuses",
+          "summary": "invest_get_trading_statuses: ошибка вызова"
+        }
+      ],
+      "text": "В заявке критическая аномалия: спред по стакану составляет 28.27 б.п., что в 4.0 раза превышает обычный ход цены 7.0 б.п. за минуту. Пороговое значение для сравнения равно 14.1 б.п. С большой вероятностью это вызвано нестабильностью стакана, где лучшая цена покупателя 70.65 б.п. и лучшая цена продавца 70.85 б.п. сформировали аномально широкий спread. При выполнении заявки на покупку по лимиту 70.65 ₽ исполнение будет затруднено, так как лимит не пересекает лучшую цену продажи, и заявка останется в очереди."
+    },
+    {
+      "instrument": "RNFT",
+      "classCode": "TQBR",
+      "direction": "buy",
+      "quantity": 100,
+      "price": "70.65",
+      "anomalies": [
+        {
+          "kind": "spread_skew",
+          "severity": "critical",
+          "message": "Спред 28.3 б.п. — в 4.0 раза шире обычного хода цены 7.0 б.п. за минуту.",
+          "actual": 28.27,
+          "threshold": 14.1,
+          "window": "60 минутных свечей"
+        }
+      ],
+      "degraded": true,
+      "reason": "numbers",
+      "modelCalls": 2,
+      "ttftMs": 364.8,
+      "elapsedMs": 4362.0,
+      "tools": [
+        {
+          "tool": "invest_get_candles",
+          "summary": "invest_get_candles: свечей 48"
+        },
+        {
+          "tool": "invest_get_trading_statuses",
+          "summary": "invest_get_trading_statuses: ошибка вызова"
+        },
+        {
+          "tool": "invest_get_orderbook",
+          "summary": "invest_get_orderbook: уровней bid 20, ask 20"
+        },
+        {
+          "tool": "invest_get_last_trades",
+          "summary": "invest_get_last_trades: поля priceCurrency, trades"
+        }
+      ],
+      "text": "Проверено: invest_get_candles: свечей 48; invest_get_trading_statuses: ошибка вызова; invest_get_orderbook: уровней bid 20, ask 20; invest_get_last_trades: поля priceCurrency, trades. Причина не установлена."
+    },
+    {
+      "instrument": "RNFT",
+      "classCode": "TQBR",
+      "direction": "buy",
+      "quantity": 500,
+      "price": "70.65",
+      "anomalies": [
+        {
+          "kind": "spread_skew",
+          "severity": "critical",
+          "message": "Спред 28.3 б.п. — в 4.0 раза шире обычного хода цены 7.0 б.п. за минуту.",
+          "actual": 28.27,
+          "threshold": 14.1,
+          "window": "60 минутных свечей"
+        }
+      ],
+      "degraded": true,
+      "reason": "numbers",
+      "modelCalls": 2,
+      "ttftMs": 321.2,
+      "elapsedMs": 2748.4,
+      "tools": [
+        {
+          "tool": "invest_get_candles",
+          "summary": "invest_get_candles: свечей 53"
+        },
+        {
+          "tool": "invest_get_last_trades",
+          "summary": "invest_get_last_trades: поля priceCurrency, trades"
+        },
+        {
+          "tool": "invest_get_news",
+          "summary": "invest_get_news: записей 0"
+        }
+      ],
+      "text": "Проверено: invest_get_candles: свечей 53; invest_get_last_trades: поля priceCurrency, trades; invest_get_news: записей 0. Причина не установлена."
+    },
+    {
+      "instrument": "RNFT",
+      "classCode": "TQBR",
+      "direction": "sell",
+      "quantity": 10,
+      "price": "70.85",
+      "anomalies": [
+        {
+          "kind": "spread_skew",
+          "severity": "critical",
+          "message": "Спред 28.3 б.п. — в 4.0 раза шире обычного хода цены 7.1 б.п. за минуту.",
+          "actual": 28.27,
+          "threshold": 14.1,
+          "window": "60 минутных свечей"
+        }
+      ],
+      "degraded": true,
+      "reason": "unexpected:LLMProtocolError",
+      "modelCalls": 0,
+      "ttftMs": null,
+      "elapsedMs": 2750.5,
+      "tools": [],
+      "text": ""
+    },
+    {
+      "instrument": "RNFT",
+      "classCode": "TQBR",
+      "direction": "sell",
+      "quantity": 100,
+      "price": "70.85",
+      "anomalies": [
+        {
+          "kind": "spread_skew",
+          "severity": "critical",
+          "message": "Спред 28.3 б.п. — в 4.0 раза шире обычного хода цены 7.1 б.п. за минуту.",
+          "actual": 28.27,
+          "threshold": 14.1,
+          "window": "60 минутных свечей"
+        }
+      ],
+      "degraded": false,
+      "reason": null,
+      "modelCalls": 2,
+      "ttftMs": 372.0,
+      "elapsedMs": 6946.9,
+      "tools": [
+        {
+          "tool": "invest_get_candles",
+          "summary": "invest_get_candles: ошибка вызова"
+        },
+        {
+          "tool": "invest_get_orderbook",
+          "summary": "invest_get_orderbook: уровней bid 20, ask 20"
+        },
+        {
+          "tool": "invest_get_last_trades",
+          "summary": "invest_get_last_trades: поля priceCurrency, trades"
+        },
+        {
+          "tool": "invest_get_trading_statuses",
+          "summary": "invest_get_trading_statuses: ошибка вызова"
+        }
+      ],
+      "text": "Заявка на продажу 100 лотов тикера RNFT по лимитной цене 70.85 ₽ вызывает аномалию из-за широкого спреда. Фактический спред в стакане составляет 28.27 б.п., что превышает пороговое значение 14.1 б.п. Для сравнения, обычный ход цены за минуту составляет 7.1 б.п., а текущий спред в 4.0 раза больше этого значения. Такое расширение спреда помешает быстрому исполнению заявки, так как лимитная цена 70.85 ₽ не пересекает текущий стакан, и заявка останется в очереди без немедленного срабатывания."
+    },
+    {
+      "instrument": "RNFT",
+      "classCode": "TQBR",
+      "direction": "sell",
+      "quantity": 500,
+      "price": "70.85",
+      "anomalies": [
+        {
+          "kind": "spread_skew",
+          "severity": "critical",
+          "message": "Спред 35.3 б.п. — в 5.0 раза шире обычного хода цены 7.1 б.п. за минуту.",
+          "actual": 35.32,
+          "threshold": 14.1,
+          "window": "60 минутных свечей"
+        }
+      ],
+      "degraded": false,
+      "reason": null,
+      "modelCalls": 2,
+      "ttftMs": 336.6,
+      "elapsedMs": 3157.0,
+      "tools": [
+        {
+          "tool": "invest_get_candles",
+          "summary": "invest_get_candles: свечей 58"
+        },
+        {
+          "tool": "invest_get_orderbook",
+          "summary": "invest_get_orderbook: уровней bid 20, ask 20"
+        },
+        {
+          "tool": "invest_get_last_trades",
+          "summary": "invest_get_last_trades: поля priceCurrency, trades"
+        },
+        {
+          "tool": "invest_get_trading_statuses",
+          "summary": "invest_get_trading_statuses: ошибка вызова"
+        }
+      ],
+      "text": "Тикер RNFT_TQBR: спред 35.32 б.п. превышает пороговое значение 14.1 б.п., установленное для 60-минутного окна. Заявка на продажу 500 лотов по лимиту 70.85 ₽ размещена при текущем спредере стакана 35.32 б.п. (разница между лучшим предложением 70.90 и лучшим запросом 70.65). Данные инструмента orderbook подтверждают наличие котировок на уровне 70.90 (предложение) и 70.65 (запрос), что соответствует расчётному спредеру. Verified against orderbook."
+    },
+    {
+      "instrument": "AFKS",
+      "classCode": "TQBR",
+      "direction": "buy",
+      "quantity": 500,
+      "price": "7.83",
+      "anomalies": [
+        {
+          "kind": "concentration",
+          "severity": "warning",
+          "message": "Заявка переводит долю бумаги через порог: было 0.0%, станет 39.6% при пороге 25%. Доля сектора не рассчитана.",
+          "actual": 39.63,
+          "threshold": 25.0,
+          "window": "портфель после исполнения"
+        }
+      ],
+      "degraded": true,
+      "reason": "numbers",
+      "modelCalls": 2,
+      "ttftMs": 394.6,
+      "elapsedMs": 5648.0,
+      "tools": [
+        {
+          "tool": "invest_get_portfolio",
+          "summary": "invest_get_portfolio: ошибка вызова"
+        },
+        {
+          "tool": "invest_get_candles",
+          "summary": "invest_get_candles: ошибка вызова"
+        },
+        {
+          "tool": "invest_get_last_trades",
+          "summary": "invest_get_last_trades: поля priceCurrency, trades"
+        },
+        {
+          "tool": "invest_get_trading_statuses",
+          "summary": "invest_get_trading_statuses: ошибка вызова"
+        }
+      ],
+      "text": "Проверено: invest_get_portfolio: ошибка вызова; invest_get_candles: ошибка вызова; invest_get_last_trades: поля priceCurrency, trades; invest_get_trading_statuses: ошибка вызова. Причина не установлена."
+    },
+    {
+      "instrument": "AFKS",
+      "classCode": "TQBR",
+      "direction": "sell",
+      "quantity": 500,
+      "price": "7.85",
+      "anomalies": [
+        {
+          "kind": "concentration",
+          "severity": "warning",
+          "message": "Заявка переводит долю бумаги через порог: было 0.0%, станет 39.6% при пороге 25%. Доля сектора не рассчитана.",
+          "actual": 39.63,
+          "threshold": 25.0,
+          "window": "портфель после исполнения"
+        }
+      ],
+      "degraded": false,
+      "reason": null,
+      "modelCalls": 2,
+      "ttftMs": 362.8,
+      "elapsedMs": 1321.6,
+      "tools": [
+        {
+          "tool": "invest_get_portfolio",
+          "summary": "invest_get_portfolio: ошибка вызова"
+        }
+      ],
+      "text": "В портфеле после исполнения заявки доля бумаги AFKS составит 39.63 процента. Упорядок по концентрации при пороге 25.0 процентов превысит допустимый уровень. Доля сектора не рассчитана из-за отсутствия данных о секторе в портфеле."
+    },
+    {
+      "instrument": "GAZP",
+      "classCode": "TQBR",
+      "direction": "buy",
+      "quantity": 10,
+      "price": "104.06",
+      "anomalies": [
+        {
+          "kind": "spread_skew",
+          "severity": "warning",
+          "message": "Спред 10.6 б.п. — в 3.7 раза шире обычного хода цены 2.9 б.п. за минуту.",
+          "actual": 10.57,
+          "threshold": 5.77,
+          "window": "60 минутных свечей"
+        }
+      ],
+      "degraded": true,
+      "reason": "numbers",
+      "modelCalls": 2,
+      "ttftMs": 422.7,
+      "elapsedMs": 2755.4,
+      "tools": [
+        {
+          "tool": "invest_get_candles",
+          "summary": "invest_get_candles: свечей 60"
+        },
+        {
+          "tool": "invest_get_last_trades",
+          "summary": "invest_get_last_trades: поля priceCurrency, trades"
+        },
+        {
+          "tool": "invest_get_trading_statuses",
+          "summary": "invest_get_trading_statuses: ошибка вызова"
+        },
+        {
+          "tool": "invest_get_orderbook",
+          "summary": "invest_get_orderbook: уровней bid 20, ask 20"
+        }
+      ],
+      "text": "Проверено: invest_get_candles: свечей 60; invest_get_last_trades: поля priceCurrency, trades; invest_get_trading_statuses: ошибка вызова; invest_get_orderbook: уровней bid 20, ask 20. Причина не установлена."
+    },
+    {
+      "instrument": "GAZP",
+      "classCode": "TQBR",
+      "direction": "buy",
+      "quantity": 100,
+      "price": "104.06",
+      "anomalies": [
+        {
+          "kind": "spread_skew",
+          "severity": "warning",
+          "message": "Спред 10.6 б.п. — в 3.7 раза шире обычного хода цены 2.9 б.п. за минуту.",
+          "actual": 10.57,
+          "threshold": 5.77,
+          "window": "60 минутных свечей"
+        }
+      ],
+      "degraded": false,
+      "reason": null,
+      "modelCalls": 2,
+      "ttftMs": 389.6,
+      "elapsedMs": 3398.3,
+      "tools": [
+        {
+          "tool": "invest_get_candles",
+          "summary": "invest_get_candles: свечей 60"
+        },
+        {
+          "tool": "invest_get_candles",
+          "summary": "invest_get_candles: свечей 12"
+        },
+        {
+          "tool": "invest_get_orderbook",
+          "summary": "invest_get_orderbook: уровней bid 20, ask 20"
+        },
+        {
+          "tool": "invest_get_last_trades",
+          "summary": "invest_get_last_trades: поля priceCurrency, trades"
+        }
+      ],
+      "text": "У заявки на покупку 100 лотов GAZP_TQBR справедливы оба факта: фактический спред 10.57 б.п. превышает пороговое значение 5.77 б.п., а сама цена актива держится в районе 104.115 б.п. по средней стоимости. Данные есть в ответах инструментов: ордербку показывает лучшую цену покупки 104.06 и продажу 104.17, что формирует спread 10.57 б.п., а инструмент candles прислал исторические 60-минутные свечи с диапазоном цен, из которых высчитывается ход цены 2.9 б.п. за минуту. Связь с инструментом candles подтверждена явным указанием времени и инструмента."
+    }
+  ]
+}

@@ -297,3 +297,43 @@ async def test_cyrillic_names_are_not_checked_documented_boundary() -> None:
     result = await run_investigation(llm, executor, PAYLOAD, ANOMALIES)
 
     assert result.degraded is False
+
+
+@pytest.mark.asyncio
+async def test_account_id_is_injected_and_not_exposed_to_model() -> None:
+    """Счёт подставляется в аргументы инструментов, а модели его идентификатор не показывается."""
+    llm = FakeLLM(responses=[
+        evidence_response(call("invest_get_portfolio", {})),
+        FakeLLMResponse(content="Портфель получен, причина не установлена.", ttft_ms=10.0),
+    ])
+    executor = Executor({"invest_get_portfolio": {"positions": []}})
+
+    result = await run_investigation(
+        llm, executor, PAYLOAD, ANOMALIES, account_id="8babf739-2266-48fb-ac8e-2ade1f25035d"
+    )
+
+    assert executor.calls == [("invest_get_portfolio", {"accountId": "8babf739-2266-48fb-ac8e-2ade1f25035d"})]
+    message = str(llm.recorded_calls()[0]["messages"])
+    assert "8babf739" not in message, "идентификатор счёта модели не показываем"
+    assert "подставится" in message
+    assert result.degraded is False
+
+
+def test_prompts_forbid_arithmetic_and_stale_windows() -> None:
+    """Инструкции запрещают считать отношения и брать старые окна данных."""
+    from app.llm.investigation import INVESTIGATION_PROMPT, WRITER_PROMPT
+
+    assert "Не сравнивай числа" in WRITER_PROMPT
+    assert "в N раз" in WRITER_PROMPT
+    assert "Окно данных бери вокруг момента проверки" in INVESTIGATION_PROMPT
+    assert "прошлые месяцы и годы" in INVESTIGATION_PROMPT
+
+
+def test_writer_prompt_forbids_internal_names() -> None:
+    """Писатель не называет виды аномалий, имена полей и инструменты."""
+    from app.llm.investigation import WRITER_PROMPT
+
+    assert "виды аномалий" in WRITER_PROMPT
+    assert "имена полей" in WRITER_PROMPT
+    assert "инструменты" in WRITER_PROMPT
+    assert "на человеческий язык" in WRITER_PROMPT

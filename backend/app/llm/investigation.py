@@ -44,7 +44,12 @@ from typing import Any, Awaitable, Callable, Iterable, Mapping
 
 import structlog
 
-from app.llm.catalog import CatalogError, investigation_declarations, validate_investigation_call
+from app.llm.catalog import (
+    CatalogError,
+    INVESTIGATION_TOOLS,
+    investigation_declarations,
+    validate_investigation_call,
+)
 from app.llm.orchestrator import ToolResult, numbers_in_payload, numbers_in_text, project_payload
 
 log = structlog.get_logger("llm.investigation")
@@ -67,19 +72,27 @@ INVESTIGATION_PROMPT = """Ты собираешь доказательства, 
    события, новости, сектор, фундаментал, состояние счёта или другую бумагу.
 2. Если гипотеза про связь с другой бумагой, сначала найди её инструментом поиска, потом смотри
    её окно или новости.
-3. Не повторяй один и тот же вызов. Если инструмент вернул ошибку, не вызывай его снова.
-4. Ничего не вычисляй и не придумывай: только запрашивай данные.
-5. Не пиши текст ответа: ты собираешь доказательства, объяснение пишет отдельный шаг.
+3. Окно данных бери вокруг момента проверки: последние часы, максимум — дни. Старые окна
+   (прошлые месяцы и годы) причину сегодняшней аномалии не объясняют.
+4. Не повторяй один и тот же вызов. Если инструмент вернул ошибку, не вызывай его снова.
+5. Ничего не вычисляй и не придумывай: только запрашивай данные.
+6. Не пиши текст ответа: ты собираешь доказательства, объяснение пишет отдельный шаг.
 """
 
 WRITER_PROMPT = """Ты объясняешь причину аномалии заявки, опираясь только на доказательства и расчёт.
 
 Правила:
 1. Используй только числа из расчёта и из ответов инструментов, копируя их точно.
+   Не сравнивай числа и не считай отношений: «в N раз», «на M процентов», «во сколько раз выше» —
+   это вычисление, его делать нельзя. Называй сами значения.
 2. Утверждай связь с другой бумагой только если её данные есть в доказательствах. Иначе пиши
    как возможную связь, а не как факт.
-3. Три—пять предложений. Только русский язык, тикеры из данных, без внутренних имён полей.
-4. Называй бумаги тикером из доказательств, а не названием из памяти.
+3. Три—пять предложений. Только русский язык, тикеры из данных.
+   Не называй виды аномалий (spread_skew и подобные), имена полей (usual_hop, threshold) и
+   инструменты (invest_get_...): переводи всё это на человеческий язык. Не пиши «флаг»,
+   «утверждение», «уточнение» — пиши, что произошло и на чём это основано.
+4. Называй бумаги тикером из доказательств, а не названием из памяти. Даты бери из доказательств
+   и не называй окно старше момента проверки.
 5. Никаких советов, прогнозов и оценок вероятности. Только что произошло и что это значит
    для исполнения заявки.
 """
@@ -152,13 +165,25 @@ def _analysis_message(
 ) -> str:
     parts = ["Аномалии заявки (JSON):\n" + json.dumps(list(anomalies), ensure_ascii=False)]
     if account_id:
-        # Счёт нужен инструментам портфеля, заявок и ГО; без него модель вынуждена выдумывать id.
-        parts.append(f"Счёт заявки: {account_id}")
+        # Идентификатор счёта модели не показываем: код подставит его в аргументы инструментов.
+        # Иначе модель цитирует цифры UUID, и текст справедливо отклоняется проверкой чисел.
+        parts.append("Инструменты счёта привязаны к счёту заявки: accountId не указывай, он подставится.")
     parts.append(
         "Данные расчёта (JSON):\n"
         + json.dumps(project_payload(payload), ensure_ascii=False, default=str)
     )
     return "\n\n".join(parts)
+
+
+def _with_account(name: str, arguments: Mapping[str, Any], account_id: str | None) -> dict[str, Any]:
+    """Подставить счёт туда, где инструмент его требует: модель этого идентификатора не видит."""
+    resolved = dict(arguments)
+    if not account_id or resolved.get("accountId"):
+        return resolved
+    spec = next((item for item in INVESTIGATION_TOOLS if item.name == name), None)
+    if spec is not None and "accountId" in spec.required:
+        resolved["accountId"] = account_id
+    return resolved
 
 
 def _evidence_message(evidence: Iterable[ToolEvidence]) -> str:
@@ -231,7 +256,7 @@ async def collect_evidence(
             sources.append(_sources_entry(name or "unknown", False, error=True))
             continue
         try:
-            parsed = validate_investigation_call(name, arguments)
+            parsed = validate_investigation_call(name, _with_account(name, arguments, account_id))
             result = await call_tool(name, parsed)
         except CatalogError as error:
             sources.append(_sources_entry(name or "unknown", False, error=True))

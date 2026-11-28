@@ -1,4 +1,4 @@
-<GraceChangePlan graceVersion="4.0" status="approved">
+<GraceChangePlan graceVersion="4.0" status="applied">
   <C-014-ANOMALY-INVESTIGATION>
     <IntentSummary>
       Добавить расследование аномалий: детектор в коде помечает аномалию в ответе проверки, отдельный

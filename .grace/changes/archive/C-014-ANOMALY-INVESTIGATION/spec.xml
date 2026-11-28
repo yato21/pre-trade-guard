@@ -1,4 +1,4 @@
-<GraceChangeSpec graceVersion="4.0" status="approved">
+<GraceChangeSpec graceVersion="4.0" status="applied">
   <C-014-ANOMALY-INVESTIGATION>
     <Summary>
       Когда детерминированная проверка находит аномалию, модель проводит короткое расследование
