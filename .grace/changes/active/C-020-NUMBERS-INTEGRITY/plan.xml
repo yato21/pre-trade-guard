@@ -1,0 +1,273 @@
+<GraceChangePlan graceVersion="4.0" status="draft">
+  <C-020-NUMBERS-INTEGRITY>
+    <IntentSummary>
+      Исправить базу издержек (стоимость заявки с лотом), учесть направление сделки в концентрации и
+      доле сектора, подавать недоступные данные как «не проверено», различать дубль и сбой записи в
+      журнале, дополнить enum кодов ошибок и пример контракта, назвать дни календарными и сбрасывать
+      старую карточку при неудачной проверке.
+    </IntentSummary>
+
+    <BaselineAssertions>
+      <MustExist>
+        <Value>.grace/changes/active/C-020-NUMBERS-INTEGRITY/spec.xml</Value>
+        <Value>.grace/changes/active/C-020-NUMBERS-INTEGRITY/design-context.xml</Value>
+        <Value>backend/app/execution/is_cost.py</Value>
+        <Value>backend/app/service/check_service.py</Value>
+        <Value>backend/app/checks/flags.py</Value>
+        <Value>backend/app/api/routes.py</Value>
+        <Value>backend/contract/check.schema.json</Value>
+        <Value>backend/tests/test_is.py</Value>
+        <Value>backend/tests/test_checks.py</Value>
+        <Value>frontend/src/hooks/useCheckFlow.ts</Value>
+      </MustExist>
+      <MustContain>
+        <File>backend/app/execution/is_cost.py</File>
+        <Text>total_cost_rub</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/service/check_service.py</File>
+        <Text>def _concentration</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/contract/check.schema.json</File>
+        <Text>ErrorCode</Text>
+      </MustContain>
+    </BaselineAssertions>
+
+    <TargetAssertions>
+      <MustVerify>
+        <Module>M-IS-DECOMPOSITION</Module>
+        <Module>M-PRETRADE-CHECKS</Module>
+        <Module>M-CHECK-SERVICE</Module>
+        <Module>M-CHECK-API</Module>
+        <Module>M-CHECK-UI</Module>
+      </MustVerify>
+      <MustExist>
+        <Value>docs/decisions/0024-cost-basis.md</Value>
+        <Value>docs/evidence/C-020.md</Value>
+        <Value>backend/artifacts/numbers-c020.json</Value>
+        <Value>backend/contract/examples/error-envelope.json</Value>
+      </MustExist>
+      <MustContain>
+        <File>backend/app/execution/is_cost.py</File>
+        <Text>notional</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/service/check_service.py</File>
+        <Text>side</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/checks/flags.py</File>
+        <Text>не получен</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/contract/check.schema.json</File>
+        <Text>PRICE_OUT_OF_BOUNDS</Text>
+      </MustContain>
+      <MustContain>
+        <File>frontend/src/hooks/useCheckFlow.ts</File>
+        <Text>setCheck(null)</Text>
+      </MustContain>
+      <MustContain>
+        <File>docs/decisions/0024-cost-basis.md</File>
+        <Text>размер лота</Text>
+      </MustContain>
+      <MustContain>
+        <File>docs/evidence/C-020.md</File>
+        <Text>продажа</Text>
+      </MustContain>
+      <MustPassCommand>
+        <Command budgetSeconds="900">cd backend &amp;&amp; pytest -q</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="600">cd frontend &amp;&amp; npx vitest run</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="600">cd frontend &amp;&amp; npx tsc -p tsconfig.json</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+
+    <DurableScope>
+      <VerificationAnchors>
+        <V-M-IS-DECOMPOSITION />
+        <V-M-PRETRADE-CHECKS />
+        <V-M-CHECK-SERVICE />
+        <V-M-CHECK-API />
+        <V-M-CHECK-UI />
+      </VerificationAnchors>
+    </DurableScope>
+
+    <ObservedWriteScope>
+      <File>backend/app/execution/is_cost.py</File>
+      <File>backend/app/service/check_service.py</File>
+      <File>backend/app/checks/flags.py</File>
+      <File>backend/app/api/routes.py</File>
+      <File>backend/app/journal/store.py</File>
+      <File>backend/contract/check.schema.json</File>
+      <File>backend/contract/examples/check-response.json</File>
+      <File>backend/contract/examples/error-envelope.json</File>
+      <File>backend/tests/test_is.py</File>
+      <File>backend/tests/test_checks.py</File>
+      <File>backend/tests/test_api.py</File>
+      <File>backend/tests/test_contract.py</File>
+      <File>backend/tests/test_journal.py</File>
+      <File>backend/artifacts/numbers-c020.json</File>
+      <File>frontend/src/hooks/useCheckFlow.ts</File>
+      <File>frontend/src/hooks/useCheckFlow.test.ts</File>
+      <File>frontend/src/App.tsx</File>
+      <File>docs/decisions/0024-cost-basis.md</File>
+      <File>docs/evidence/C-020.md</File>
+      <File>docs/state.md</File>
+      <File>docs/board.md</File>
+      <File>.grace/verification/main.xml</File>
+    </ObservedWriteScope>
+
+    <ImplementationPlan>
+      <T-001>
+        <Title>
+          База издержек — стоимость заявки с размером лота: базисные пункты и рубли от одной базы,
+          ADR-0024 с причиной и прежней формулой
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            `total_cost_rub` и расчёт `fees_bps` используют стоимость заявки с лотом; для заявки
+            10 лотов SBER издержки в рублях согласованы с комиссией брокера, а б.п. посчитаны от
+            стоимости заявки.
+          </Criterion>
+          <Criterion>
+            Тест проверяет смысл: комиссия в рублях равна комиссии брокера, а не прежней арифметике;
+            прежний тест заменяется с объяснением в доказательстве.
+          </Criterion>
+          <Criterion>
+            Пример ответа контракта пересобран так, что `execution.is.totalRub` и производные числа
+            согласованы между собой.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_is.py tests/test_contract.py</Command>
+        </Verification>
+      </T-001>
+
+      <T-002>
+        <Title>
+          Направление сделки в концентрации и доле сектора: покупка увеличивает, продажа уменьшает,
+          ниже нуля не опускается
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Продажа 5 лотов при позиции 100 акций даёт долю ниже доли до сделки и ниже
+            предупредительного порога; покупка — выше.
+          </Criterion>
+          <Criterion>
+            Доля сектора ведёт себя так же; отрицательных значений нет при продаже больше позиции.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_checks.py tests/test_api.py</Command>
+        </Verification>
+      </T-002>
+
+      <T-003>
+        <Title>
+          Недоступные данные — это «не проверено»: флаг допуска информационный при пустом статусе,
+          без нулей, которые читаются как запрет
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            При пустом статусе и неизвестной доступности флаг получает важность «информация» и текст
+            «статус не получен»; в значениях нет полей, читаемых как запрет.
+          </Criterion>
+          <Criterion>
+            Явный запрет от брокера по-прежнему даёт предупреждение с нулевыми значениями.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_checks.py tests/test_api.py</Command>
+        </Verification>
+      </T-003>
+
+      <T-004>
+        <Title>
+          Журнал различает дубль и сбой записи: причина `failed` вместо `duplicate`, клиент знает,
+          что шаг стоит повторить
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Сбой записи отвечает `recorded=false` с причиной `failed`, повторное событие — с причиной
+            `duplicate`.
+          </Criterion>
+          <Criterion>
+            Тест проверяет оба исхода: журнал в недоступном каталоге и повторная отправка события.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_journal.py</Command>
+        </Verification>
+      </T-004>
+
+      <T-005>
+        <Title>
+          Контракт: все коды ошибок API в enum схемы, пример конверта ошибки, сверка схемы с моделью
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Коды `PRICE_OUT_OF_BOUNDS` и `ORDER_REJECTED` есть в enum схемы; пример конверта ошибки
+            валиден и добавлен в примеры.
+          </Criterion>
+          <Criterion>
+            Тест сверяет коды модели и схемы: новый код в коде без схемы валит тест.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_contract.py</Command>
+        </Verification>
+      </T-005>
+
+      <T-006>
+        <Title>
+          Текст про срок до события говорит о календарных днях, и старая карточка не остаётся на
+          экране после неудачной проверки
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Текст флага издержек называет дни календарными; тест сверяет формулировку.
+          </Criterion>
+          <Criterion>
+            При неудачной повторной проверке карточка прошлой заявки не отображается: тест это
+            проверяет.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd frontend &amp;&amp; npx vitest run</Command>
+        </Verification>
+      </T-006>
+
+      <T-007>
+        <Title>
+          Доказательство: прогон до и после на одной заявке (покупка и продажа), артефакт чисел,
+          состояние, доска и сценарии верификации
+        </Title>
+        <DependsOn>T-001, T-002, T-003, T-004, T-005, T-006</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Артефакт показывает до и после: издержки в рублях против комиссии, долю при продаже и
+            покупке, флаг допуска при отказе, причину записи в журнал.
+          </Criterion>
+          <Criterion>
+            ADR-0024, доказательство, состояние, доска и сценарии верификации отражают результат;
+            прежние ворота зелёные.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q</Command>
+        </Verification>
+      </T-007>
+    </ImplementationPlan>
+  </C-020-NUMBERS-INTEGRITY>
+</GraceChangePlan>
