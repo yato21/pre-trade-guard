@@ -20,7 +20,7 @@
 #   parse_order_price - комиссия и НКД
 #   parse_sector - сектор из invest_get_asset и invest_get_brand
 #   DividendEvent - дивиденд с датой выплаты
-#   parse_dividends - дивиденды, пустой список допустим
+#   parse_dividends - дивиденды целиком: даты, сумма, доходность, регулярность
 #   BondEvent - событие облигации
 #   parse_bond_events - события облигации, пустой список допустим
 #   Profile - квалификационный статус и допустимые классы инструментов
@@ -309,8 +309,16 @@ def parse_sector(asset: Mapping[str, Any] | None, brand: Mapping[str, Any] | Non
 
 @dataclass(frozen=True)
 class DividendEvent:
+    """Дивиденд целиком: даты решения и отсечки, сумма с валютой, доходность и регулярность."""
+
     payment_date: date | None
     net: Decimal | None
+    last_buy_date: date | None = None
+    record_date: date | None = None
+    declared_date: date | None = None
+    currency: str | None = None
+    dividend_yield: Decimal | None = None
+    regularity: str | None = None
 
 
 # START_CONTRACT: parse_dividends
@@ -323,10 +331,26 @@ def parse_dividends(payload: Mapping[str, Any]) -> tuple[DividendEvent, ...]:
     events = []
     for raw in payload.get("dividends") or []:
         net_raw = raw.get("dividendNet") or raw.get("net")
+        net = parse_quotation(net_raw) if net_raw not in (None, "", 0) else None
+        currency = None
+        if isinstance(net_raw, Mapping) and net_raw.get("currency"):
+            currency = str(net_raw["currency"]).lower()
+        yield_raw = raw.get("yieldValue")
+        dividend_yield = None
+        if isinstance(yield_raw, Mapping):
+            dividend_yield = parse_quotation(yield_raw)
+        elif yield_raw not in (None, "", 0):
+            dividend_yield = parse_quotation({"value": yield_raw})
         events.append(
             DividendEvent(
                 payment_date=_parse_date(raw.get("paymentDate") or raw.get("date")),
-                net=parse_quotation(net_raw) if net_raw not in (None, "", 0) else None,
+                net=net,
+                last_buy_date=_parse_date(raw.get("lastBuyDate")),
+                record_date=_parse_date(raw.get("recordDate")),
+                declared_date=_parse_date(raw.get("declaredDate")),
+                currency=currency,
+                dividend_yield=dividend_yield,
+                regularity=str(raw.get("regularity") or "") or None,
             )
         )
     return tuple(events)
@@ -406,6 +430,7 @@ class AccountSnapshot:
     order_price: OrderPrice
     sector: str | None
     dividends: tuple[DividendEvent, ...]
+    dividends_checked: bool
     bond_events: tuple[BondEvent, ...]
     profile: Profile
     warnings: tuple[str, ...] = field(default_factory=tuple)
@@ -484,15 +509,16 @@ async def build_account_snapshot(
     if sector is None:
         warnings.append("Сектор бумаги не получен: доля сектора не рассчитана.")
 
-    dividends = parse_dividends(
-        await _call(
-            client,
-            "invest_get_share_dividends",
-            {"instrumentId": instrument_id},
-            sources,
-            required=False,
-        )
+    dividends_payload = await _call(
+        client,
+        "invest_get_share_dividends",
+        {"instrumentId": instrument_id},
+        sources,
+        required=False,
     )
+    dividends = parse_dividends(dividends_payload)
+    # Пустой ответ означает отказ инструмента, а не отсутствие дивидендов: это разные вещи.
+    dividends_checked = bool(dividends_payload)
     bond_events = parse_bond_events(
         await _call(
             client,
@@ -512,6 +538,7 @@ async def build_account_snapshot(
         order_price=order_price,
         sector=sector,
         dividends=dividends,
+        dividends_checked=dividends_checked,
         bond_events=bond_events,
         profile=profile,
         warnings=tuple(warnings),
@@ -595,3 +622,38 @@ __all__ = [
     "parse_sector",
     "select_risk_rate",
 ]
+
+
+# START_CONTRACT: nearest_dividend
+#   PURPOSE: Выбрать ближайший будущий дивиденд: решение принимается по последнему дню покупки,
+#     затем по отсечке и дате выплаты.
+#   INPUTS: { dividends: Sequence[DividendEvent] - разобранные дивиденды, today: date - дата проверки }
+#   OUTPUTS: { DividendEvent | None - ближайший будущий дивиденд или None }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: nearest_dividend
+def nearest_dividend(
+    dividends: Sequence[DividendEvent], today: date
+) -> DividendEvent | None:
+    """Ближайший будущий дивиденд: решение принимается по последнему дню покупки."""
+    upcoming = []
+    for event in dividends:
+        key = event.last_buy_date or event.record_date or event.payment_date
+        if key is not None and key >= today:
+            upcoming.append((key, event))
+    if not upcoming:
+        return None
+    upcoming.sort(key=lambda pair: pair[0])
+    return upcoming[0][1]
+
+
+# START_CONTRACT: days_before
+#   PURPOSE: Сколько дней осталось до даты: отрицательное значение означает прошедшую дату.
+#   INPUTS: { target: date | None - дата, today: date - дата проверки }
+#   OUTPUTS: { int | None - дней до даты или None }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: days_before
+def days_before(target: date | None, today: date) -> int | None:
+    """Сколько дней осталось до даты: отрицательное значение означает прошедшую дату."""
+    if target is None:
+        return None
+    return (target - today).days

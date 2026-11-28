@@ -305,6 +305,35 @@
         "window": { "type": "string", "minLength": 1 }
       }
     },
+    "DividendRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "lastBuyDate": { "type": ["string", "null"] },
+        "recordDate": { "type": ["string", "null"] },
+        "paymentDate": { "type": ["string", "null"] },
+        "declaredDate": { "type": ["string", "null"] },
+        "amountPerShare": { "type": ["string", "null"] },
+        "currency": { "type": ["string", "null"] },
+        "yieldPercent": { "type": ["string", "null"] },
+        "regularity": { "type": ["string", "null"] },
+        "daysToLastBuy": { "type": ["integer", "null"] },
+        "daysToRecord": { "type": ["integer", "null"] },
+        "daysToPayment": { "type": ["integer", "null"] },
+        "estimated": { "type": "boolean" }
+      }
+    },
+    "DividendFacts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["checked"],
+      "properties": {
+        "checked": { "type": "boolean" },
+        "nearest": {
+          "oneOf": [{ "$ref": "#/$defs/DividendRecord" }, { "type": "null" }]
+        }
+      }
+    },
     "CheckResponse": {
       "type": "object",
       "additionalProperties": false,
@@ -360,6 +389,7 @@
         },
         "sources": { "type": "array", "items": { "$ref": "#/$defs/SourceRecord" } },
         "warnings": { "type": "array", "items": { "type": "string" } },
+        "dividends": { "$ref": "#/$defs/DividendFacts" },
         "anomalies": { "type": "array", "items": { "$ref": "#/$defs/AnomalyRecord" } }
       }
     },

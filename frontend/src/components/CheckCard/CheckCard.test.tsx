@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { CheckResponse } from "../../api/types";
-import { checkFixture, checkWithAnomaly } from "../../test/fixtures/check";
+import { checkFixture, checkWithAnomaly, checkWithDividend } from "../../test/fixtures/check";
 
 import CheckCard, { type CheckCardProps } from "./CheckCard";
 
@@ -433,5 +433,32 @@ describe("CheckCard: расследование с шаблоном", () => {
     const region = screen.getByRole("region", { name: "Что могло повлиять" });
     expect(within(region).getByText(/Причина не установлена/)).toBeInTheDocument();
     expect(within(region).getByText(/Расследование не завершено/)).toBeInTheDocument();
+  });
+});
+
+describe("CheckCard: дивиденды", () => {
+  it("не рисует раздел, когда дивидендов нет", () => {
+    renderCard();
+
+    expect(screen.queryByRole("region", { name: "Дивиденды" })).not.toBeInTheDocument();
+  });
+
+  it("показывает даты, сумму и доходность ближайшего дивиденда", () => {
+    renderCard({ check: checkWithDividend });
+
+    const region = screen.getByRole("region", { name: "Дивиденды" });
+    expect(within(region).getByText(/Последний день покупки с дивидендом: 08\.12\.2026/)).toBeInTheDocument();
+    expect(within(region).getByText(/через 10 дней/)).toBeInTheDocument();
+    expect(within(region).getByText(/Отсечка реестра: 09\.12\.2026/)).toBeInTheDocument();
+    expect(within(region).getByText(/535\.00 ₽ на акцию, доходность 5\.12%/)).toBeInTheDocument();
+  });
+
+  it("честно говорит, когда дивиденды не проверены", () => {
+    renderCard({
+      check: { ...checkFixture, dividends: { checked: false, nearest: null } },
+    });
+
+    const region = screen.getByRole("region", { name: "Дивиденды" });
+    expect(within(region).getByText(/Дивиденды не проверены/)).toBeInTheDocument();
   });
 });

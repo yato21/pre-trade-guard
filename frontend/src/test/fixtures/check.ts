@@ -207,6 +207,7 @@ export const checkFixture: CheckResponse = {
     "Торговый статус и риск-ставка получены из кэша: данные могут измениться до отправки.",
   ],
   anomalies: [],
+  dividends: { checked: true, nearest: null },
 };
 
 export const checkWithAnomaly: CheckResponse = {
@@ -221,4 +222,25 @@ export const checkWithAnomaly: CheckResponse = {
       window: "7 календарных дней",
     },
   ],
+};
+
+export const checkWithDividend: CheckResponse = {
+  ...checkFixture,
+  dividends: {
+    checked: true,
+    nearest: {
+      lastBuyDate: "2026-12-08",
+      recordDate: "2026-12-09",
+      paymentDate: "2026-12-23",
+      declaredDate: "2026-11-21",
+      amountPerShare: "535.00",
+      currency: "rub",
+      yieldPercent: "5.12",
+      regularity: "Annual",
+      daysToLastBuy: 10,
+      daysToRecord: 11,
+      daysToPayment: 25,
+      estimated: false,
+    },
+  },
 };

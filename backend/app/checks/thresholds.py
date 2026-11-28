@@ -23,6 +23,7 @@
 #   DEFAULT_ANOMALY_SPREAD_SKEW_FACTOR - во сколько раз спред шире обычного хода цены
 #   DEFAULT_ANOMALY_PRICE_MOVE_SIGMA - порог движения цены в сигмах
 #   DEFAULT_ANOMALY_EVENT_WINDOW_DAYS - окно близкого события для аномалии
+#   DEFAULT_ANOMALY_DIVIDEND_WINDOW_DAYS - окно повода по дивиденду
 #   PERCENT - множитель процентов
 # END_MODULE_MAP
 """Пороги проверок.
@@ -54,6 +55,7 @@ DEFAULT_ANOMALY_SPREAD_MIN_BPS = Decimal("5")
 DEFAULT_ANOMALY_SPREAD_SKEW_FACTOR = Decimal("2")
 DEFAULT_ANOMALY_PRICE_MOVE_SIGMA = Decimal("1.5")
 DEFAULT_ANOMALY_EVENT_WINDOW_DAYS = 7
+DEFAULT_ANOMALY_DIVIDEND_WINDOW_DAYS = 14
 PERCENT = Decimal(100)
 
 
@@ -81,6 +83,7 @@ class Thresholds:
     anomaly_spread_skew_factor: Decimal = DEFAULT_ANOMALY_SPREAD_SKEW_FACTOR
     anomaly_price_move_sigma: Decimal = DEFAULT_ANOMALY_PRICE_MOVE_SIGMA
     anomaly_event_window_days: int = DEFAULT_ANOMALY_EVENT_WINDOW_DAYS
+    anomaly_dividend_window_days: int = DEFAULT_ANOMALY_DIVIDEND_WINDOW_DAYS
 
     # START_CONTRACT: Thresholds.from_env
     #   PURPOSE: Переопределить пороги переменными окружения с префиксом CHECKS_.
@@ -117,4 +120,7 @@ class Thresholds:
         anomaly_days = (source.get("CHECKS_ANOMALY_EVENT_WINDOW_DAYS") or "").strip()
         if anomaly_days:
             overrides["anomaly_event_window_days"] = int(anomaly_days)
+        dividend_days = (source.get("CHECKS_ANOMALY_DIVIDEND_WINDOW_DAYS") or "").strip()
+        if dividend_days:
+            overrides["anomaly_dividend_window_days"] = int(dividend_days)
         return cls(**overrides)  # type: ignore[arg-type]

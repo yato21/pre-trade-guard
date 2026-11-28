@@ -9,6 +9,7 @@ import ExecutionSection from "./sections/ExecutionSection";
 import IsSection from "./sections/IsSection";
 import FlagsSection from "./sections/FlagsSection";
 import AlternativeSection from "./sections/AlternativeSection";
+import DividendsSection from "./sections/DividendsSection";
 import InvestigationSection from "./sections/InvestigationSection";
 import NarrativeSection from "./sections/NarrativeSection";
 import WarningsSection from "./sections/WarningsSection";
@@ -53,6 +54,7 @@ export default function CheckCard({
         onApply={onApplyAlternative}
       />
       <NarrativeSection narrative={narrative} loading={narrativeLoading} />
+      <DividendsSection dividends={check.dividends} />
       <InvestigationSection
         anomalies={check.anomalies}
         investigation={investigation}
