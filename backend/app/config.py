@@ -52,6 +52,8 @@ BACKEND_ROOT = REPO_ROOT / "backend"
 DEFAULT_JOURNAL_PATH = REPO_ROOT / "backend" / "artifacts" / "journal.jsonl"
 DEFAULT_JOURNAL_MAX_BYTES = 5_000_000
 DEFAULT_JOURNAL_KEEP_FILES = 5
+# Предел справочных вызовов по секторам живёт в настройках проверки: Thresholds.sector_lookup_limit
+# (переменная CHECKS_SECTOR_LOOKUP_LIMIT). Дублировать его здесь не нужно: один порог — один владелец.
 DEFAULT_CA_BUNDLE = REPO_ROOT / "certs" / "ca-bundle.pem"
 
 
