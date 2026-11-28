@@ -399,9 +399,10 @@ def to_response(
         all_warnings.append("Альтернатива не построена: нет свечей или торги закрыты.")
     else:
         all_warnings.append(WARNING_UPPER_BOUND)
-    all_warnings.append("Доля сектора не рассчитана: сектор других позиций портфеля не получен.")
-
     share_before, share_after, sector_after = _concentration(quantity, market, account)
+    if sector_after is None and account.portfolio.positions:
+        # Предупреждаем только когда есть что суммировать: без позиций сектор не при чём.
+        all_warnings.append("Доля сектора не рассчитана: сектор других позиций портфеля не получен.")
     margin_rub, sufficiency, margin_reason = _margin(quantity, market, account, side)
     event_days = days_until(
         [event.payment_date for event in account.dividends] + [event.at for event in account.bond_events],

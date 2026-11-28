@@ -653,3 +653,10 @@ def test_inject_context_arguments_rules() -> None:
 
     preserved = inject_context_arguments("invest_get_order_price", {"accountId": "own"}, "acc-1")
     assert preserved["accountId"] == "own"
+
+    portfolio = inject_context_arguments("invest_get_portfolio", {}, "acc-1")
+    assert portfolio["accountId"] == "acc-1"
+    assert portfolio["responseView"] == ["FULL"], "портфель просим полным видом"
+
+    own_view = inject_context_arguments("invest_get_portfolio", {"responseView": ["BASE"]}, "acc-1")
+    assert own_view["responseView"] == ["BASE"], "выбор модели не перекрываем"
