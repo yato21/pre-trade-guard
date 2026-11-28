@@ -9,6 +9,7 @@
 #   CSV_COLUMNS - колонки выгрузки по порядку
 #   JOURNAL_CSV_DELIMITER - разделитель CSV для русского Excel
 #   params_to_text - плоские параметры в одну ячейку
+#   guard_cell - обезвредить ячейку, которая начинается с формулы
 #   to_csv - выгрузить события таблицей
 #   write_csv - записать выгрузку файлом
 #   summary - сводка по сессиям: сколько их и сколько изменило решение
@@ -47,6 +48,24 @@ CSV_COLUMNS = (
 JOURNAL_CSV_DELIMITER = ";"
 
 
+# Опасные начала ячейки: Excel воспринимает их как формулу и может выполнить команду.
+FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+# START_CONTRACT: guard_cell
+#   PURPOSE: Обезвредить ячейку CSV: значения из запроса не должны стать формулой в Excel.
+#   INPUTS: { value: Any - значение ячейки }
+#   OUTPUTS: { str - безопасная ячейка }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: guard_cell
+def guard_cell(value: Any) -> str:
+    """Ячейка с формульным началом получает апостроф: Excel покажет текст, а не посчитает."""
+    text = "" if value is None else str(value)
+    if text.startswith(FORMULA_PREFIXES):
+        return "'" + text
+    return text
+
+
 # START_CONTRACT: params_to_text
 #   PURPOSE: Собрать плоские параметры в одну ячейку CSV без вложенных структур.
 #   INPUTS: { params: Mapping - параметры события }
@@ -57,7 +76,10 @@ def params_to_text(params: Mapping[str, Any] | None) -> str:
     """Параметры одной строкой: ключ=значение, через точку с запятой."""
     if not params:
         return ""
-    return JOURNAL_CSV_DELIMITER.join(f"{key}={value}" for key, value in params.items())
+    # Обезвреживаем каждую пару: ключ и значение приходят от клиента.
+    return JOURNAL_CSV_DELIMITER.join(
+        f"{guard_cell(key)}={guard_cell(value)}" for key, value in params.items()
+    )
 
 
 # START_CONTRACT: to_csv
@@ -76,14 +98,14 @@ def to_csv(events: Sequence[Mapping[str, Any]]) -> str:
     for event in events:
         writer.writerow(
             [
-                event.get("sessionId", ""),
-                event.get("seq", ""),
-                event.get("at", ""),
-                event.get("step", ""),
-                event.get("action", ""),
-                event.get("correlationId", ""),
-                params_to_text(event.get("before")),
-                params_to_text(event.get("after")),
+                guard_cell(event.get("sessionId", "")),
+                guard_cell(event.get("seq", "")),
+                guard_cell(event.get("at", "")),
+                guard_cell(event.get("step", "")),
+                guard_cell(event.get("action", "")),
+                guard_cell(event.get("correlationId", "")),
+                guard_cell(params_to_text(event.get("before"))),
+                guard_cell(params_to_text(event.get("after"))),
             ]
         )
     return buffer.getvalue()
@@ -141,7 +163,5 @@ def summary(events: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: verify_file
 def verify_file(path: Path) -> dict[str, Any]:
-    """Проверка цепочки хешей: правка или удаление строки делает её неверной."""
-    store = JournalStore(path=path)
-    ok, broken_at = store.verify()
-    return {"ok": ok, "brokenAt": broken_at, "events": len(store.read())}
+    """Проверка цепочки и якоря: правка строки видна, удаление хвоста видно по якорю."""
+    return JournalStore(path=path).verify_anchored()

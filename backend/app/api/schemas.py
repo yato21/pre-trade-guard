@@ -216,10 +216,11 @@ class Flag(ContractModel):
 
 
 class JournalEventRequest(ContractModel):
-    """Событие журнала от клиента: шаг, действие и параметры до и после."""
+    """Событие журнала от клиента: только шаги интерфейса, без формульного начала."""
 
-    step: str = Field(min_length=1, max_length=40)
-    action: str = Field(min_length=1, max_length=120)
+    # Серверные шаги пишет сервер: клиент присылает только то, что знает он сам.
+    step: Literal["alternative_applied", "status_seen"]
+    action: str = Field(min_length=1, max_length=120, pattern=r"^[^=+\-@\t\r\n].*$")
     before: dict[str, str | int | float | bool | None] = Field(default_factory=dict)
     after: dict[str, str | int | float | bool | None] = Field(default_factory=dict)
     event_id: str | None = Field(alias="eventId", default=None, max_length=100)
@@ -231,6 +232,7 @@ class JournalEventResponse(ContractModel):
     recorded: bool
     session_id: str = Field(alias="sessionId")
     seq: int | None = None
+    # Машинный код, как в остальном API: disabled, duplicate, rejected.
     reason: str | None = None
 
 

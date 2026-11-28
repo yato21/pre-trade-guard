@@ -12,7 +12,7 @@ import type {
 } from "../api/types";
 import { accountLabel } from "../domain/account";
 import { DEFAULT_FORM, buildCheckRequest, classCodeFor, validateForm, type OrderFormValue } from "../domain/order";
-import { postJournalEvent } from "../api/client";
+import { postJournalEvent, type JournalEvent } from "../api/client";
 
 export type FlowStatus = "idle" | "checking" | "checked" | "stale" | "sending" | "sent" | "error";
 
@@ -40,6 +40,8 @@ export interface UseCheckFlowResult {
   narrativeLoading: boolean;
   investigation: InvestigationResponse | null;
   investigationLoading: boolean;
+  /** Сбой записи в журнал действий: видно, но сценарий не ломает. */
+  journalError: string | null;
   order: OrderResponse | null;
   error: FlowError | null;
   setField: (patch: Partial<OrderFormValue>) => void;
@@ -79,6 +81,8 @@ export function useCheckFlow(api: Partial<CheckApi> = {}): UseCheckFlowResult {
   const [narrativeLoading, setNarrativeLoading] = useState(false);
   // Расследование запускается только при аномалии: спокойная заявка не тратит вызовы.
   const [investigation, setInvestigation] = useState<InvestigationResponse | null>(null);
+  // Запись в журнал — вспомогательная: её сбой виден, но сценарий не ломает.
+  const [journalError, setJournalError] = useState<string | null>(null);
   const [investigationLoading, setInvestigationLoading] = useState(false);
   const [order, setOrder] = useState<OrderResponse | null>(null);
   const [error, setError] = useState<FlowError | null>(null);
@@ -245,7 +249,7 @@ export function useCheckFlow(api: Partial<CheckApi> = {}): UseCheckFlowResult {
       failedActionRef.current = null;
       setOrder(result);
       // Шаг «статус увиден» отмечает интерфейс: сервер о просмотре не знает.
-      postJournalEvent({
+      sendJournalEvent({
         step: "status_seen",
         action: "статус заявки просмотрен",
         before: { orderId: result.orderId },
@@ -275,7 +279,7 @@ export function useCheckFlow(api: Partial<CheckApi> = {}): UseCheckFlowResult {
       const next = { ...previous, orderType: "limit" as const, price };
       formRef.current = next;
       // Выбор альтернативы знает только интерфейс: отправляем событие, не мешая сценарию.
-      postJournalEvent({
+      sendJournalEvent({
         step: "alternative_applied",
         action: "применена альтернатива",
         before: { price: previous.price, quantity: previous.quantity },
@@ -290,6 +294,16 @@ export function useCheckFlow(api: Partial<CheckApi> = {}): UseCheckFlowResult {
     },
     [runCheck, status],
   );
+
+  // Отправка события журнала: ошибку показываем, но сценарий не останавливаем.
+  const sendJournalEvent = useCallback(async (event: JournalEvent) => {
+    try {
+      const result = await postJournalEvent(event);
+      setJournalError(result.recorded ? null : "Событие в журнал не записано.");
+    } catch {
+      setJournalError("Журнал действий недоступен: шаг не записан.");
+    }
+  }, []);
 
   const retry = useCallback(async () => {
     if (status !== "error") {
@@ -312,6 +326,7 @@ export function useCheckFlow(api: Partial<CheckApi> = {}): UseCheckFlowResult {
     narrative,
     narrativeLoading,
     investigation,
+    journalError,
     investigationLoading,
     order,
     error,

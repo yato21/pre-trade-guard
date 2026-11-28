@@ -1,32 +1,36 @@
 # START_MODULE_CONTRACT
 #   PURPOSE: Вести append-only журнал действий клиента: конверт события, цепочка хешей,
-#     идемпотентность, ограничение размера и защита от подделки через данные клиента.
-#   SCOPE: Запись и чтение событий JSONL. Разбор сессий и CSV — в report.py; маршруты — в api/routes.
+#     идемпотентность в пространстве сессии, ограничение размера и защита от подделки данных.
+#   SCOPE: Запись, чтение и проверка событий JSONL. Разбор сессий и CSV — в report.py; маршруты — в api/routes.
 #   DEPENDS: none
 #   LINKS: M-ACTION-JOURNAL, V-M-ACTION-JOURNAL
 # END_MODULE_CONTRACT
 #
 # START_MODULE_MAP
 #   EVENT_VERSION - версия схемы события
-#   MAX_KEY_LENGTH - предел длины имени параметра
-#   MAX_VALUE_LENGTH - предел длины значения параметра
-#   HASH_LENGTH - длина хеша события в цепочке
-#   log - логгер журнала
 #   STEP_NAMES - допустимые шаги сессии
-#   JournalStore - append-only хранилище событий с цепочкой хешей
-#   JournalStore.append - записать событие, вернув признак записи
+#   MAX_KEYS - предел числа параметров в одном событии
+#   MAX_EVENT_BYTES - предел размера одного события
+#   ANCHOR_SUFFIX - суффикс файла-якоря с числом событий и хешем головы
+#   JournalStore - append-only хранилище событий с цепочкой хешей и якорем
+#   JournalStore.append - записать событие, вернув событие или None
 #   JournalStore.read - прочитать события по порядку
 #   JournalStore.verify - проверить цепочку хешей
+#   JournalStore.verify_anchored - проверить цепочку и якорь (видит удаление хвоста)
 #   clean_value - очистить значение клиента перед записью
-#   sessions_of - сгруппировать события по сессиям
+#   safe_session - привести идентификатор сессии к безопасному виду
 #   utc_now - текущее время в UTC в формате ISO-8601
+#   sessions_of - сгруппировать события по сессиям
 # END_MODULE_MAP
-"""Журнал действий: JSONL, append-only, с цепочкой хешей.
+"""Журнал действий: JSONL, append-only, с цепочкой хешей и якорем.
 
-Почему так, а не иначе — в `docs/decisions/0021-journal-steps.md` и ADR-0006. Коротко: файл
-дописывается и не перезаписывается, события связаны хешем предыдущего, значения клиента
-очищаются, а размер файла ограничен — журнал не должен ни подделываться данными, ни съедать диск.
+Коротко о решениях (подробнее — ADR-0021 и ADR-0006): файл дописывается и не перезаписывается,
+события связаны хешем предыдущего, значения клиента очищаются, размер файла ограничен, а рядом
+лежит якорь с числом событий и хешем головы — иначе удаление последней строки было бы незаметным.
 Любая ошибка записи глушится: журнал не вправе ломать проверку заявки.
+
+Писатель должен быть один на файл: два процесса разойдутся в цепочке и номерах шагов. Это
+зафиксировано в ADR-0021 и в `ops.md`.
 """
 
 from __future__ import annotations
@@ -34,6 +38,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -47,13 +52,19 @@ log = structlog.get_logger("journal")
 # Версия схемы события: ломающее изменение полей поднимает её, добавление необязательных — нет.
 EVENT_VERSION = 1
 
-# Допустимые шаги сессии: пять шагов сценария плюс служебная запись отказа журнала.
+# Допустимые шаги сессии: пять шагов сценария плюс служебная запись неизвестного шага.
 STEP_NAMES = frozenset({"check", "alternative_applied", "order_sent", "status_seen", "unknown"})
 
-# Пределы: длинные строки и переводы строк — способ дописать чужое событие, поэтому режем.
+# Пределы: длинные строки, переводы строк и тысячи ключей — способы испортить или раздуть журнал.
 MAX_KEY_LENGTH = 60
 MAX_VALUE_LENGTH = 300
+MAX_KEYS = 20
+MAX_EVENT_BYTES = 4096
 HASH_LENGTH = 32
+ANCHOR_SUFFIX = ".head"
+
+# Идентификатор сессии приходит заголовком: пускаем только безопасные символы.
+SESSION_PATTERN = re.compile(r"[A-Za-z0-9._:-]{1,64}")
 
 
 # START_CONTRACT: utc_now
@@ -78,14 +89,20 @@ def clean_value(value: Any) -> str:
     if value is None:
         return ""
     text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str)
-    text = text.replace("\r", " ").replace("\n", " ")
+    text = text.replace("\r", " ").replace("\n", " ").replace("\t", " ")
     return text[:MAX_VALUE_LENGTH]
 
 
+def safe_session(value: Any) -> str:
+    """Идентификатор сессии из заголовка: только безопасные символы, иначе пусто."""
+    text = "" if value is None else str(value).strip()
+    return text if SESSION_PATTERN.fullmatch(text) else ""
+
+
 def _clean_params(params: Mapping[str, Any] | None) -> dict[str, str]:
-    """Плоские параметры: только ключи и значения, пригодные для CSV."""
+    """Плоские параметры: ограниченное число ключей, значения без переводов строк."""
     cleaned: dict[str, str] = {}
-    for key, value in (params or {}).items():
+    for key, value in list((params or {}).items())[:MAX_KEYS]:
         name = clean_value(key)[:MAX_KEY_LENGTH]
         if name:
             cleaned[name] = clean_value(value)
@@ -103,9 +120,13 @@ def _chain_digest(prev_hash: str, payload: Mapping[str, Any]) -> str:
     return hashlib.sha256(material.encode("utf-8")).hexdigest()[:HASH_LENGTH]
 
 
+def _anchor_path(path: Path) -> Path:
+    return path.with_name(path.name + ANCHOR_SUFFIX)
+
+
 @dataclass
 class JournalStore:
-    """Append-only хранилище: дописывает строки и помнит состояние цепочки."""
+    """Append-only хранилище: дописывает строки, помнит цепочку и держит якорь."""
 
     path: Path
     max_bytes: int = 5_000_000
@@ -115,14 +136,14 @@ class JournalStore:
     _seq: dict[str, int] = field(default_factory=dict, repr=False)
     _prev_hash: str = field(default="", repr=False)
     _loaded: bool = field(default=False, repr=False)
+    _count: int = field(default=0, repr=False)
 
     # START_CONTRACT: JournalStore.append
-    #   PURPOSE: Дописать событие: заполнить конверт, связать хешем и записать строку.
-    #   INPUTS: { step: str - шаг сессии, action: str - действие, before/after: Mapping | None -
-    #             параметры до и после, session_id: str | None, correlation_id: str | None,
-    #             event_id: str | None - идентификатор идемпотентности }
+    #   PURPOSE: Дописать событие: заполнить конверт, связать хешем, записать строку и якорь.
+    #   INPUTS: { step: str - шаг сессии, action: str - действие, before/after: Mapping | None,
+    #             session_id: str | None, correlation_id: str | None, event_id: str | None }
     #   OUTPUTS: { dict | None - записанное событие или None, если писать не стали }
-    #   SIDE_EFFECTS: [пишет строку в файл журнала]
+    #   SIDE_EFFECTS: [пишет строку журнала и файл-якорь]
     # END_CONTRACT: JournalStore.append
     def append(
         self,
@@ -135,14 +156,16 @@ class JournalStore:
         correlation_id: str | None = None,
         event_id: str | None = None,
     ) -> dict[str, Any] | None:
-        """Записать событие; повтор с тем же event_id не создаёт вторую строку."""
+        """Записать событие; повтор в той же сессии с тем же eventId не создаёт вторую строку."""
         if not self.enabled:
             return None
         try:
             self._load()
-            session = clean_value(session_id) or clean_value(correlation_id) or "unknown"
+            session = safe_session(session_id) or safe_session(correlation_id) or "unknown"
             identity = clean_value(event_id)
-            if identity and identity in self._event_ids:
+            # Пространство имён — сессия: чужой eventId не может погасить чужое событие.
+            key = f"{session}:{identity}" if identity else ""
+            if key and key in self._event_ids:
                 return None
             seq = self._seq.get(session, 0) + 1
             event = {
@@ -161,19 +184,25 @@ class JournalStore:
                 "prevHash": self._prev_hash,
             }
             event["hash"] = _chain_digest(self._prev_hash, event)
+            if len(_canonical(event).encode("utf-8")) > MAX_EVENT_BYTES:
+                log.warning("journal_event_too_large", path=str(self.path))
+                return None
             self._rotate_if_needed()
             self._write_line(event)
-            self._event_ids.add(event["eventId"])
+            self._count += 1
+            self._write_anchor(event)
+            if key:
+                self._event_ids.add(key)
             self._seq[session] = seq
             self._prev_hash = event["hash"]
             return event
-        except OSError as error:
-            # Журнал не вправе ломать проверку заявки: отказ виден в логе и в признаке записи.
+        except (OSError, ValueError, TypeError) as error:
+            # Журнал не вправе ломать проверку заявки: отказ виден в логе и в отсутствии события.
             log.warning("journal_write_failed", path=str(self.path), error=str(error))
             return None
 
     def read(self) -> tuple[dict[str, Any], ...]:
-        """Прочитать события текущего файла по порядку записи."""
+        """Прочитать события текущего файла по порядку записи; битые строки пропускаются."""
         events: list[dict[str, Any]] = []
         for line in self._iter_lines(self.path):
             try:
@@ -183,44 +212,92 @@ class JournalStore:
         return tuple(events)
 
     # START_CONTRACT: JournalStore.verify
-    #   PURPOSE: Проверить цепочку хешей: правка или удаление строки делает её неверной.
+    #   PURPOSE: Проверить цепочку хешей: правка строки ломает её, а стык сегментов учитывается.
     #   INPUTS: {}
     #   OUTPUTS: { tuple[bool, int | None] - цела ли цепочка и номер первой сломанной строки }
     #   SIDE_EFFECTS: [none]
     # END_CONTRACT: JournalStore.verify
     def verify(self) -> tuple[bool, int | None]:
-        """Целостность цепочки: индекс первой строки, где хеш не сходится."""
-        prev = ""
+        """Целостность цепочки: стык с предыдущим сегментом, затем каждая строка."""
+        expected = self._previous_segment_hash()
         for index, line in enumerate(self._iter_lines(self.path)):
             try:
                 event = json.loads(line)
             except json.JSONDecodeError:
                 return False, index
-            if event.get("prevHash") != prev:
+            if event.get("prevHash") != expected:
                 return False, index
             payload = {key: value for key, value in event.items() if key != "hash"}
-            if _chain_digest(prev, payload) != event.get("hash"):
+            if _chain_digest(expected, payload) != event.get("hash"):
                 return False, index
-            prev = event["hash"]
+            expected = event["hash"]
         return True, None
+
+    # START_CONTRACT: JournalStore.verify_anchored
+    #   PURPOSE: Проверить цепочку вместе с якорем: удаление последних строк или опустошение файла
+    #     цепочкой не видно, а якорь это ловит.
+    #   INPUTS: {}
+    #   OUTPUTS: { dict - цела ли цепочка, что именно не сошлось и есть ли якорь }
+    #   SIDE_EFFECTS: [none]
+    # END_CONTRACT: JournalStore.verify_anchored
+    def verify_anchored(self) -> dict[str, Any]:
+        """Цепочка и якорь: `reason` говорит, что именно не сошлось."""
+        ok, broken_at = self.verify()
+        events = self.read()
+        head = str(events[-1].get("hash") or "") if events else ""
+        anchor = self._read_anchor()
+        if anchor is None:
+            # Якоря нет (старый файл или его удалили): честно говорим, что хвост не подтверждён.
+            return {"ok": ok, "brokenAt": broken_at, "events": len(events), "anchored": False,
+                    "reason": None if ok else "chain"}
+        if anchor.get("events") != len(events) or anchor.get("head") != head:
+            return {"ok": False, "brokenAt": broken_at, "events": len(events), "anchored": True,
+                    "reason": "tail"}
+        return {"ok": ok, "brokenAt": broken_at, "events": len(events), "anchored": True,
+                "reason": None if ok else "chain"}
 
     def _iter_lines(self, path: Path) -> Iterable[str]:
         if not path.exists():
             return ()
         return (line for line in path.read_text(encoding="utf-8").splitlines() if line.strip())
 
+    def _previous_segment_hash(self) -> str:
+        """Хеш головы предыдущего сегмента: после ротации цепочка продолжается, а не начинается."""
+        previous = self.path.with_name(f"{self.path.name}.1")
+        if not previous.exists():
+            return ""
+        lines = [line for line in previous.read_text(encoding="utf-8").splitlines() if line.strip()]
+        if not lines:
+            return ""
+        try:
+            return str(json.loads(lines[-1]).get("hash") or "")
+        except json.JSONDecodeError:
+            return ""
+
     def _load(self) -> None:
         """Поднять состояние из файла: идентификаторы, номера шагов и последний хеш."""
         if self._loaded:
             return
         self._loaded = True
-        for event in self.read():
+        loaded = self.read()
+        self._count = len(loaded)
+        for event in loaded:
             identity = str(event.get("eventId") or "")
+            session = safe_session(event.get("sessionId")) or "unknown"
             if identity:
-                self._event_ids.add(identity)
-            session = str(event.get("sessionId") or "unknown")
-            self._seq[session] = max(self._seq.get(session, 0), int(event.get("seq") or 0))
+                self._event_ids.add(f"{session}:{identity}")
+            self._seq[session] = max(self._seq.get(session, 0), self._int(event.get("seq")))
             self._prev_hash = str(event.get("hash") or "")
+        if not self._prev_hash:
+            self._prev_hash = self._previous_segment_hash()
+
+    @staticmethod
+    def _int(value: Any) -> int:
+        """Номер шага терпимо: битое значение не должно ронять запись и чтение."""
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return 0
 
     def _write_line(self, event: Mapping[str, Any]) -> None:
         """Дописать строку с правами только владельцу: журнал не читают посторонние."""
@@ -232,27 +309,55 @@ class JournalStore:
         finally:
             os.close(descriptor)
 
+    def _write_anchor(self, event: Mapping[str, Any]) -> None:
+        """Обновить якорь: число событий и хеш головы — так видно удаление хвоста.
+
+        Счётчик держим в памяти: перечитывать файл на каждую запись значило бы платить за журнал
+        ростом времени с числом событий.
+        """
+        anchor = {"events": self._count, "head": str(event.get("hash") or "")}
+        _anchor_path(self.path).write_text(json.dumps(anchor, ensure_ascii=False), encoding="utf-8")
+
+    def _read_anchor(self) -> dict[str, Any] | None:
+        path = _anchor_path(self.path)
+        if not path.exists():
+            return None
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return None
+        return data if isinstance(data, dict) else None
+
     def _rotate_if_needed(self) -> None:
-        """Ограничить размер: старые файлы сохраняются, самый старый вытесняется."""
+        """Ограничить размер: старые файлы сохраняются вместе с якорями, цепочка продолжается."""
         if not self.path.exists() or self.path.stat().st_size < self.max_bytes:
             return
-        for index in range(self.keep_files - 1, 0, -1):
+        keep = max(1, self.keep_files)
+        for index in range(keep - 1, 0, -1):
             older = self.path.with_name(f"{self.path.name}.{index}")
             newer = self.path.with_name(f"{self.path.name}.{index + 1}")
             if older.exists():
-                if index + 1 > self.keep_files - 1:
+                if index + 1 > keep:
                     older.unlink()
+                    _anchor_path(older).unlink(missing_ok=True)
                 else:
                     older.replace(newer)
+                    if _anchor_path(older).exists():
+                        _anchor_path(older).replace(_anchor_path(newer))
+        # Хеш головы переносится в следующий сегмент: цепочка остаётся непрерывной.
+        carried = self._prev_hash
         self.path.replace(self.path.with_name(f"{self.path.name}.1"))
+        if _anchor_path(self.path).exists():
+            _anchor_path(self.path).replace(_anchor_path(self.path.with_name(f"{self.path.name}.1")))
         self._seq = {}
         self._event_ids = set()
-        self._prev_hash = ""
+        self._count = 0
+        self._prev_hash = carried
         log.info("journal_rotated", path=str(self.path))
 
 
 # START_CONTRACT: sessions_of
-#   PURPOSE: Сгруппировать события по сессиям в порядке записи.
+#   PURPOSE: Сгруппировать события по сессиям в порядке номеров шагов.
 #   INPUTS: { events: Sequence[Mapping] - события журнала }
 #   OUTPUTS: { dict[str, list[dict]] - сессии и их события }
 #   SIDE_EFFECTS: [none]
@@ -263,5 +368,5 @@ def sessions_of(events: Sequence[Mapping[str, Any]]) -> dict[str, list[dict[str,
     for event in events:
         grouped.setdefault(str(event.get("sessionId") or "unknown"), []).append(dict(event))
     for items in grouped.values():
-        items.sort(key=lambda item: int(item.get("seq") or 0))
+        items.sort(key=lambda item: JournalStore._int(item.get("seq")))
     return grouped

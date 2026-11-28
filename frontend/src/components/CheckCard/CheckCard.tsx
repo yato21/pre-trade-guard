@@ -23,6 +23,7 @@ export interface CheckCardProps {
   narrativeLoading?: boolean;
   investigation?: InvestigationResponse | null;
   investigationLoading?: boolean;
+  journalError?: string | null;
 }
 
 export default function CheckCard({
@@ -33,6 +34,7 @@ export default function CheckCard({
   narrativeLoading = false,
   investigation = null,
   investigationLoading = false,
+  journalError = null,
 }: CheckCardProps): ReactElement {
   const titleId = useId();
   const priceUnit = currencyUnit(check.instrument.priceCurrency);
@@ -60,6 +62,7 @@ export default function CheckCard({
         investigation={investigation}
         loading={investigationLoading}
       />
+      {journalError ? <p className="check-card__note">{journalError}</p> : null}
       <WarningsSection warnings={check.warnings} />
     </section>
   );

@@ -128,9 +128,11 @@ def journal_settings_from_env(
         keep_files = int(raw_keep) if raw_keep else DEFAULT_JOURNAL_KEEP_FILES
     except ValueError as error:
         raise ConfigError("JOURNAL_MAX_BYTES и JOURNAL_KEEP_FILES должны быть числами") from error
+    export_flag = (source.get("JOURNAL_EXPORT_ENABLED") or "").strip().lower()
     return JournalSettings(
         path=Path(raw_path).expanduser() if raw_path else DEFAULT_JOURNAL_PATH,
         enabled=flag not in {"1", "true", "yes", "on"},
+        export_enabled=export_flag in {"1", "true", "yes", "on"},
         max_bytes=max_bytes,
         keep_files=keep_files,
     )
@@ -142,6 +144,7 @@ class JournalSettings:
 
     path: Path = DEFAULT_JOURNAL_PATH
     enabled: bool = True
+    export_enabled: bool = False
     max_bytes: int = DEFAULT_JOURNAL_MAX_BYTES
     keep_files: int = DEFAULT_JOURNAL_KEEP_FILES
 
@@ -157,10 +160,11 @@ class Settings:
     journal_enabled: bool = True
     journal_max_bytes: int = DEFAULT_JOURNAL_MAX_BYTES
     journal_keep_files: int = DEFAULT_JOURNAL_KEEP_FILES
+    journal_export_enabled: bool = False
 
 
 
-# START_CONTRACT: Settings.from_env
+    # START_CONTRACT: Settings.from_env
     #   PURPOSE: Собрать настройки из окружения, не подставляя молча пустой токен.
     #   INPUTS: { env: Mapping[str, str] | None - окружение, по умолчанию os.environ,
     #             env_file: Path | None - файл .env, значения из него не перекрывают окружение }
@@ -198,6 +202,7 @@ class Settings:
             journal_enabled=journal.enabled,
             journal_max_bytes=journal.max_bytes,
             journal_keep_files=journal.keep_files,
+            journal_export_enabled=journal.export_enabled,
         )
 
     # START_CONTRACT: Settings.require_ca_bundle

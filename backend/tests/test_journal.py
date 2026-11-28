@@ -7,7 +7,9 @@ import os
 import stat
 from pathlib import Path
 
-from app.journal.report import params_to_text, summary, to_csv, verify_file, write_csv
+import csv
+
+from app.journal.report import JOURNAL_CSV_DELIMITER, params_to_text, summary, to_csv, verify_file, write_csv
 from app.journal.store import JournalStore, sessions_of
 
 
@@ -175,7 +177,9 @@ def test_write_csv_and_verify_file(tmp_path: Path) -> None:
     written = path.read_bytes()
     assert written.startswith(b"\xef\xbb\xbf"), "Excel ждёт метку порядка байтов"
     assert "sessionId;" in written.decode("utf-8-sig")
-    assert verify_file(tmp_path / "journal.jsonl") == {"ok": True, "brokenAt": None, "events": 1}
+    report = verify_file(tmp_path / "journal.jsonl")
+    assert report["ok"] is True and report["events"] == 1
+    assert report["anchored"] is True, "якорь есть у нового журнала"
 
 
 def test_summary_counts_sessions_and_changes() -> None:
@@ -228,6 +232,7 @@ def journal_app(tmp_path: Path) -> Any:
             journal_path=tmp_path / "journal.jsonl",
             journal_max_bytes=1_000_000,
             journal_keep_files=3,
+            journal_export_enabled=True,
         )
     )
     app.state.check_service = CheckService(
@@ -311,7 +316,7 @@ async def test_repeated_client_event_is_not_recorded_twice(tmp_path: Path) -> No
     second = await post(app, "/v1/journal/events", body, {"X-Session-Id": "s-1"})
 
     assert first.json()["recorded"] is True
-    assert second.json()["recorded"] is False and "дубль" in second.json()["reason"]
+    assert second.json()["recorded"] is False and second.json()["reason"] == "duplicate"
     assert len(JournalStore(path=tmp_path / "journal.jsonl").read()) == 1
 
 
@@ -350,3 +355,180 @@ async def test_journal_failure_does_not_break_check(tmp_path: Path) -> None:
 
     assert response.status_code == 200
     assert not (blocker / "journal.jsonl").exists()
+
+
+# ── Правки по ревью: инъекция, ротация, хвост, устойчивость ──
+
+
+def test_csv_does_not_start_cells_with_formulas() -> None:
+    """CSV-инъекция закрыта: ячейки клиента не начинаются с формульных символов."""
+    events = [{
+        "sessionId": "=1+1", "seq": 1, "at": "2026-11-28T16:00:00Z", "step": "check",
+        "action": "=cmd|' /C calc'!A0", "correlationId": "@SUM(A1)",
+        "before": {"note": "+SUM(A1:A9)", "ticker": "=1+1"}, "after": {},
+    }]
+
+    content = to_csv(events)
+    row = content.split("\r\n")[1]
+    cells = next(csv.reader([row], delimiter=JOURNAL_CSV_DELIMITER))
+
+    for cell in cells:
+        assert not cell.startswith(("=", "+", "-", "@")), f"ячейка начинается с формулы: {cell!r}"
+    assert cells[0] == "'=1+1" and cells[4].startswith("'=cmd")
+
+
+def test_rotation_keeps_chain_continuous(tmp_path: Path) -> None:
+    """После ротации цепочка продолжается, а проверка не показывает ложную подделку."""
+    journal = store(tmp_path, max_bytes=250, keep_files=3)
+    for index in range(8):
+        journal.append(step="check", action=f"проверка {index}", session_id="s-1")
+
+    assert (tmp_path / "journal.jsonl.1").exists()
+    assert journal.verify() == (True, None), "стык сегментов учитывается"
+    assert journal.verify_anchored()["ok"] is True
+
+    restarted = store(tmp_path, max_bytes=250, keep_files=3)
+    assert restarted.verify() == (True, None), "после перезапуска цепочка тоже цела"
+
+
+def test_tail_removal_is_detected(tmp_path: Path) -> None:
+    """Удаление последних строк видно по якорю: цепочка сама этого не замечает."""
+    journal = store(tmp_path)
+    for index in range(3):
+        journal.append(step="check", action=f"проверка {index}", session_id="s-1")
+    assert journal.verify_anchored()["ok"] is True
+
+    lines = (tmp_path / "journal.jsonl").read_text(encoding="utf-8").splitlines()
+    (tmp_path / "journal.jsonl").write_text("\n".join(lines[:-1]) + "\n", encoding="utf-8")
+
+    assert journal.verify() == (True, None), "цепочка оставшихся строк цела"
+    report = journal.verify_anchored()
+    assert report["ok"] is False and report["reason"] == "tail"
+
+
+def test_empty_file_is_detected_as_tail_loss(tmp_path: Path) -> None:
+    """Опустошение файла тоже ловится якорем."""
+    journal = store(tmp_path)
+    journal.append(step="check", action="проверка", session_id="s-1")
+    (tmp_path / "journal.jsonl").write_text("", encoding="utf-8")
+
+    assert journal.verify_anchored()["ok"] is False
+
+
+def test_broken_line_does_not_break_writing(tmp_path: Path) -> None:
+    """Битая строка в файле не роняет запись и чтение: журнал не вправе давать 500."""
+    journal_path = tmp_path / "journal.jsonl"
+    journal_path.write_text('{"eventId": "x", "seq": "не число"}\nбитая строка\n', encoding="utf-8")
+    journal = store(tmp_path)
+
+    event = journal.append(step="check", action="проверка", session_id="s-1")
+
+    assert event is not None and event["seq"] == 1
+    assert len(journal.read()) == 2, "битая строка пропускается, остальные читаются"
+
+
+def test_event_id_is_namespaced_by_session(tmp_path: Path) -> None:
+    """Одинаковый eventId в разных сессиях не гасит чужое событие."""
+    journal = store(tmp_path)
+
+    first = journal.append(step="check", action="проверка", session_id="s-1", event_id="evt-1")
+    second = journal.append(step="check", action="проверка", session_id="s-2", event_id="evt-1")
+    repeat = journal.append(step="check", action="проверка", session_id="s-1", event_id="evt-1")
+
+    assert first is not None and second is not None
+    assert repeat is None, "повтор внутри своей сессии не пишется"
+    assert len(journal.read()) == 2
+
+
+def test_huge_event_is_rejected(tmp_path: Path) -> None:
+    """Слишком большое событие не проходит мимо предела размера."""
+    journal = store(tmp_path, max_bytes=1000)
+    before = {f"k{index}": "x" * 300 for index in range(20)}
+
+    event = journal.append(step="check", action="проверка", session_id="s-1", before=before)
+
+    assert event is None, "предел размера действует и на одно событие"
+    assert not (tmp_path / "journal.jsonl").exists()
+
+
+def test_session_with_formula_characters_is_not_used(tmp_path: Path) -> None:
+    """Идентификатор сессии с опасными символами не попадает в журнал как есть."""
+    from app.journal.store import safe_session
+
+    assert safe_session("=1+1") == ""
+    assert safe_session("s-1:ok.2") == "s-1:ok.2"
+    journal = store(tmp_path)
+    event = journal.append(step="check", action="проверка", session_id="=1+1")
+
+    assert event is not None and event["sessionId"] == "unknown"
+
+
+# ── Правки по ревью: доступ к журналу и валидация события ──
+
+
+async def test_export_is_disabled_by_default(tmp_path: Path) -> None:
+    """Выгрузка и сводка журнала по умолчанию выключены: история действий не раздаётся."""
+    from httpx import ASGITransport, AsyncClient
+
+    from app.config import Settings
+    from app.main import create_app
+
+    app = create_app(Settings(token="test-token", journal_path=tmp_path / "journal.jsonl"))
+    transport = ASGITransport(app=app, raise_app_exceptions=False)
+    async with AsyncClient(transport=transport, base_url="http://test") as http_client:
+        exported = await http_client.get("/v1/journal/export.csv")
+        report = await http_client.get("/v1/journal/summary")
+
+    assert exported.status_code == 404 and report.status_code == 404
+    assert exported.json()["error"]["code"] == "JOURNAL_EXPORT_DISABLED"
+
+
+async def test_unsafe_session_header_is_not_recorded(tmp_path: Path) -> None:
+    """Опасный идентификатор сессии не попадает в журнал: берётся безопасная замена."""
+    from test_api import request_body
+
+    app = journal_app(tmp_path)
+    response = await post(app, "/v1/check", request_body(), {"X-Session-Id": "=1+1"})
+
+    events = JournalStore(path=tmp_path / "journal.jsonl").read()
+    assert events[0]["sessionId"] != "=1+1"
+    assert events[0]["sessionId"] == response.json()["requestId"], "без сессии опираемся на запрос"
+
+
+async def test_formula_action_is_rejected(tmp_path: Path) -> None:
+    """Действие с формульным началом не принимается: клиент не задаёт такое сам."""
+    app = journal_app(tmp_path)
+
+    response = await post(
+        app,
+        "/v1/journal/events",
+        {"step": "alternative_applied", "action": "=cmd|' /C calc'!A0"},
+        {"X-Session-Id": "s-1"},
+    )
+
+    assert response.status_code == 422
+
+
+async def test_journal_has_no_token_and_no_account(tmp_path: Path) -> None:
+    """Персональных данных в журнале нет: ни токена песочницы, ни идентификатора счёта."""
+    from test_api import request_body
+
+    app = journal_app(tmp_path)
+    body = request_body()
+    account = str(body["accountId"])
+    await post(app, "/v1/check", body, {"X-Session-Id": "s-pii"})
+    await post(app, "/v1/orders", {
+        "accountId": account,
+        "instrument": {"ticker": "SBER", "classCode": "TQBR"},
+        "direction": "buy",
+        "quantity": 1,
+        "orderType": "limit",
+        "price": "300.15",
+        "idempotencyKey": "pii-key-1",
+    }, {"X-Session-Id": "s-pii"})
+
+    raw = (tmp_path / "journal.jsonl").read_text(encoding="utf-8")
+
+    assert account not in raw, "идентификатор счёта в журнал не пишется"
+    assert "test-token" not in raw, "токен песочницы в журнал не пишется"
+    assert "s-pii" in raw, "сессия остаётся: по ней и разбирают действия"

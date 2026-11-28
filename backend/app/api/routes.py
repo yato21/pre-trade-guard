@@ -14,6 +14,7 @@
 #   create_order - POST /orders
 #   list_accounts - GET /accounts
 #   journal_store - хранилище журнала на процесс из настроек
+#   journal_export_enabled - выключена ли выгрузка журнала (по умолчанию выключена)
 #   journal_session - идентификатор сессии из заголовка
 #   record - записать событие журнала, не ломая ответ клиенту
 #   journal_event - POST /journal/events: событие от клиента
@@ -43,7 +44,7 @@ import structlog
 
 from app.api.contract_schema import ContractViolation, load_schema, validate_or_raise
 from app.journal.report import summary as journal_summary, to_csv, verify_file
-from app.journal.store import JournalStore
+from app.journal.store import JournalStore, safe_session
 from app.api.schemas import (
     CheckRequest,
     JournalEventRequest,
@@ -106,10 +107,18 @@ def journal_store(app: Any) -> JournalStore | None:
     return store
 
 
+def journal_export_enabled(app: Any) -> bool:
+    """Выгрузка и сводка журнала по умолчанию выключены: они отдают историю действий."""
+    settings = getattr(app.state, "settings", None)
+    if settings is not None:
+        return bool(settings.journal_export_enabled)
+    return journal_settings_from_env(env_file=REPO_ROOT / ".env").export_enabled
+
+
 def journal_session(http_request: Request) -> str | None:
-    """Идентификатор сессии из заголовка: его генерирует клиент и переиспользует в сессии."""
-    value = http_request.headers.get("X-Session-Id")
-    return value.strip()[:100] if value and value.strip() else None
+    """Идентификатор сессии из заголовка: только безопасные символы, иначе None."""
+    value = safe_session(http_request.headers.get("X-Session-Id"))
+    return value or None
 
 
 def record(action: str, step: str, before: dict[str, Any], after: dict[str, Any],
@@ -319,7 +328,7 @@ async def journal_event(request: JournalEventRequest, http_request: Request) -> 
     session = journal_session(http_request) or "unknown"
     store = journal_store(http_request.app)
     if store is None:
-        return JournalEventResponse(recorded=False, sessionId=session, reason="журнал выключен")
+        return JournalEventResponse(recorded=False, sessionId=session, reason="disabled")
     event = store.append(
         step=request.step,
         action=request.action,
@@ -329,7 +338,7 @@ async def journal_event(request: JournalEventRequest, http_request: Request) -> 
         event_id=request.event_id,
     )
     if event is None:
-        return JournalEventResponse(recorded=False, sessionId=session, reason="дубль или сбой записи")
+        return JournalEventResponse(recorded=False, sessionId=session, reason="duplicate")
     return JournalEventResponse(recorded=True, sessionId=event["sessionId"], seq=event["seq"])
 
 
@@ -341,6 +350,12 @@ async def journal_event(request: JournalEventRequest, http_request: Request) -> 
 # END_CONTRACT: journal_export
 @router.get("/journal/export.csv")
 async def journal_export(http_request: Request) -> Response:
+    if not journal_export_enabled(http_request.app):
+        return JSONResponse(
+            status_code=404,
+            content={"error": {"code": "JOURNAL_EXPORT_DISABLED",
+                               "message": "Выгрузка журнала выключена.", "details": None}},
+        )
     store = journal_store(http_request.app)
     events = store.read() if store is not None else ()
     # Метка порядка байтов нужна Excel: без неё он читает UTF-8 как системную кодировку.
@@ -354,12 +369,22 @@ async def journal_export(http_request: Request) -> Response:
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: journal_report
 @router.get("/journal/summary")
-async def journal_report(http_request: Request) -> dict[str, Any]:
+async def journal_report(http_request: Request) -> Response:
+    if not journal_export_enabled(http_request.app):
+        return JSONResponse(
+            status_code=404,
+            content={"error": {"code": "JOURNAL_EXPORT_DISABLED",
+                               "message": "Сводка журнала выключена.", "details": None}},
+        )
     store = journal_store(http_request.app)
     events = store.read() if store is not None else ()
     result = journal_summary(events)
-    result["integrity"] = verify_file(store.path) if store is not None else {"ok": True, "brokenAt": None, "events": 0}
-    return result
+    result["integrity"] = (
+        verify_file(store.path)
+        if store is not None
+        else {"ok": True, "brokenAt": None, "events": 0, "anchored": False, "reason": None}
+    )
+    return JSONResponse(content=result)
 
 
 @router.get("/accounts")

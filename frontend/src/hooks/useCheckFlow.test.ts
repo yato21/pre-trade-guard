@@ -343,3 +343,21 @@ describe("useCheckFlow: журнал сессии", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("useCheckFlow: сбой журнала виден", () => {
+  it("показывает ошибку, когда событие журнала не записалось", async () => {
+    const fetchMock = vi.fn(async () => {
+      throw new Error("нет сети");
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const client = api();
+
+    const { result } = renderHook(() => useCheckFlow(client));
+    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+
+    await act(() => result.current.applyAlternative("87.6"));
+
+    await waitFor(() => expect(result.current.journalError).toContain("Журнал действий"));
+    vi.unstubAllGlobals();
+  });
+});
