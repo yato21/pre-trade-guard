@@ -227,3 +227,25 @@ def test_journal_schema_rejects_broken_summary() -> None:
     errors = validate(summary, schema)
 
     assert errors, "схема обязана заметить расхождение"
+
+
+# ── C-020: коды ошибок совпадают с моделью ──
+
+
+def test_error_codes_match_schema_enum() -> None:
+    """Все коды, которые сервис отдаёт, есть в схеме: иначе клиент не разберёт ответ."""
+    from app.api.schemas import ErrorCode
+    from app.service.errors import STATUS_BY_CODE
+
+    from typing import get_args
+
+    declared = set(get_args(ErrorCode))
+    in_schema = set(load("check.schema.json")["$defs"]["ErrorCode"]["enum"])
+
+    assert set(STATUS_BY_CODE) == declared, "коды ошибок и модель разошлись"
+    assert declared <= in_schema, f"в схеме нет кодов: {sorted(declared - in_schema)}"
+
+
+def test_error_envelope_example_matches_schema() -> None:
+    """Пример конверта ошибки валиден по схеме."""
+    assert_valid(load("examples/error-envelope.json"), load("check.schema.json"))

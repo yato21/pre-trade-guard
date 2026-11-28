@@ -361,3 +361,22 @@ describe("useCheckFlow: сбой журнала виден", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("useCheckFlow: старая карточка не остаётся", () => {
+  it("сбрасывает результат, когда повторная проверка не прошла", async () => {
+    const client = api();
+    (client.postCheck as ReturnType<typeof vi.fn>)
+      .mockResolvedValueOnce(check)
+      .mockRejectedValueOnce(new ApiError("MCP_TIMEOUT", "Таймаут", 504));
+
+    const { result } = renderHook(() => useCheckFlow(client));
+    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+    await act(() => result.current.runCheck());
+    await waitFor(() => expect(result.current.check).not.toBeNull());
+
+    await act(() => result.current.runCheck());
+
+    expect(result.current.status).toBe("error");
+    expect(result.current.check).toBeNull();
+  });
+});

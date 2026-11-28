@@ -1,0 +1,70 @@
+{
+  "date": "2026-11-29",
+  "what": "C-020: числа и честность — до и после на одной заявке",
+  "cost": {
+    "case": "buy-A-10",
+    "quantityLots": 10,
+    "lotSize": 10,
+    "mid": "300.1",
+    "notionalRub": "30010.00",
+    "commissionRub": "0.45",
+    "before": {
+      "feesBps": 1.5,
+      "totalRub": "0.95",
+      "note": "прежняя база quantity*mid = 3001 ₽: издержки меньше комиссии"
+    },
+    "after": {
+      "feesBps": 0.15,
+      "totalRub": "5.45",
+      "note": "база — стоимость заявки с лотом; рубли не меньше комиссии"
+    }
+  },
+  "concentration": {
+    "positionShares": 100,
+    "positionRub": 30000,
+    "liquidRub": 70000,
+    "before": {
+      "buy": 64.29,
+      "sell": 64.29,
+      "note": "направление не учитывалось"
+    },
+    "after": {
+      "buy": {
+        "shareAfter": 64.29,
+        "sectorAfter": null,
+        "severity": "warning"
+      },
+      "sell": {
+        "shareAfter": 21.42,
+        "sectorAfter": null,
+        "severity": "info"
+      }
+    },
+    "expectedSell": 21.42
+  },
+  "eligibility": {
+    "degraded": {
+      "severity": "info",
+      "message": "Право на сделку: торговый статус не получен, лимитная заявка не проверена.",
+      "values": {
+        "apiTradingAvailable": 1.0
+      }
+    },
+    "before": {
+      "severity": "warning",
+      "values": {
+        "statusNormal": 0.0,
+        "orderTypeAvailable": 0.0
+      }
+    }
+  },
+  "journal": {
+    "before": {
+      "reasonOnWriteFailure": "duplicate"
+    },
+    "after": {
+      "reasonOnWriteFailure": "failed",
+      "reasonOnDuplicate": "duplicate"
+    }
+  }
+}

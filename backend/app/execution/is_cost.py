@@ -49,20 +49,21 @@ class IsBreakdown:
 
 
 # START_CONTRACT: total_cost_rub
-#   PURPOSE: Перевести базисные пункты в рубли издержек по номиналу заявки.
-#   INPUTS: { total_bps: Decimal, quantity: Decimal - лоты, mid: Decimal - середина стакана }
+#   PURPOSE: Перевести базисные пункты в рубли издержек по стоимости заявки.
+#   INPUTS: { total_bps: Decimal - издержки в базисных пунктах, notional: Decimal - стоимость заявки }
 #   OUTPUTS: { Decimal - издержки в рублях }
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: total_cost_rub
-def total_cost_rub(total_bps: Decimal, quantity: Decimal, mid: Decimal) -> Decimal:
-    return total_bps / BPS * quantity * mid
+def total_cost_rub(total_bps: Decimal, notional: Decimal) -> Decimal:
+    """Рубли издержек: база — стоимость заявки, а не цена одной бумаги."""
+    return total_bps / BPS * notional
 
 
 # START_CONTRACT: decompose_is
 #   PURPOSE: Посчитать компоненты IS по формуле спеки и проверить инвариант суммы.
 #   INPUTS: { mid: Decimal - середина на снимке, first_price: Decimal - цена первого задетого уровня,
-#             walk: WalkResult - результат прохода, quantity: Decimal - объём заявки,
-#             fee: Decimal - комиссия в рублях, side: buy | sell }
+#             walk: WalkResult - результат прохода, quantity: Decimal - объём заявки в лотах,
+#             lot_size: Decimal - бумаг в лоте, fee: Decimal - комиссия в рублях, side: buy | sell }
 #   OUTPUTS: { IsBreakdown - компоненты и итог }
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: decompose_is
@@ -72,6 +73,7 @@ def decompose_is(
     first_price: Decimal,
     walk: WalkResult,
     quantity: Decimal,
+    lot_size: Decimal,
     fee: Decimal,
     side: Side,
 ) -> IsBreakdown:
@@ -79,6 +81,8 @@ def decompose_is(
         raise ValueError(f"Середина стакана должна быть положительной, получено {mid}")
     if quantity <= ZERO:
         raise ValueError(f"Объём заявки должен быть положительным, получено {quantity}")
+    if lot_size <= ZERO:
+        raise ValueError(f"Размер лота должен быть положительным, получено {lot_size}")
     if side not in ("buy", "sell"):
         raise ValueError(f"Неизвестная сторона заявки: {side}")
 
@@ -95,6 +99,10 @@ def decompose_is(
             total_rub=ZERO,
         )
 
+    # Стоимость заявки по цене решения: лоты умножаются на бумаг в лоте, иначе база
+    # отличается от номинала в размер лота (SBER, GAZP и другие бумаги с лотом больше единицы).
+    notional = quantity * lot_size * mid
+
     sign = Decimal(1) if side == "buy" else Decimal(-1)
     delay_bps = sign * BPS * (first_price - mid) / mid
     impact_bps = sign * BPS * (walk.vwap - first_price) / mid
@@ -102,7 +110,7 @@ def decompose_is(
     uncovered = (quantity - walk.filled_lots) / quantity
     opportunity_bps = uncovered * walk.impact_extra_bps
 
-    fees_bps = BPS * fee / (quantity * mid)
+    fees_bps = BPS * fee / notional
     timing_bps = ZERO
 
     total_bps = delay_bps + impact_bps + opportunity_bps + fees_bps + timing_bps
@@ -113,5 +121,5 @@ def decompose_is(
         fees_bps=fees_bps,
         timing_bps=timing_bps,
         total_bps=total_bps,
-        total_rub=total_cost_rub(total_bps, quantity, mid),
+        total_rub=total_cost_rub(total_bps, notional),
     )

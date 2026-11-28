@@ -1,4 +1,4 @@
-<GraceChangeSpec graceVersion="4.0" status="approved">
+<GraceChangeSpec graceVersion="4.0" status="applied">
   <C-020-NUMBERS-INTEGRITY>
     <Summary>
       Независимое ревью нашло три класса дефектов, которые не ловят тесты: база издержек считалась без

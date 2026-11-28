@@ -6,7 +6,7 @@
   "coverage": 1.0,
   "delayBps": 2.0,
   "impactBps": 8.0,
-  "feesBps": 9.0,
-  "totalBps": 19.0,
-  "totalRub": "0.95"
+  "feesBps": 0.9,
+  "totalBps": 10.9,
+  "totalRub": "5.45"
 }

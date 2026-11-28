@@ -371,6 +371,7 @@ def to_response(
         first_price=first_price,
         walk=walk,
         quantity=quantity,
+        lot_size=Decimal(market.instrument.lot_size),
         fee=account.order_price.commission,
         side=side,
     )
@@ -398,7 +399,7 @@ def to_response(
         all_warnings.append("Альтернатива не построена: нет свечей или торги закрыты.")
     else:
         all_warnings.append(WARNING_UPPER_BOUND)
-    share_before, share_after, sector_after = _concentration(quantity, market, account)
+    share_before, share_after, sector_after = _concentration(quantity, market, account, side)
     if sector_after is None and not account.sectors_complete:
         # Предупреждаем, только когда суммировать было что: пустой портфель — не ошибка.
         all_warnings.append("Доля сектора не рассчитана: секторы бумажных позиций не получены.")
@@ -514,7 +515,7 @@ def to_response(
 
 
 def _concentration(
-    quantity: Decimal, market: MarketSnapshot, account: AccountSnapshot
+    quantity: Decimal, market: MarketSnapshot, account: AccountSnapshot, side: str
 ) -> tuple[Decimal | None, Decimal | None, Decimal | None]:
     liquid = account.margin.liquid_portfolio
     if liquid <= 0:
@@ -525,9 +526,11 @@ def _concentration(
         position = account.portfolio.position_for(fallback)
     existing = position.value if position is not None else Decimal(0)
     trade_value = quantity * market.instrument.lot_size * market.book.mid
+    # Направление важно: покупка увеличивает позицию, продажа уменьшает; ниже нуля не уходим.
+    delta = trade_value if side == "buy" else -trade_value
     share_before = existing / liquid * Decimal(100)
-    share_after = (existing + trade_value) / liquid * Decimal(100)
-    return share_before, share_after, _sector_share(market, account, trade_value, liquid)
+    share_after = max(existing + delta, Decimal(0)) / liquid * Decimal(100)
+    return share_before, share_after, _sector_share(market, account, trade_value, liquid, side)
 
 
 # START_CONTRACT: _sector_share
@@ -542,13 +545,15 @@ def _sector_share(
     account: AccountSnapshot,
     trade_value: Decimal,
     liquid: Decimal,
+    side: str,
 ) -> Decimal | None:
-    """Доля сектора: бумажные позиции того же сектора плюс стоимость заявки."""
+    """Доля сектора: бумажные позиции того же сектора плюс заявка с учётом направления."""
     if not account.sector or not account.sectors_complete:
         return None
     # Суммы по секторам считает снимок счёта; здесь только арифметика доли.
     same_sector = account.sector_totals.get(account.sector, Decimal(0))
-    return (same_sector + trade_value) / liquid * Decimal(100)
+    delta = trade_value if side == "buy" else -trade_value
+    return max(same_sector + delta, Decimal(0)) / liquid * Decimal(100)
 
 
 def _margin(

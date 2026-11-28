@@ -226,6 +226,8 @@ export function useCheckFlow(api: Partial<CheckApi> = {}): UseCheckFlowResult {
         if (token !== checkTokenRef.current) {
           return;
         }
+        // C-020: неудачная проверка не оставляет числа прошлой заявки на экране.
+        setCheck(null);
         failedActionRef.current = "check";
         setError(toFlowError(failure, "Проверка не удалась."));
         setStatus("error");

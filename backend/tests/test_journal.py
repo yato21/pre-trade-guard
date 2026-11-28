@@ -628,3 +628,19 @@ def test_old_events_without_instance_still_verify(tmp_path: Path) -> None:
     legacy = JournalStore(path=path)
     assert legacy.verify() == (True, None)
     assert all("instance" not in event for event in legacy.read())
+
+
+async def test_write_failure_is_not_reported_as_duplicate(tmp_path: Path) -> None:
+    """Сбой записи отличается от дубля: клиент знает, что шаг стоит повторить."""
+    blocker = tmp_path / "not-a-file"
+    blocker.mkdir()  # каталог вместо файла: запись невозможна
+    app = journal_app(tmp_path)
+    app.state.journal = JournalStore(path=blocker)
+
+    response = await post(app, "/v1/journal/events",
+                          {"step": "status_seen", "action": "статус заявки"},
+                          {"X-Session-Id": "s-1"})
+
+    assert response.status_code == 200
+    assert response.json()["recorded"] is False
+    assert response.json()["reason"] == "failed", "сбой не должен выглядеть как дубль"

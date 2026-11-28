@@ -107,7 +107,10 @@ def test_eligibility_cases() -> None:
     assert ok.severity == "ok"
     assert unavailable.severity == "warning"
     assert "рыночная" in unavailable.message
-    assert no_status.severity == "warning"
+    # C-020: отказ инструмента статуса — это «не проверено», а не запрет торговли.
+    assert no_status.severity == "info"
+    assert "не получен" in no_status.message
+    assert no_status.values.get("statusNormal") is None
     assert no_status.estimated is True
 
 
@@ -266,3 +269,39 @@ def test_concentration_threshold_wording_is_correct() -> None:
     )
 
     assert "при пороге 25.00 процентов" in flag.message, flag.message
+
+
+def test_unknown_trading_status_is_not_a_prohibition() -> None:
+    """Отказ инструмента статуса — это «не проверено», а не запрет торговли."""
+    from app.checks.flags import eligibility_flag
+    from app.checks.thresholds import Thresholds
+
+    flag = eligibility_flag(
+        status=None, order_type="limit", limit_orders=None, market_orders=None,
+        bestprice_orders=None, api_trade_available=True,
+        sources=({"tool": "invest_get_trading_statuses", "at": "2026-11-28T16:00:00Z"},),
+        thresholds=Thresholds(),
+    )
+
+    assert flag.severity == "info", "неизвестность не предупреждение"
+    assert "не получен" in flag.message and "не проверена" in flag.message
+    assert flag.values.get("statusNormal") is None, "нулей, читаемых как запрет, нет"
+    assert flag.values.get("orderTypeAvailable") is None
+    assert flag.estimated is True
+
+
+def test_explicit_prohibition_still_warns() -> None:
+    """Явный запрет брокера остаётся предупреждением с нулевыми значениями."""
+    from app.checks.flags import eligibility_flag
+    from app.checks.thresholds import Thresholds
+
+    flag = eligibility_flag(
+        status="SECURITY_TRADING_STATUS_NOT_AVAILABLE_FOR_TRADING", order_type="limit",
+        limit_orders=False, market_orders=False, bestprice_orders=False, api_trade_available=True,
+        sources=({"tool": "invest_get_trading_statuses", "at": "2026-11-28T16:00:00Z"},),
+        thresholds=Thresholds(),
+    )
+
+    assert flag.severity == "warning"
+    assert flag.values["statusNormal"] == 0.0 and flag.values["orderTypeAvailable"] == 0.0
+    assert "не позволяет торговать" in flag.message
