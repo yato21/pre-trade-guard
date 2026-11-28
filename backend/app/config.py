@@ -15,6 +15,8 @@
 #   DEFAULT_TIMEOUT_SECONDS - таймаут одного вызова MCP
 #   DEFAULT_CORS_ORIGINS - пустой список разрешённых origin: CORS выключен
 #   parse_cors_origins - разобрать список origin из окружения
+#   JournalSettings - настройки журнала без зависимости от токена
+#   journal_settings_from_env - разобрать настройки журнала из окружения
 #   DEFAULT_JOURNAL_PATH - файл журнала действий по умолчанию
 #   DEFAULT_JOURNAL_MAX_BYTES - предел размера файла журнала
 #   DEFAULT_JOURNAL_KEEP_FILES - сколько старых файлов журнала хранить
@@ -101,6 +103,49 @@ def parse_cors_origins(value: str | None) -> tuple[str, ...]:
     return tuple(origin.strip() for origin in (value or "").split(",") if origin.strip())
 
 
+# START_CONTRACT: journal_settings_from_env
+#   PURPOSE: Собрать настройки журнала из окружения, не требуя токен песочницы: журнал пишется
+#     и тогда, когда проверка ещё не может обратиться к MCP.
+#   INPUTS: { env: Mapping | None - окружение, env_file: Path | None - файл .env }
+#   OUTPUTS: { JournalSettings - путь, включённость, предел размера и число файлов }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: journal_settings_from_env
+def journal_settings_from_env(
+    env: Mapping[str, str] | None = None, env_file: Path | None = None
+) -> JournalSettings:
+    """Настройки журнала: читаются без токена и не мешают проверке при ошибке."""
+    source: Mapping[str, str] = os.environ if env is None else env
+    if env_file is not None:
+        merged = load_env_file(env_file)
+        merged.update(source)
+        source = merged
+    flag = (source.get("JOURNAL_DISABLED") or "").strip().lower()
+    raw_path = (source.get("JOURNAL_PATH") or "").strip()
+    raw_max = (source.get("JOURNAL_MAX_BYTES") or "").strip()
+    raw_keep = (source.get("JOURNAL_KEEP_FILES") or "").strip()
+    try:
+        max_bytes = int(raw_max) if raw_max else DEFAULT_JOURNAL_MAX_BYTES
+        keep_files = int(raw_keep) if raw_keep else DEFAULT_JOURNAL_KEEP_FILES
+    except ValueError as error:
+        raise ConfigError("JOURNAL_MAX_BYTES и JOURNAL_KEEP_FILES должны быть числами") from error
+    return JournalSettings(
+        path=Path(raw_path).expanduser() if raw_path else DEFAULT_JOURNAL_PATH,
+        enabled=flag not in {"1", "true", "yes", "on"},
+        max_bytes=max_bytes,
+        keep_files=keep_files,
+    )
+
+
+@dataclass(frozen=True)
+class JournalSettings:
+    """Настройки журнала: они не зависят от токена песочницы и читаются отдельно."""
+
+    path: Path = DEFAULT_JOURNAL_PATH
+    enabled: bool = True
+    max_bytes: int = DEFAULT_JOURNAL_MAX_BYTES
+    keep_files: int = DEFAULT_JOURNAL_KEEP_FILES
+
+
 @dataclass(frozen=True)
 class Settings:
     token: str = field(repr=False)
@@ -113,7 +158,9 @@ class Settings:
     journal_max_bytes: int = DEFAULT_JOURNAL_MAX_BYTES
     journal_keep_files: int = DEFAULT_JOURNAL_KEEP_FILES
 
-    # START_CONTRACT: Settings.from_env
+
+
+# START_CONTRACT: Settings.from_env
     #   PURPOSE: Собрать настройки из окружения, не подставляя молча пустой токен.
     #   INPUTS: { env: Mapping[str, str] | None - окружение, по умолчанию os.environ,
     #             env_file: Path | None - файл .env, значения из него не перекрывают окружение }
@@ -140,25 +187,17 @@ class Settings:
         except ValueError as error:
             raise ConfigError(f"TINVEST_MCP_TIMEOUT должен быть числом, получено {raw_timeout!r}") from error
 
-        journal_flag = (source.get("JOURNAL_DISABLED") or "").strip().lower()
-        journal_path = (source.get("JOURNAL_PATH") or "").strip()
-        raw_max_bytes = (source.get("JOURNAL_MAX_BYTES") or "").strip()
-        raw_keep_files = (source.get("JOURNAL_KEEP_FILES") or "").strip()
-        try:
-            max_bytes = int(raw_max_bytes) if raw_max_bytes else DEFAULT_JOURNAL_MAX_BYTES
-            keep_files = int(raw_keep_files) if raw_keep_files else DEFAULT_JOURNAL_KEEP_FILES
-        except ValueError as error:
-            raise ConfigError("JOURNAL_MAX_BYTES и JOURNAL_KEEP_FILES должны быть числами") from error
+        journal = journal_settings_from_env(source)
         return cls(
             token=token,
             base_url=(source.get("TINVEST_MCP_URL") or DEFAULT_SANDBOX_URL).strip(),
             ca_bundle=Path(source.get("TINVEST_CA_BUNDLE") or DEFAULT_CA_BUNDLE).expanduser(),
             timeout_seconds=timeout,
             cors_origins=parse_cors_origins(source.get("CORS_ORIGINS")),
-            journal_path=Path(journal_path).expanduser() if journal_path else DEFAULT_JOURNAL_PATH,
-            journal_enabled=journal_flag not in {"1", "true", "yes", "on"},
-            journal_max_bytes=max_bytes,
-            journal_keep_files=keep_files,
+            journal_path=journal.path,
+            journal_enabled=journal.enabled,
+            journal_max_bytes=journal.max_bytes,
+            journal_keep_files=journal.keep_files,
         )
 
     # START_CONTRACT: Settings.require_ca_bundle

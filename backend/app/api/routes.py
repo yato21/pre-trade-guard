@@ -57,7 +57,7 @@ from app.api.schemas import (
 from app.orders.send import ORDER_SCHEMA, OrderRequest, OrderResponse, OrderSender
 from app.service.check_service import CheckService
 from app.llm.client import create_llm_client, parse_timeout
-from app.config import REPO_ROOT, load_env_file
+from app.config import REPO_ROOT, journal_settings_from_env, load_env_file
 from app.mcp.client import MCPError, MCPTimeout, MCPUnavailable
 from app.service.errors import ApiError, InternalFailure, McpDown, McpTimedOut
 
@@ -82,14 +82,26 @@ def journal_store(app: Any) -> JournalStore | None:
     cached = getattr(app.state, "journal", None)
     if cached is not None:
         return cached
-    settings = app.state.resolve_settings()
-    if not settings.journal_enabled:
+    # Настройки журнала читаются отдельно: журнал не должен требовать токен песочницы.
+    settings = getattr(app.state, "settings", None)
+    if settings is not None:
+        path, enabled, max_bytes, keep_files = (
+            settings.journal_path,
+            settings.journal_enabled,
+            settings.journal_max_bytes,
+            settings.journal_keep_files,
+        )
+    else:
+        journal = journal_settings_from_env(env_file=REPO_ROOT / ".env")
+        path, enabled, max_bytes, keep_files = (
+            journal.path,
+            journal.enabled,
+            journal.max_bytes,
+            journal.keep_files,
+        )
+    if not enabled:
         return None
-    store = JournalStore(
-        path=settings.journal_path,
-        max_bytes=settings.journal_max_bytes,
-        keep_files=settings.journal_keep_files,
-    )
+    store = JournalStore(path=path, max_bytes=max_bytes, keep_files=keep_files)
     app.state.journal = store
     return store
 
