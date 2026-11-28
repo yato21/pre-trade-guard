@@ -833,3 +833,18 @@ async def test_stream_parses_tail_without_trailing_newline() -> None:
     assert response.content == "хвост"
     assert response.finish_reason == "stop"
     assert response.ttft_ms is not None
+
+
+def test_reasoning_off_uses_provider_parameter() -> None:
+    """Просьба «без рассуждений» переводится в параметр провайдера по адресу."""
+    from app.llm.client import provider_reasoning_off
+
+    deepseek = provider_reasoning_off("https://api.deepseek.com", {"reasoning": {"enabled": False}, "max_tokens": 5})
+    assert deepseek["thinking"] == {"type": "disabled"} and "reasoning" not in deepseek
+    assert deepseek["max_tokens"] == 5
+
+    openrouter = provider_reasoning_off("https://openrouter.ai/api/v1", {"reasoning": {"enabled": False}})
+    assert openrouter["reasoning"] == {"enabled": False} and "thinking" not in openrouter
+
+    untouched = provider_reasoning_off("https://api.deepseek.com", {"max_tokens": 5})
+    assert "thinking" not in untouched

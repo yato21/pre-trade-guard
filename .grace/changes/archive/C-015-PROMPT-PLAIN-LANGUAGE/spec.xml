@@ -1,4 +1,4 @@
-<GraceChangeSpec graceVersion="4.0" status="approved">
+<GraceChangeSpec graceVersion="4.0" status="applied">
   <C-015-PROMPT-PLAIN-LANGUAGE>
     <Summary>
       Текст карточки становится понятным человеку без биржевого словаря: сначала простыми словами,

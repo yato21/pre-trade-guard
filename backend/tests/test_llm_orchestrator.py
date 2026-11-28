@@ -572,3 +572,44 @@ async def test_model_sees_derived_numbers_and_may_cite_them() -> None:
     message = llm.recorded_calls()[0]["messages"][1]["content"]
     assert '"derived"' in message and "spreadRub" in message
     assert result.degraded is False, result.reason
+
+
+def test_derived_includes_fees_slippage_and_market_estimate() -> None:
+    """Комиссия и проскальзывание считаются отдельно; маркет-заявка помечается оценкой."""
+    from app.llm.orchestrator import derived_numbers
+
+    payload = {
+        "instrument": {"ticker": "SBER", "lotSize": 10},
+        "order": {"direction": "buy", "quantity": 100, "price": None},
+        "book": {"bestBid": "285.99", "bestAsk": "286.01", "mid": "286.00"},
+        "execution": {
+            "asIs": {"vwap": "286.00", "slippageBps": 2.5},
+            "is": {"feesBps": 1.5, "totalBps": 22.4, "totalRub": "640.40"},
+        },
+    }
+
+    derived = derived_numbers(payload)
+
+    assert derived["orderValueRub"] == "286000.00"
+    assert derived["orderValueIsEstimate"] is True
+    assert derived["feesRub"] == "42.90"
+    assert derived["slippageRub"] == "71.50"
+    assert derived["costSharePercent"] == "0.22"
+    assert derived["costRubText"].endswith("₽")
+
+
+def test_prompt_bench_excludes_templates_from_metrics() -> None:
+    """Замер языка не считает шаблон текстом модели."""
+    from app.tools.prompt_bench import summarize
+
+    rows = [
+        {"text": "Заявка: покупка 10 лотов SBER.", "degraded": True, "reason": "numbers", "usable": False,
+         "metrics": {"clean": True, "hasRuble": False, "hasDegenerateCaveat": None, "sentences": 1}},
+        {"text": "Издержки 640 ₽.", "degraded": False, "reason": None, "usable": True,
+         "metrics": {"clean": True, "hasRuble": True, "hasDegenerateCaveat": None, "sentences": 1}},
+    ]
+
+    summary = summarize(rows)
+
+    assert summary["usableTexts"] == 1 and summary["degradedTexts"] == 1
+    assert summary["rubleShare"] == 100

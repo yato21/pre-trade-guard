@@ -17,7 +17,8 @@
 #   SYSTEM_PROMPT - системная инструкция оркестратора для читателя без словаря
 #   TOOLS_RULE - правило про вызов инструментов, добавляемое только при включённых инструментах
 #   STYLE_EXAMPLE - пример стиля, а не шаблон ответа
-#   derived_numbers - человеческие числа, посчитанные кодом: разница цен, сумма заявки, доля издержек
+#   BPS - базисный пункт как отношение для перевода издержек в рубли
+#   derived_numbers - человеческие числа от кода: разница цен, сумма заявки, издержки, комиссия, проскальзывание
 #   tools_enabled - инструменты в нарративе opt-in
 #   NUMBER_PATTERN - шаблон числа в тексте для сверки с расчётом
 #   META_KEYS - метаполя ответа, чьи цифры не считаются числами расчёта (включая имена инструментов)
@@ -66,9 +67,10 @@ SYSTEM_PROMPT = (
     "1. Числа бери только из данных расчёта. Не считай сам ни проценты, ни рубли, ни базисные пункты,\n"
     "   не округляй и не пересчитывай одну величину в другую.\n"
     "2. Пиши простыми словами: сначала что произойдёт с заявкой, затем сумма в рублях, затем проценты.\n"
-    "   Денежные суммы бери только из блока derived (стоимость заявки, издержки, разница лучших цен);\n"
-    "   других сумм не называй вовсе. Базисные пункты — уточнение после рублей, с расшифровкой один раз\n"
-    "   (один базисный пункт — сотая доля процента).\n"
+    "   Денежные суммы бери только из блока derived (стоимость заявки, издержки, комиссия,\n"
+    "   проскальзывание, разница лучших цен); других сумм не называй вовсе. Если сумма помечена\n"
+    "   как оценка (маркет-заявка без цены), так и скажи. Базисные пункты — уточнение после рублей,\n"
+    "   с расшифровкой один раз (один базисный пункт — сотая доля процента).\n"
     "3. Пиши по-русски. Латиницей — только тикеры бумаг. Не называй имена полей и внутренние\n"
     "   идентификаторы: бумагу называй тикером, цену — «руб.» или «₽», издержки — «руб.» или «б.п.».\n"
     "4. Если значение вырожденное (доля больше 100%, очередь в тысячи лотов при малой заявке),\n"
@@ -244,6 +246,10 @@ def project_payload(payload: Mapping[str, Any]) -> dict[str, Any]:
     return projected
 
 
+# Базисный пункт как отношение: издержки в б.п. переводятся в рубли кодом, а не моделью.
+BPS = Decimal(10000)
+
+
 def _decimal(value: Any) -> Decimal | None:
     """Разобрать денежное значение из ответа проверки: строка с точкой или запятой."""
     if value is None or value == "":
@@ -267,6 +273,7 @@ def derived_numbers(payload: Mapping[str, Any]) -> dict[str, Any]:
     instrument = payload.get("instrument") if isinstance(payload.get("instrument"), Mapping) else {}
     execution = payload.get("execution") if isinstance(payload.get("execution"), Mapping) else {}
     is_block = execution.get("is") if isinstance(execution.get("is"), Mapping) else {}
+    as_is = execution.get("asIs") if isinstance(execution.get("asIs"), Mapping) else {}
 
     derived: dict[str, Any] = {}
     best_bid = _decimal(book.get("bestBid"))
@@ -280,21 +287,36 @@ def derived_numbers(payload: Mapping[str, Any]) -> dict[str, Any]:
             derived["spreadRubText"] = f"{(spread * 100).quantize(Decimal('0.1'))} коп."
 
     lot_size = _decimal(instrument.get("lotSize"))
-    price = _decimal(order.get("price")) or _decimal(book.get("mid"))
+    # Цена заявки; для маркет-заявки цены нет — берём цену исполнения из расчёта, затем середину.
+    price = _decimal(order.get("price")) or _decimal(as_is.get("vwap")) or _decimal(book.get("mid"))
     quantity = order.get("quantity")
+    order_value: Decimal | None = None
     if lot_size is not None and price is not None and isinstance(quantity, int):
-        order_value = Decimal(quantity) * lot_size * price
-        derived["orderValueRub"] = str(order_value.quantize(Decimal("0.01")))
+        order_value = (Decimal(quantity) * lot_size * price).quantize(Decimal("0.01"))
+        derived["orderValueRub"] = str(order_value)
+        derived["orderValueRubText"] = f"{order_value} ₽"
+        if not order.get("price"):
+            # У маркет-заявки цены нет: сумма — оценка по цене исполнения.
+            derived["orderValueIsEstimate"] = True
 
     total_rub = _decimal(is_block.get("totalRub"))
     if total_rub is not None:
         derived["costRub"] = str(total_rub.quantize(Decimal("0.01")))
-        order_value_raw = derived.get("orderValueRub")
-        if order_value_raw:
-            order_value = Decimal(order_value_raw)
-            if order_value > 0:
-                share = total_rub / order_value * Decimal(100)
-                derived["costSharePercent"] = str(share.quantize(Decimal("0.01")))
+        derived["costRubText"] = f"{total_rub.quantize(Decimal('0.01'))} ₽"
+        if order_value and order_value > 0:
+            share = total_rub / order_value * Decimal(100)
+            derived["costSharePercent"] = str(share.quantize(Decimal("0.01")))
+    # Комиссия и проскальзывание отдельно: модель называет их чаще, чем общую сумму издержек.
+    fees_bps = _decimal(is_block.get("feesBps"))
+    if fees_bps is not None and order_value and order_value > 0:
+        fees = (fees_bps / BPS * order_value).quantize(Decimal("0.01"))
+        derived["feesRub"] = str(fees)
+        derived["feesRubText"] = f"{fees} ₽"
+    slippage_bps = _decimal(as_is.get("slippageBps"))
+    if slippage_bps is not None and order_value and order_value > 0:
+        slippage = (slippage_bps / BPS * order_value).quantize(Decimal("0.01"))
+        derived["slippageRub"] = str(slippage)
+        derived["slippageRubText"] = f"{slippage} ₽"
     return derived
 
 

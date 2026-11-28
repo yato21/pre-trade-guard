@@ -20,6 +20,10 @@
 #   LLMValidationError - ошибка валидации запроса (400)
 #   LLMConfigError - неполная или некорректная конфигурация клиента
 #   parse_timeout - разбор таймаута из строки с безопасным значением по умолчанию
+#   DEEPSEEK_HOST_MARKER - признак родного адреса DeepSeek в базовом URL
+#   REASONING_OFF - просьба «без рассуждений» в виде OpenRouter
+#   DEEPSEEK_THINKING_OFF - та же просьба в виде родного API DeepSeek
+#   provider_reasoning_off - подобрать параметр отключения рассуждений по адресу
 #   DEFAULT_TIMEOUT_SECONDS - таймаут вызова по умолчанию
 #   LLMClient - асинхронный клиент chat/completions с поддержкой инструментов
 #   create_llm_client - клиент с явными параметрами или из окружения
@@ -55,6 +59,28 @@ DEFAULT_TIMEOUT_SECONDS = 5.0
 # Ключи запроса, которые вызывающий не вправе переопределять через options:
 # иначе можно подменить модель, историю или отключить разбор ответа.
 RESERVED_PAYLOAD_KEYS = frozenset({"model", "messages", "stream", "tools"})
+
+# Отключение «рассуждений» у провайдеров называется по-разному: OpenRouter понимает
+# reasoning.enabled, родной API DeepSeek — thinking.type. Параметр подбирается по адресу.
+DEEPSEEK_HOST_MARKER = "deepseek"
+REASONING_OFF = {"reasoning": {"enabled": False}}
+DEEPSEEK_THINKING_OFF = {"thinking": {"type": "disabled"}}
+
+
+# START_CONTRACT: provider_reasoning_off
+#   PURPOSE: Перевести просьбу «без рассуждений» в параметр конкретного провайдера.
+#   INPUTS: { base_url: str - адрес провайдера, options: Mapping | None - поля запроса }
+#   OUTPUTS: { dict - поля запроса с провайдерским параметром }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: provider_reasoning_off
+def provider_reasoning_off(base_url: str, options: Mapping[str, Any] | None) -> dict[str, Any]:
+    resolved = dict(options or {})
+    if resolved.get("reasoning") != REASONING_OFF["reasoning"]:
+        return resolved
+    if DEEPSEEK_HOST_MARKER in (base_url or "").lower():
+        resolved.pop("reasoning", None)
+        resolved.update(DEEPSEEK_THINKING_OFF)
+    return resolved
 
 
 # ── Типы ответов ──────────────────────────────────────────────────────────
@@ -274,7 +300,7 @@ class LLMClient:
                 raise ValueError(
                     f"options не должны переопределять {sorted(reserved)}"
                 )
-            payload.update(options)
+            payload.update(provider_reasoning_off(url, options))
 
         try:
             if stream:

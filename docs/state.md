@@ -34,8 +34,8 @@
 
 | Что | Значение | Дата | Где |
 | --- | --- | --- | --- |
-| Тесты бэкенда | 357 | 28.11.2026 | `pytest -q` |
-| Тесты LLM-адаптера | 65 | 27.11.2026 | `pytest -q tests/test_llm_client.py tests/test_llm_fake.py` |
+| Тесты бэкенда | 365 | 28.11.2026 | `pytest -q` |
+| Тесты LLM-адаптера | 66 | 28.11.2026 | `pytest -q tests/test_llm_client.py tests/test_llm_fake.py` |
 | Тесты замера калибровки | 24 | 26.11.2026 | `pytest -q tests/test_calibrate_probability.py` |
 | Тесты оркестратора | 27 | 27.11.2026 | `pytest -q tests/test_llm_orchestrator.py` |
 | Тесты фронта | 75 в 8 файлах | 28.11.2026 | `vitest run` |
@@ -50,10 +50,11 @@
 | Числа вне расчёта в тексте модели | случаи есть | 26.11.2026 | там же, 20 прогонов: промпт не защищает, нужна проверка кодом |
 | Полный ответ LLM-текста | p50 1 278 мс | 26.11.2026 | там же, тот же прогон |
 | Tool-call LLM | p50 585 мс, p95 684 мс | 26.11.2026 | там же, 8 прогонов |
-| Текст карточки: время до первого токена | p50 **418 мс**, p95 471 мс | 27.11.2026 | [narrative-c012-nemotron.json](../backend/artifacts/narrative-c012-nemotron.json), OpenRouter `nvidia/nemotron-3.5-lightning:free`, 20 заявок |
+| Текст карточки: время до первого токена (DeepSeek) | 780 мс на живой заявке, рассуждения выключены параметром `thinking` | 28.11.2026 | родной API `api.deepseek.com`, модель `deepseek-flash` |
+| Текст карточки: время до первого токена (nemotron) | p50 **418 мс**, p95 471 мс | 27.11.2026 | [narrative-c012-nemotron.json](../backend/artifacts/narrative-c012-nemotron.json), OpenRouter `nvidia/nemotron-3.5-lightning:free`, 20 заявок |
 | Аномалии заявки, калибровка на 20 записях | срабатывают 14 из 20, все — концентрация (пересечение порога заявкой); спред, движение цены и события на SBER-фикстурах не срабатывают | 28.11.2026 | [anomalies-c014.json](../backend/artifacts/anomalies-c014.json), `python3 -m app.tools.calibrate_anomalies` |
 | Расследование аномалии | живой прогон на 10 заявках: вызов инструментов в 9 из 10, тексты-объяснения в 5, деградации 5, p50 3.4 с; выбраны свечи, последние сделки, стакан, статусы, новости, портфель | 28.11.2026 | [investigation-c014.json](../backend/artifacts/investigation-c014.json), [C-014](evidence/C-014.md) |
-| Язык текста карточки, метрики | после: 11 пригодных текстов из 20, из них 100% без латиницы и идентификаторов, 100% с рублёвой суммой, 0 выдуманных, медиана 3 предложения; до: 16 текстов, 38% и 88%, медиана 7 | 28.11.2026 | [prompt-bench-c015.json](../backend/artifacts/prompt-bench-c015.json), [C-015](evidence/C-015.md) |
+| Язык текста карточки, метрики | DeepSeek `deepseek-flash`, новая инструкция: 20 пригодных текстов из 20, 100% без латиницы и идентификаторов, 100% с рублёвой суммой, 0 выдуманных, медиана 5 предложений; nemotron на той же инструкции — 11 из 20; старая инструкция на nemotron — 16 из 20, 38% и 88% | 28.11.2026 | [prompt-bench-c015.json](../backend/artifacts/prompt-bench-c015.json), [C-015](evidence/C-015.md) |
 | Вход для модели в запросе текста | полный p50 9 759 → проекция 2 237 символов, экономия p50 77% (76–77% на 20 заявках); на примере контракта −28% | 27.11.2026 | [narrative-projection.json](../backend/artifacts/narrative-projection.json), команда `python3 -m app.tools.narrative_bench` |
 | Текст карточки: время до первого токена (второй провайдер) | p50 1770 мс, p95 3228 мс | 27.11.2026 | [narrative-c012.json](../backend/artifacts/narrative-c012.json), TokenHarbor `deepseek-v4.1-flash:free` |
 | Текст карточки: полное время | p50 1755 мс | 27.11.2026 | там же, nemotron |
