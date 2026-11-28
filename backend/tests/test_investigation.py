@@ -399,7 +399,7 @@ def test_investigation_catalog_matches_sandbox_schema() -> None:
     import json
     from pathlib import Path
 
-    from app.llm.catalog import INVESTIGATION_TOOLS
+    from app.llm.catalog import INVESTIGATION_TOOLS, TOOL_CATALOG
 
     reference = json.loads(
         (Path(__file__).resolve().parents[2] / "reference/mcp/mcp-tools-sandbox.json").read_text(encoding="utf-8")
@@ -414,8 +414,11 @@ def test_investigation_catalog_matches_sandbox_schema() -> None:
                 return "/".join(sorted({item.get("type", "?") for item in schema[key]}))
         return "?"
 
+    # Проверяем оба каталога: расследование и общий (инструменты включаются явным списком).
+    unique = {spec.name: spec for spec in (*TOOL_CATALOG, *INVESTIGATION_TOOLS)}
+
     mismatches = []
-    for spec in INVESTIGATION_TOOLS:
+    for spec in unique.values():
         tool = sandbox.get(spec.name)
         if tool is None:
             mismatches.append(f"{spec.name}: нет в песочнице")

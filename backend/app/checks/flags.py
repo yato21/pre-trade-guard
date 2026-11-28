@@ -17,6 +17,7 @@
 #   FLAG_ORDER - порядок флагов в ответе
 #   Severity - допустимые степени флага ok, info, warning
 #   NORMAL_STATUSES - торговые статусы нормальных торгов
+#   percent_word - форма слова «процент» для значения
 #   ORDER_TYPE_NAMES - русские названия типов заявок для текста
 #   BPS - множитель базисных пунктов
 # END_MODULE_MAP
@@ -63,6 +64,27 @@ def _higher_is_worse(value: Decimal, info: Decimal, warning: Decimal) -> Severit
     if value >= info:
         return "info"
     return "ok"
+
+
+# START_CONTRACT: percent_word
+#   PURPOSE: Согласовать слово «процент» с числом: 1 процент, 2 процента, 25 процентов.
+#   INPUTS: { value: Decimal - значение в процентах }
+#   OUTPUTS: { str - форма слова }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: percent_word
+def percent_word(value: Decimal) -> str:
+    """Форма слова «процент» для значения: дробные всегда «процента»."""
+    if value != value.to_integral_value():
+        return "процента"
+    last_two = int(value) % 100
+    if 11 <= last_two <= 14:
+        return "процентов"
+    last = last_two % 10
+    if last == 1:
+        return "процент"
+    if 2 <= last <= 4:
+        return "процента"
+    return "процентов"
 
 
 def _fmt(value: Decimal) -> str:
@@ -151,11 +173,15 @@ def concentration_flag(
             )
         else:
             parts.append(
-                f"доля бумаги после сделки {_fmt(share_after)} процента от ликвидной части портфеля "
-                f"при пороге {_fmt(thresholds.share_warning)}"
+                f"доля бумаги после сделки {_fmt(share_after)} {percent_word(share_after)} от ликвидной "
+                f"части портфеля при пороге {_fmt(thresholds.share_warning)} "
+                f"{percent_word(thresholds.share_warning)}"
             )
     if sector_after is not None:
-        parts.append(f"доля сектора {_fmt(sector_after)} процента при пороге {_fmt(thresholds.sector_warning)}")
+        parts.append(
+            f"доля сектора {_fmt(sector_after)} {percent_word(sector_after)} при пороге "
+            f"{_fmt(thresholds.sector_warning)} {percent_word(thresholds.sector_warning)}"
+        )
     message = "Концентрация: " + "; ".join(parts) + "."
 
     return FlagData(

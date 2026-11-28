@@ -51,7 +51,12 @@ from typing import Any
 
 import structlog
 
-from app.llm.catalog import CatalogError, catalog_declarations, validate_call
+from app.llm.catalog import (
+    CatalogError,
+    catalog_declarations,
+    inject_context_arguments,
+    validate_call,
+)
 from app.llm.client import LLMError, LLMResponse
 
 log = structlog.get_logger("llm.orchestrator")
@@ -352,6 +357,7 @@ async def run_narrative(
     call_tool: ToolExecutor,
     payload: Mapping[str, Any],
     available_tools: Sequence[str] | None = None,
+    account_id: str | None = None,
 ) -> NarrativeResult:
     started = time.monotonic()
     request_id = str(payload.get("requestId") or "") or None
@@ -435,7 +441,9 @@ async def run_narrative(
                     )
                     continue
                 try:
-                    checked = validate_call(name, arguments)
+                    checked = validate_call(
+                        name, inject_context_arguments(name, arguments, account_id)
+                    )
                 except CatalogError as error:
                     sources.append(_sources_entry(name or "unknown", False, error=True))
                     messages.append(_tool_message(call_id, name, {"error": str(error)}))

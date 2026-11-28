@@ -613,3 +613,43 @@ def test_prompt_bench_excludes_templates_from_metrics() -> None:
 
     assert summary["usableTexts"] == 1 and summary["degradedTexts"] == 1
     assert summary["rubleShare"] == 100
+
+
+async def test_narrative_injects_account_id_when_tool_requires_it() -> None:
+    """Инструмент расчёта по заявке требует счёт: код подставляет его сам, модель счёта не видит."""
+    llm = FakeLLM(
+        responses=[
+            tool_call("invest_get_order_price", {
+                "instrumentId": "SBER_TQBR", "quantity": 10, "direction": "buy",
+                "price": {"units": "300", "nano": 150000000},
+            }),
+            FakeLLMResponse(content="Комиссия учтена, издержки в пределах нормы."),
+        ]
+    )
+    executor = RecordingExecutor()
+
+    result = await run_narrative(
+        llm, executor, PAYLOAD, available_tools=["invest_get_order_price"],
+        account_id="8babf739-2266-48fb-ac8e-2ade1f25035d",
+    )
+
+    assert result.degraded is False
+    name, arguments = executor.calls[0]
+    assert name == "invest_get_order_price"
+    assert arguments["accountId"] == "8babf739-2266-48fb-ac8e-2ade1f25035d"
+    message = str(llm.recorded_calls()[0]["messages"])
+    assert "8babf739" not in message, "идентификатор счёта модели не показываем"
+
+
+def test_inject_context_arguments_rules() -> None:
+    """Счёт подставляется только туда, где он обязателен, и не перекрывает переданный моделью."""
+    from app.llm.catalog import inject_context_arguments
+
+    injected = inject_context_arguments("invest_get_order_price", {"quantity": 1}, "acc-1")
+    assert injected["accountId"] == "acc-1"
+
+    untouched = inject_context_arguments("invest_get_candles", {"instrumentId": "SBER_TQBR"}, "acc-1")
+    assert "accountId" not in untouched
+
+    preserved = inject_context_arguments("invest_get_order_price", {"accountId": "own"}, "acc-1")
+    assert preserved["accountId"] == "own"

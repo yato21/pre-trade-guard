@@ -262,7 +262,7 @@ class CheckService:
             result = await self.client.call_tool(name, dict(arguments))
             return ToolResult(data=result.data, cached=result.cached)
 
-        return await run_narrative(llm, call_tool, payload)
+        return await run_narrative(llm, call_tool, payload, account_id=str(request.account_id))
 
     # START_CONTRACT: CheckService.investigate
     #   PURPOSE: Расследовать аномалию заявки: аномалии берутся из проверки, доказательства — из

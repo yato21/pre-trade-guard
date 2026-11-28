@@ -49,6 +49,7 @@ import structlog
 from app.llm.catalog import (
     CatalogError,
     INVESTIGATION_TOOLS,
+    inject_context_arguments,
     investigation_declarations,
     validate_investigation_call,
 )
@@ -230,17 +231,6 @@ def _analysis_message(
     return "\n\n".join(parts)
 
 
-def _with_account(name: str, arguments: Mapping[str, Any], account_id: str | None) -> dict[str, Any]:
-    """Подставить счёт туда, где инструмент его требует: модель этого идентификатора не видит."""
-    resolved = dict(arguments)
-    if not account_id or resolved.get("accountId"):
-        return resolved
-    spec = next((item for item in INVESTIGATION_TOOLS if item.name == name), None)
-    if spec is not None and "accountId" in spec.required:
-        resolved["accountId"] = account_id
-    return resolved
-
-
 def _evidence_message(evidence: Iterable[ToolEvidence]) -> str:
     parts = []
     for item in evidence:
@@ -311,7 +301,9 @@ async def collect_evidence(
             sources.append(_sources_entry(name or "unknown", False, error=True))
             continue
         try:
-            parsed = validate_investigation_call(name, _with_account(name, arguments, account_id))
+            parsed = validate_investigation_call(
+                name, inject_context_arguments(name, arguments, account_id)
+            )
             result = await call_tool(name, parsed)
         except CatalogError as error:
             sources.append(_sources_entry(name or "unknown", False, error=True))

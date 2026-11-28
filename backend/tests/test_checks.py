@@ -238,3 +238,31 @@ def test_unavailable_status_warns() -> None:
 
     assert flag.severity == "warning"
     assert "не позволяет торговать" in flag.message
+
+
+def test_percent_word_matches_russian_rules() -> None:
+    """Окончание слова «процент» согласуется с числом, дробные — «процента»."""
+    from decimal import Decimal
+
+    from app.checks.flags import percent_word
+
+    assert percent_word(Decimal("1")) == "процент"
+    assert percent_word(Decimal("2")) == "процента"
+    assert percent_word(Decimal("25")) == "процентов"
+    assert percent_word(Decimal("11")) == "процентов"
+    assert percent_word(Decimal("22")) == "процента"
+    assert percent_word(Decimal("39.63")) == "процента"
+
+
+def test_concentration_threshold_wording_is_correct() -> None:
+    """Порог 25 читается как «25 процентов», а не «25 процента»."""
+    from app.checks.flags import concentration_flag
+    from app.checks.thresholds import Thresholds
+
+    flag = concentration_flag(
+        share_after=Decimal("39.63"), sector_after=None,
+        sources=({"tool": "invest_get_portfolio", "at": "2026-11-28T16:00:00Z"},),
+        thresholds=Thresholds(),
+    )
+
+    assert "при пороге 25.00 процентов" in flag.message, flag.message
