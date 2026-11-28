@@ -20,6 +20,8 @@
 #   TICKER_PATTERN - шаблон тикера в тексте для сверки с пакетом доказательств
 #   TICKER_STOPLIST - сокращения и термины, которые не считаются тикерами
 #   template_explanation - шаблон с перечнем проверенного при отклонённом тексте
+#   TOOL_LABELS - человеческие названия инструментов для фактов и шаблона
+#   tool_label - название инструмента для клиента
 #   collect_evidence - фаза сбора доказательств с tool_choice required
 #   write_explanation - фаза письма отдельным обращением без инструментов
 #   log - логгер расследования
@@ -50,7 +52,13 @@ from app.llm.catalog import (
     investigation_declarations,
     validate_investigation_call,
 )
-from app.llm.orchestrator import ToolResult, numbers_in_payload, numbers_in_text, project_payload
+from app.llm.orchestrator import (
+    ToolResult,
+    derived_numbers,
+    numbers_in_payload,
+    numbers_in_text,
+    project_payload,
+)
 
 log = structlog.get_logger("llm.investigation")
 
@@ -82,9 +90,10 @@ INVESTIGATION_PROMPT = """Ты собираешь доказательства, 
 WRITER_PROMPT = """Ты объясняешь причину аномалии заявки, опираясь только на доказательства и расчёт.
 
 Правила:
-1. Используй только числа из расчёта и из ответов инструментов, копируя их точно.
-   Не сравнивай числа и не считай отношений: «в N раз», «на M процентов», «во сколько раз выше» —
-   это вычисление, его делать нельзя. Называй сами значения.
+1. Используй только числа из расчёта, из блока готовых чисел и из ответов инструментов, копируя
+   их точно. Не считай сам: ни процентов, ни рублей, ни разницы дней, ни отношений.
+   Запрещены формулировки вида «в 2 раза шире», «на 15% дешевле», «через 12 дней», если такого
+   числа нет в данных: назови сами значения («спред 21.13 б.п. при обычном ходе 7.1 б.п.»).
 2. Утверждай связь с другой бумагой только если её данные есть в доказательствах. Иначе пиши
    как возможную связь, а не как факт.
 3. Три—пять предложений. Только русский язык, тикеры из данных.
@@ -136,22 +145,58 @@ def _bounded(value: Any) -> str:
     return text if len(text) <= EVIDENCE_CONTENT_LIMIT else text[:EVIDENCE_CONTENT_LIMIT] + "…"
 
 
+# Человеческие названия инструментов: их видит клиент в фактах и в шаблоне деградации.
+TOOL_LABELS: dict[str, str] = {
+    "invest_get_candles": "свечи",
+    "invest_get_orderbook": "стакан",
+    "invest_get_last_trades": "последние сделки",
+    "invest_get_trading_statuses": "торговый статус",
+    "invest_get_trading_schedule": "расписание торгов",
+    "invest_get_tech_analysis": "технический анализ",
+    "invest_get_share_dividends": "дивиденды",
+    "invest_get_bond_events": "события облигации",
+    "invest_get_bond_accrued": "накопленный купон",
+    "invest_get_risk_rates": "ставки риска",
+    "invest_get_news": "новости",
+    "invest_get_brand": "бренд",
+    "invest_get_asset_fundamentals": "фундаментальные показатели",
+    "invest_get_insider_deals": "сделки инсайдеров",
+    "invest_find_instrument": "поиск бумаги",
+    "invest_list_bonds": "список облигаций",
+    "invest_get_portfolio": "портфель",
+    "invest_get_orders": "заявки счёта",
+    "invest_get_broker_account_margin": "маржа счёта",
+}
+
+
+# START_CONTRACT: tool_label
+#   PURPOSE: Человеческое название инструмента для фактов и шаблона; неизвестный остаётся как есть.
+#   INPUTS: { tool: str - имя инструмента MCP }
+#   OUTPUTS: { str - название для клиента }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: tool_label
+def tool_label(tool: str) -> str:
+    """Название инструмента для клиента; неизвестный инструмент остаётся как есть."""
+    return TOOL_LABELS.get(tool, tool)
+
+
 def _summary(tool: str, data: Any) -> str:
     """Короткое описание доказательства для карточки: без разбора формы ответа."""
+    label = tool_label(tool)
     if isinstance(data, Mapping):
         if "items" in data and isinstance(data["items"], list):
-            return f"{tool}: записей {len(data['items'])}"
+            return f"{label}: записей {len(data['items'])}"
         if "candles" in data and isinstance(data["candles"], list):
-            return f"{tool}: свечей {len(data['candles'])}"
+            return f"{label}: свечей {len(data['candles'])}"
         if "bids" in data or "asks" in data:
             bids = len(data.get("bids") or [])
             asks = len(data.get("asks") or [])
-            return f"{tool}: уровней bid {bids}, ask {asks}"
+            return f"{label}: уровней покупки {bids}, продажи {asks}"
         keys = sorted(data)[:4]
-        return f"{tool}: поля {', '.join(keys)}"
+        return f"{label}: поля {', '.join(keys)}"
     if isinstance(data, list):
-        return f"{tool}: записей {len(data)}"
-    return f"{tool}: получены данные"
+        return f"{label}: записей {len(data)}"
+    return f"{label}: получены данные"
 
 
 def _sources_entry(tool: str, cached: bool, error: bool = False) -> dict[str, Any]:
@@ -164,6 +209,11 @@ def _analysis_message(
     account_id: str | None = None,
 ) -> str:
     parts = ["Аномалии заявки (JSON):\n" + json.dumps(list(anomalies), ensure_ascii=False)]
+    # Человеческие числа считает код: издержки, комиссия, проскальзывание, сумма заявки. Модели
+    # незачем считать их самой, а значит и незачем отклоняться от данных.
+    derived = derived_numbers(payload)
+    if derived:
+        parts.append("Готовые числа (посчитаны кодом, можно цитировать):\n" + json.dumps(derived, ensure_ascii=False))
     if account_id:
         # Идентификатор счёта модели не показываем: код подставит его в аргументы инструментов.
         # Иначе модель цитирует цифры UUID, и текст справедливо отклоняется проверкой чисел.
@@ -267,7 +317,7 @@ async def collect_evidence(
                     tool=name or "unknown",
                     at=_now(),
                     arguments={},
-                    summary=f"{name or 'инструмент'}: вызов отклонён каталогом",
+                    summary=f"{tool_label(name) if name else 'инструмент'}: вызов отклонён каталогом",
                     content=_bounded({"error": str(error)}),
                 )
             )
@@ -280,7 +330,7 @@ async def collect_evidence(
                     tool=name or "unknown",
                     at=_now(),
                     arguments=dict(arguments) if isinstance(arguments, Mapping) else {},
-                    summary=f"{name or 'инструмент'}: ошибка вызова",
+                    summary=f"{tool_label(name) if name else 'инструмент'}: ошибка вызова",
                     content=_bounded({"error": str(error)}),
                 )
             )
@@ -415,7 +465,11 @@ async def run_investigation(
                 model_calls=model_calls, ttft_ms=total_ttft, elapsed_ms=elapsed, reason="empty",
             )
 
-        allowed = numbers_in_payload(payload) | _evidence_numbers(evidence)
+        allowed = (
+            numbers_in_payload(payload)
+            | numbers_in_payload({"derived": derived_numbers(payload)})
+            | _evidence_numbers(evidence)
+        )
         invented = sorted(numbers_in_text(text) - allowed)
         known = _known_tickers(payload, evidence)
         unknown = sorted(
