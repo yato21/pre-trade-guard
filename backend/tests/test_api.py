@@ -724,3 +724,44 @@ async def test_sell_reduces_concentration_and_buy_increases_it(app_with) -> None
     ), "направление влияет на результат"
     assert shares[("sell", 10)]["severity"] != "warning", "сокращение позиции не предупреждает"
     assert shares[("sell", 500)]["values"]["shareAfter"] == 0, "доля не уходит ниже нуля"
+
+
+# ── C-021: вырожденные свечи деградируют, а не отклоняют заявку ──
+
+
+async def test_flat_daily_candles_degrade_instead_of_422(app_with) -> None:
+    """Нет движения в свечах: остаток не оценён, ответ успешный, внутренних имён нет."""
+    payloads = handlers()
+    original = payloads["invest_get_candles"]
+
+    def flat(arguments: Mapping[str, Any]) -> dict[str, Any]:
+        if arguments.get("interval") == "day":
+            return {
+                "candles": [
+                    {
+                        "time": f"2026-11-{13 + index:02d}T00:00:00Z",
+                        "open": q("100"), "high": q("100"), "low": q("100"),
+                        "close": q("100"), "volume": q("1000"),
+                    }
+                    for index in range(3)
+                ]
+            }
+        return original(arguments)
+
+    payloads["invest_get_candles"] = flat
+    app = app_with
+    app.state.check_service = CheckService(client=FakeClient(payloads), clock=lambda: 0.0)
+    body = dict(request_body())
+    body["orderType"] = "market"
+    body.pop("price", None)
+    body["quantity"] = 1000  # заявка больше видимого стакана: остаток требует экстраполяции
+
+    answer = await call(app, body)
+
+    assert answer.status_code == 200, answer.text
+    data = answer.json()
+    assert data["execution"]["asIs"]["estimated"] is True
+    assert data["execution"]["asIs"]["impactExtraBps"] == 0
+    assert data["execution"]["asIs"]["impactExtraRangeBps"] is None
+    assert any("не оценён" in warning for warning in data["warnings"])
+    assert "sigma_d" not in answer.text and "V_d" not in answer.text

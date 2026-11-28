@@ -113,10 +113,23 @@ def test_invalid_inputs_are_rejected() -> None:
 
     with pytest.raises(ExecutionError, match="положительным"):
         walk_the_book(book, "buy", Decimal(0))
-    with pytest.raises(ExecutionError, match="sigma_d"):
+    with pytest.raises(ExecutionError, match="не хватает данных"):
         walk_the_book(book, "buy", Decimal(50))
-    with pytest.raises(ExecutionError, match="V_d"):
-        extrapolated_impact(Decimal(1), Decimal("0.02"), Decimal(0))
+    with pytest.raises(ExecutionError, match="некорректными"):
+        extrapolated_impact(Decimal(1), Decimal("0.02"), Decimal(-1))
+
+
+def test_degenerate_candles_are_not_an_error() -> None:
+    """C-021: нет движения или объёма — остаток не оценён, а не отказ валидной заявке."""
+    assert extrapolated_impact(Decimal(1), Decimal(0), Decimal(100)) == 0
+    assert extrapolated_impact(Decimal(1), Decimal("0.02"), Decimal(0)) == 0
+
+    book = make_book([("300.05", 10)], [("300.15", 10)])
+    result = walk_the_book(book, "buy", Decimal(50), sigma_d=Decimal(0), volume_d=Decimal(1000))
+
+    assert result.impact_extra_bps == 0
+    assert result.impact_extra_range_bps is None, "нулевой удар — не «точно ноль»"
+    assert result.estimated is True
 
 
 def test_module_is_pure() -> None:

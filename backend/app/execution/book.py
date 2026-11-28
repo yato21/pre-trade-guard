@@ -73,10 +73,13 @@ class WalkResult:
 def extrapolated_impact(remaining: Decimal, sigma_d: Decimal, volume_d: Decimal, delta: Decimal = LEVEL_DELTA) -> Decimal:
     if remaining <= ZERO:
         return ZERO
-    if sigma_d <= ZERO:
-        raise ExecutionError("sigma_d должна быть положительной для экстраполяции")
-    if volume_d <= ZERO:
-        raise ExecutionError("V_d должен быть положительным для экстраполяции")
+    if sigma_d < ZERO or volume_d < ZERO:
+        # Отрицательные значения из биржи не приходят: это поломка разбора, а не свойство данных.
+        raise ExecutionError("Данные о движении цены или объёме пришли некорректными")
+    if sigma_d == ZERO or volume_d == ZERO:
+        # Нет движения или объёма: остаток не оценён, удар считаем нулевым, признак оценки
+        # выставляет вызывающий. Отказ здесь отклонял бы валидную заявку как неверный запрос.
+        return ZERO
     ratio = remaining / volume_d
     return BPS * sigma_d * (ratio ** delta)
 
@@ -159,7 +162,7 @@ def walk_the_book(
     elif remaining > ZERO:
         if sigma_d is None or volume_d is None:
             if not allow_unknown_extrapolation:
-                raise ExecutionError("Для остатка за видимым объёмом нужны sigma_d и V_d")
+                raise ExecutionError("Для остатка за видимым объёмом не хватает данных о движении цены и объёме")
             return WalkResult(
                 vwap=vwap,
                 filled_lots=filled,
@@ -171,7 +174,8 @@ def walk_the_book(
                 estimated=True,
             )
         impact = extrapolated_impact(remaining, sigma_d, volume_d, delta)
-        impact_range = (impact * (1 - RANGE_FACTOR), impact * (1 + RANGE_FACTOR))
+        # Нулевой удар означает «не оценено», а не «точно ноль»: интервал не показываем.
+        impact_range = None if impact == ZERO else (impact * (1 - RANGE_FACTOR), impact * (1 + RANGE_FACTOR))
         estimated = True
     else:
         impact = ZERO

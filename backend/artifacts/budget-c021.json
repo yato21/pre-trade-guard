@@ -1,0 +1,35 @@
+{
+  "date": "2026-11-29",
+  "what": "C-021 и C-022: бюджет проверки, отказ гейта квалификации и деградация данных",
+  "budget": {
+    "before": {
+      "note": "подготовка шла вне общего таймаута: профиль до 20 с, статика до 20 с плюс запасной инструмент"
+    },
+    "after": {
+      "slowSourceEachCallSeconds": 0.3,
+      "totalBudgetSeconds": 0.5,
+      "elapsedSeconds": 0.501,
+      "outcome": "Источник не ответил за 0.5 с",
+      "fullRunSecondsWithoutBudget": 4.216
+    }
+  },
+  "degenerateCandles": {
+    "before": {
+      "httpStatus": 422,
+      "code": "INVALID_REQUEST",
+      "message": "sigma_d должна быть положительной для экстраполяции"
+    },
+    "after": {
+      "estimated": true,
+      "impactExtraBps": 0.0,
+      "impactExtraRangeBps": null,
+      "warning": "Остаток за видимым объёмом не оценён: в свечах нет движения или объёма. Показан удар только по видимой части стакана."
+    }
+  },
+  "profileFailClosed": {
+    "prepareBudgetSeconds": 0.1,
+    "outcome": "Профиль счёта не получен за 0.1 с: квалификация не проверена",
+    "cardReturned": false,
+    "why": "квалификационный гейт: показывать расчёт по квалификационному инструменту, не зная статуса клиента, нельзя (ЦБ ИН-02-59/92, ADR-0026)"
+  }
+}
