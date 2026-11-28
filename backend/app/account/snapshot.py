@@ -44,6 +44,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Iterable, Mapping, Sequence
 
+from app.checks.thresholds import DEFAULT_SECTOR_LOOKUP_LIMIT
 from app.market.snapshot import MarketError, UnsupportedInstrumentClass, parse_quotation
 from app.mcp.client import MCPError
 
@@ -421,6 +422,109 @@ def parse_profile(payload: Mapping[str, Any]) -> Profile:
     )
 
 
+# Три вызова на позицию: бумага, актив, бренд.
+SECTOR_CALLS_PER_POSITION = 3
+
+# Денежные позиции: брокер не отдаёт тип инструмента, поэтому признак — тикер и режим торгов.
+MONEY_TICKER_PREFIX = "RUB"
+MONEY_CLASS_CODES = frozenset({"CETS", "RUB", "CURRENCY"})
+
+
+# START_CONTRACT: is_money_position
+#   PURPOSE: Отличить денежную позицию от бумажной: в песочнице тип инструмента не приходит.
+#   INPUTS: { ticker: str - тикер позиции, class_code: str - режим торгов }
+#   OUTPUTS: { bool - денежная ли позиция }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: is_money_position
+def is_money_position(ticker: str, class_code: str) -> bool:
+    """Денежная позиция: тикер валюты или режим торгов валюты."""
+    return ticker.upper().startswith(MONEY_TICKER_PREFIX) or class_code.upper() in MONEY_CLASS_CODES
+
+
+# START_CONTRACT: share_positions
+#   PURPOSE: Оставить бумажные позиции: валюта и прочее в расчёт доли сектора не идут.
+#   INPUTS: { portfolio: Portfolio - портфель счёта }
+#   OUTPUTS: { tuple[Position, ...] - бумажные позиции }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: share_positions
+def share_positions(portfolio: Portfolio) -> tuple[Position, ...]:
+    """Бумажные позиции портфеля: денежные исключены."""
+    return tuple(
+        position
+        for position in portfolio.positions
+        if not is_money_position(position.ticker, position.class_code)
+    )
+
+
+# START_CONTRACT: sector_for
+#   PURPOSE: Узнать сектор бумаги справочной цепочкой: бумага → актив → бренд → сектор.
+#   INPUTS: { client: MCPClient - клиент, ticker: str, class_code: str, sources: list - журнал }
+#   OUTPUTS: { str | None - сектор или None, если справочник не ответил }
+#   SIDE_EFFECTS: [сетевые вызовы MCP, кешируются на час]
+# END_CONTRACT: sector_for
+async def sector_for(
+    client: Any,
+    ticker: str,
+    class_code: str,
+    sources: list[Mapping[str, Any]],
+) -> str | None:
+    """Сектор бумаги: справочные данные, доступные вне торговой сессии."""
+    share = await _call(
+        client,
+        "invest_get_share",
+        {
+            "instrumentId": ticker,
+            "idType": "INSTRUMENT_ID_TYPE_TICKER",
+            "classCode": class_code,
+            "responseView": ["IDENTIFIERS"],
+        },
+        sources,
+        required=False,
+    )
+    instrument = share.get("instrument") if isinstance(share.get("instrument"), Mapping) else share
+    asset_uid = str((instrument or {}).get("assetUid") or "")
+    if not asset_uid:
+        return None
+    asset = await _call(client, "invest_get_asset", {"id": asset_uid}, sources, required=False)
+    brand = asset.get("asset") if isinstance(asset.get("asset"), Mapping) else asset
+    brand_uid = str(((brand or {}).get("brand") or {}).get("uid") or "")
+    if not brand_uid:
+        return None
+    brand_payload = await _call(
+        client, "invest_get_brand", {"id": brand_uid}, sources, required=False
+    )
+    return parse_sector(asset, brand_payload)
+
+
+# START_CONTRACT: collect_position_sectors
+#   PURPOSE: Собрать секторы бумажных позиций в пределах лимита справочных вызовов.
+#   INPUTS: { client: MCPClient, portfolio: Portfolio, sources: list, limit: int - предел вызовов }
+#   OUTPUTS: { tuple[dict[str, str], bool] - секторы по позициям и полнота данных }
+#   SIDE_EFFECTS: [сетевые вызовы MCP, кешируются на час]
+# END_CONTRACT: collect_position_sectors
+async def collect_position_sectors(
+    client: Any,
+    portfolio: Portfolio,
+    sources: list[Mapping[str, Any]],
+    limit: int,
+) -> tuple[dict[str, str], bool]:
+    """Секторы бумажных позиций: три вызова на позицию, не больше предела."""
+    sectors: dict[str, str] = {}
+    complete = True
+    spent = 0
+    for position in share_positions(portfolio):
+        if spent + SECTOR_CALLS_PER_POSITION > max(0, limit):
+            complete = False
+            break
+        spent += SECTOR_CALLS_PER_POSITION
+        sector = await sector_for(client, position.ticker, position.class_code, sources)
+        if sector is None:
+            complete = False
+            continue
+        sectors[position.instrument_uid] = sector
+    return sectors, complete
+
+
 @dataclass(frozen=True)
 class AccountSnapshot:
     portfolio: Portfolio
@@ -429,6 +533,8 @@ class AccountSnapshot:
     risk_rate_estimated: bool
     order_price: OrderPrice
     sector: str | None
+    position_sectors: Mapping[str, str]
+    sectors_complete: bool
     dividends: tuple[DividendEvent, ...]
     dividends_checked: bool
     bond_events: tuple[BondEvent, ...]
@@ -456,6 +562,7 @@ async def build_account_snapshot(
     price: Decimal,
     risk_level_code: str = "",
     asset_uid: str = "",
+    sector_lookup_limit: int = DEFAULT_SECTOR_LOOKUP_LIMIT,
 ) -> AccountSnapshot:
     warnings: list[str] = []
     sources: list[Mapping[str, Any]] = []
@@ -506,8 +613,13 @@ async def build_account_snapshot(
             else {}
         )
         sector = parse_sector(asset, brand_payload)
+    position_sectors, sectors_complete = await collect_position_sectors(
+        client, portfolio, sources, sector_lookup_limit
+    )
     if sector is None:
         warnings.append("Сектор бумаги не получен: доля сектора не рассчитана.")
+    elif not sectors_complete and position_sectors:
+        warnings.append("Секторы части позиций не получены: доля сектора не рассчитана.")
 
     dividends_payload = await _call(
         client,
@@ -537,6 +649,8 @@ async def build_account_snapshot(
         risk_rate_estimated=estimated,
         order_price=order_price,
         sector=sector,
+        position_sectors=position_sectors,
+        sectors_complete=sectors_complete,
         dividends=dividends,
         dividends_checked=dividends_checked,
         bond_events=bond_events,

@@ -20,6 +20,7 @@
 #   DEFAULT_JOURNAL_PATH - файл журнала действий по умолчанию
 #   DEFAULT_JOURNAL_MAX_BYTES - предел размера файла журнала
 #   DEFAULT_JOURNAL_KEEP_FILES - сколько старых файлов журнала хранить
+#   DEFAULT_SECTOR_LOOKUP_LIMIT - предел справочных вызовов на проверку
 #   REPO_ROOT - корень репозитория
 #   BACKEND_ROOT - каталог backend внутри репозитория
 #   DEFAULT_CA_BUNDLE - путь к бандлу сертификатов в репозитории
@@ -52,6 +53,8 @@ BACKEND_ROOT = REPO_ROOT / "backend"
 DEFAULT_JOURNAL_PATH = REPO_ROOT / "backend" / "artifacts" / "journal.jsonl"
 DEFAULT_JOURNAL_MAX_BYTES = 5_000_000
 DEFAULT_JOURNAL_KEEP_FILES = 5
+# Предел справочных вызовов на проверку: секторы позиций портфеля.
+DEFAULT_SECTOR_LOOKUP_LIMIT = 12
 DEFAULT_CA_BUNDLE = REPO_ROOT / "certs" / "ca-bundle.pem"
 
 
@@ -161,6 +164,7 @@ class Settings:
     journal_max_bytes: int = DEFAULT_JOURNAL_MAX_BYTES
     journal_keep_files: int = DEFAULT_JOURNAL_KEEP_FILES
     journal_export_enabled: bool = False
+    sector_lookup_limit: int = DEFAULT_SECTOR_LOOKUP_LIMIT
 
 
 
@@ -191,6 +195,11 @@ class Settings:
         except ValueError as error:
             raise ConfigError(f"TINVEST_MCP_TIMEOUT должен быть числом, получено {raw_timeout!r}") from error
 
+        raw_sector_limit = (source.get("SECTOR_LOOKUP_LIMIT") or "").strip()
+        try:
+            sector_lookup_limit = int(raw_sector_limit) if raw_sector_limit else DEFAULT_SECTOR_LOOKUP_LIMIT
+        except ValueError as error:
+            raise ConfigError("SECTOR_LOOKUP_LIMIT должен быть числом") from error
         journal = journal_settings_from_env(source)
         return cls(
             token=token,
@@ -203,6 +212,7 @@ class Settings:
             journal_max_bytes=journal.max_bytes,
             journal_keep_files=journal.keep_files,
             journal_export_enabled=journal.export_enabled,
+            sector_lookup_limit=sector_lookup_limit,
         )
 
     # START_CONTRACT: Settings.require_ca_bundle

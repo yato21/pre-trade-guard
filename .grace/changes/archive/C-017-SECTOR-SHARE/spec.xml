@@ -1,4 +1,4 @@
-<GraceChangeSpec graceVersion="4.0" status="approved">
+<GraceChangeSpec graceVersion="4.0" status="applied">
   <C-017-SECTOR-SHARE>
     <Summary>
       Проверка считает долю сектора портфеля: стоимости бумажных позиций того же сектора, что и

@@ -1,4 +1,4 @@
-<GraceChangePlan graceVersion="4.0" status="approved">
+<GraceChangePlan graceVersion="4.0" status="applied">
   <C-017-SECTOR-SHARE>
     <IntentSummary>
       Собрать секторы бумажных позиций портфеля справочными вызовами с кешем на час, посчитать долю
