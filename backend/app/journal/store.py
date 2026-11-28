@@ -70,8 +70,10 @@ MAX_KEY_LENGTH = 60
 MAX_VALUE_LENGTH = 300
 MAX_KEYS = 20
 MAX_EVENT_BYTES = 4096
-# Хвост, по которому восстанавливаются номера шагов при нескольких писателях.
+# Хвост, по которому восстанавливаются номера шагов при нескольких писателях: последние строки
+# читаются с конца файла, а не перечитыванием всего журнала.
 TAIL_WINDOW_LINES = 200
+TAIL_WINDOW_BYTES = 64 * 1024
 HASH_LENGTH = 32
 ANCHOR_SUFFIX = ".head"
 
@@ -330,13 +332,19 @@ class JournalStore:
     def _sync_from_storage(self) -> None:
         """Под блокировкой привести состояние к файлу: хеш головы, число событий, номера сессий."""
         anchor = self._read_anchor()
+        foreign_write = False
         if anchor is not None:
             head = str(anchor.get("head") or "")
             if head:
+                # Якорь разошёлся с нашим состоянием — значит писал другой процесс.
+                foreign_write = bool(self._prev_hash) and head != self._prev_hash
                 self._prev_hash = head
             count = anchor.get("events")
             if isinstance(count, int) and count >= 0:
                 self._count = count
+        if not foreign_write:
+            # Обычный случай: писали только мы, хвост разбирать не нужно.
+            return
         for event in self._tail_events():
             session = safe_session(event.get("sessionId")) or "unknown"
             self._seq[session] = max(self._seq.get(session, 0), self._int(event.get("seq")))
@@ -344,13 +352,25 @@ class JournalStore:
             if identity:
                 self._event_ids.add(f"{session}:{identity}")
 
-    def _tail_events(self, limit: int = TAIL_WINDOW_LINES) -> list[dict[str, Any]]:
-        """Последние события файла: нужны, чтобы увидеть записи других процессов."""
+    def _tail_lines(self, byte_window: int = TAIL_WINDOW_BYTES) -> list[str]:
+        """Последние строки файла: читаются с конца, чтобы запись не дорожала с размером журнала."""
         if not self.path.exists():
             return []
-        lines = [line for line in self.path.read_text(encoding="utf-8").splitlines() if line.strip()]
+        size = self.path.stat().st_size
+        with self.path.open("rb") as stream:
+            if size > byte_window:
+                stream.seek(size - byte_window)
+                chunk = stream.read()
+                # Первая строка окна может быть обрезана: её отбрасываем.
+                parts = chunk.split(b"\n")[1:]
+            else:
+                parts = stream.read().split(b"\n")
+        return [part.decode("utf-8") for part in parts if part.strip()]
+
+    def _tail_events(self, limit: int = TAIL_WINDOW_LINES) -> list[dict[str, Any]]:
+        """Последние события файла: нужны, чтобы увидеть записи других процессов."""
         tail: list[dict[str, Any]] = []
-        for line in lines[-limit:]:
+        for line in self._tail_lines()[-limit:]:
             try:
                 tail.append(json.loads(line))
             except json.JSONDecodeError:
