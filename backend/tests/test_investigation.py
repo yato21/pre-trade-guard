@@ -86,6 +86,7 @@ from fakes.llm import FakeLLM, FakeLLMResponse
 
 from app.llm.investigation import (
     MAX_INVESTIGATION_TOOL_CALLS,
+    ToolEvidence,
     run_investigation,
 )
 from app.llm.orchestrator import ToolResult
@@ -337,3 +338,25 @@ def test_writer_prompt_forbids_internal_names() -> None:
     assert "имена полей" in WRITER_PROMPT
     assert "инструменты" in WRITER_PROMPT
     assert "на человеческий язык" in WRITER_PROMPT
+
+
+def test_facts_and_template_use_human_tool_names() -> None:
+    """Клиент видит человеческие названия инструментов, а не invest_get_*."""
+    from app.llm.investigation import _summary, template_explanation, tool_label
+
+    assert tool_label("invest_get_news") == "новости"
+    assert tool_label("invest_get_candles") == "свечи"
+    assert tool_label("invest_unknown_tool") == "invest_unknown_tool", "неизвестное остаётся как есть"
+
+    summary = _summary("invest_get_orderbook", {"bids": [1, 2], "asks": [1]})
+    assert summary == "стакан: уровней покупки 2, продажи 1"
+    assert "invest_get_" not in summary
+
+    template = template_explanation([
+        ToolEvidence(tool="invest_get_news", at="2026-11-28T10:00:00Z", arguments={},
+                     summary=_summary("invest_get_news", {"items": [1, 2]}), content="{}"),
+        ToolEvidence(tool="invest_get_candles", at="2026-11-28T10:00:00Z", arguments={},
+                     summary=_summary("invest_get_candles", {"candles": [1]}), content="{}"),
+    ])
+    assert "инвести" not in template.lower() and "invest_get_" not in template
+    assert "новости: записей 2" in template and "свечи: свечей 1" in template

@@ -20,6 +20,8 @@
 #   TICKER_PATTERN - шаблон тикера в тексте для сверки с пакетом доказательств
 #   TICKER_STOPLIST - сокращения и термины, которые не считаются тикерами
 #   template_explanation - шаблон с перечнем проверенного при отклонённом тексте
+#   TOOL_LABELS - человеческие названия инструментов для фактов и шаблона
+#   tool_label - название инструмента для клиента
 #   collect_evidence - фаза сбора доказательств с tool_choice required
 #   write_explanation - фаза письма отдельным обращением без инструментов
 #   log - логгер расследования
@@ -136,22 +138,58 @@ def _bounded(value: Any) -> str:
     return text if len(text) <= EVIDENCE_CONTENT_LIMIT else text[:EVIDENCE_CONTENT_LIMIT] + "…"
 
 
+# Человеческие названия инструментов: их видит клиент в фактах и в шаблоне деградации.
+TOOL_LABELS: dict[str, str] = {
+    "invest_get_candles": "свечи",
+    "invest_get_orderbook": "стакан",
+    "invest_get_last_trades": "последние сделки",
+    "invest_get_trading_statuses": "торговый статус",
+    "invest_get_trading_schedule": "расписание торгов",
+    "invest_get_tech_analysis": "технический анализ",
+    "invest_get_share_dividends": "дивиденды",
+    "invest_get_bond_events": "события облигации",
+    "invest_get_bond_accrued": "накопленный купон",
+    "invest_get_risk_rates": "ставки риска",
+    "invest_get_news": "новости",
+    "invest_get_brand": "бренд",
+    "invest_get_asset_fundamentals": "фундаментальные показатели",
+    "invest_get_insider_deals": "сделки инсайдеров",
+    "invest_find_instrument": "поиск бумаги",
+    "invest_list_bonds": "список облигаций",
+    "invest_get_portfolio": "портфель",
+    "invest_get_orders": "заявки счёта",
+    "invest_get_broker_account_margin": "маржа счёта",
+}
+
+
+# START_CONTRACT: tool_label
+#   PURPOSE: Человеческое название инструмента для фактов и шаблона; неизвестный остаётся как есть.
+#   INPUTS: { tool: str - имя инструмента MCP }
+#   OUTPUTS: { str - название для клиента }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: tool_label
+def tool_label(tool: str) -> str:
+    """Название инструмента для клиента; неизвестный инструмент остаётся как есть."""
+    return TOOL_LABELS.get(tool, tool)
+
+
 def _summary(tool: str, data: Any) -> str:
     """Короткое описание доказательства для карточки: без разбора формы ответа."""
+    label = tool_label(tool)
     if isinstance(data, Mapping):
         if "items" in data and isinstance(data["items"], list):
-            return f"{tool}: записей {len(data['items'])}"
+            return f"{label}: записей {len(data['items'])}"
         if "candles" in data and isinstance(data["candles"], list):
-            return f"{tool}: свечей {len(data['candles'])}"
+            return f"{label}: свечей {len(data['candles'])}"
         if "bids" in data or "asks" in data:
             bids = len(data.get("bids") or [])
             asks = len(data.get("asks") or [])
-            return f"{tool}: уровней bid {bids}, ask {asks}"
+            return f"{label}: уровней покупки {bids}, продажи {asks}"
         keys = sorted(data)[:4]
-        return f"{tool}: поля {', '.join(keys)}"
+        return f"{label}: поля {', '.join(keys)}"
     if isinstance(data, list):
-        return f"{tool}: записей {len(data)}"
-    return f"{tool}: получены данные"
+        return f"{label}: записей {len(data)}"
+    return f"{label}: получены данные"
 
 
 def _sources_entry(tool: str, cached: bool, error: bool = False) -> dict[str, Any]:
@@ -267,7 +305,7 @@ async def collect_evidence(
                     tool=name or "unknown",
                     at=_now(),
                     arguments={},
-                    summary=f"{name or 'инструмент'}: вызов отклонён каталогом",
+                    summary=f"{tool_label(name) if name else 'инструмент'}: вызов отклонён каталогом",
                     content=_bounded({"error": str(error)}),
                 )
             )
@@ -280,7 +318,7 @@ async def collect_evidence(
                     tool=name or "unknown",
                     at=_now(),
                     arguments=dict(arguments) if isinstance(arguments, Mapping) else {},
-                    summary=f"{name or 'инструмент'}: ошибка вызова",
+                    summary=f"{tool_label(name) if name else 'инструмент'}: ошибка вызова",
                     content=_bounded({"error": str(error)}),
                 )
             )
