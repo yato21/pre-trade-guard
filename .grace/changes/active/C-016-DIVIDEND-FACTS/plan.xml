@@ -1,0 +1,242 @@
+<GraceChangePlan graceVersion="4.0" status="approved">
+  <C-016-DIVIDEND-FACTS>
+    <IntentSummary>
+      Прочитать из ответа брокера все дивидендные поля, показать в карточке ближайший будущий дивиденд
+      фактами (последний день покупки, отсечка, выплата, сумма на акцию, доходность, дни до дат),
+      сделать дивиденд в окне четырнадцати дней поводом для расследования и записать границу
+      «факты без прогноза разрыва» в ADR. Новых вызовов MCP не появляется.
+    </IntentSummary>
+
+    <BaselineAssertions>
+      <MustExist>
+        <Value>.grace/changes/active/C-016-DIVIDEND-FACTS/spec.xml</Value>
+        <Value>.grace/changes/active/C-016-DIVIDEND-FACTS/design-context.xml</Value>
+        <Value>backend/app/account/snapshot.py</Value>
+        <Value>backend/app/checks/anomalies.py</Value>
+        <Value>backend/app/checks/thresholds.py</Value>
+        <Value>backend/app/service/check_service.py</Value>
+        <Value>backend/app/api/schemas.py</Value>
+        <Value>backend/contract/check.schema.json</Value>
+        <Value>backend/tests/test_account_snapshot.py</Value>
+        <Value>backend/tests/test_anomalies.py</Value>
+        <Value>backend/tests/test_api.py</Value>
+        <Value>frontend/src/api/types.ts</Value>
+        <Value>frontend/src/components/CheckCard/CheckCard.tsx</Value>
+      </MustExist>
+      <MustContain>
+        <File>backend/app/account/snapshot.py</File>
+        <Text>parse_dividends</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/contract/check.schema.json</File>
+        <Text>AnomalyRecord</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/checks/anomalies.py</File>
+        <Text>near_event_anomaly</Text>
+      </MustContain>
+    </BaselineAssertions>
+
+    <TargetAssertions>
+      <MustVerify>
+        <Module>M-ACCOUNT-SNAPSHOT</Module>
+        <Module>M-ANOMALY-DETECTOR</Module>
+        <Module>M-CHECK-API</Module>
+        <Module>M-CHECK-UI</Module>
+      </MustVerify>
+      <MustExist>
+        <Value>docs/decisions/0019-dividend-facts.md</Value>
+        <Value>docs/evidence/C-016.md</Value>
+        <Value>backend/artifacts/dividend-facts-c016.json</Value>
+        <Value>frontend/src/components/CheckCard/sections/DividendsSection.tsx</Value>
+      </MustExist>
+      <MustContain>
+        <File>backend/app/account/snapshot.py</File>
+        <Text>last_buy_date</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/account/snapshot.py</File>
+        <Text>dividend_yield</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/contract/check.schema.json</File>
+        <Text>dividends</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/checks/anomalies.py</File>
+        <Text>dividend</Text>
+      </MustContain>
+      <MustContain>
+        <File>frontend/src/components/CheckCard/sections/DividendsSection.tsx</File>
+        <Text>последний день покупки</Text>
+      </MustContain>
+      <MustContain>
+        <File>docs/decisions/0019-dividend-facts.md</File>
+        <Text>прогноз</Text>
+      </MustContain>
+      <MustContain>
+        <File>docs/evidence/C-016.md</File>
+        <Text>LKOH</Text>
+      </MustContain>
+      <MustPassCommand>
+        <Command budgetSeconds="900">cd backend &amp;&amp; pytest -q</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="600">cd frontend &amp;&amp; npx vitest run</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="300">cd frontend &amp;&amp; npx tsc -p tsconfig.json</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+
+    <DurableScope>
+      <VerificationAnchors>
+        <V-M-ACCOUNT-SNAPSHOT />
+        <V-M-ANOMALY-DETECTOR />
+        <V-M-CHECK-API />
+        <V-M-CHECK-UI />
+      </VerificationAnchors>
+    </DurableScope>
+
+    <ObservedWriteScope>
+      <File>backend/app/account/snapshot.py</File>
+      <File>backend/app/checks/anomalies.py</File>
+      <File>backend/app/checks/thresholds.py</File>
+      <File>backend/app/service/check_service.py</File>
+      <File>backend/app/api/schemas.py</File>
+      <File>backend/contract/check.schema.json</File>
+      <File>backend/contract/examples/check-response.json</File>
+      <File>backend/tests/test_account_snapshot.py</File>
+      <File>backend/tests/test_anomalies.py</File>
+      <File>backend/tests/test_api.py</File>
+      <File>backend/tests/test_contract.py</File>
+      <File>backend/artifacts/dividend-facts-c016.json</File>
+      <File>frontend/src/api/types.ts</File>
+      <File>frontend/src/components/CheckCard/CheckCard.tsx</File>
+      <File>frontend/src/components/CheckCard/sections/DividendsSection.tsx</File>
+      <File>frontend/src/components/CheckCard/CheckCard.test.tsx</File>
+      <File>frontend/src/test/fixtures/check.ts</File>
+      <File>docs/decisions/0019-dividend-facts.md</File>
+      <File>docs/evidence/C-016.md</File>
+      <File>docs/state.md</File>
+      <File>docs/roadmap.md</File>
+      <File>docs/board.md</File>
+      <File>.grace/verification/main.xml</File>
+    </ObservedWriteScope>
+
+    <ImplementationPlan>
+      <T-001>
+        <Title>
+          Полный разбор дивидендов в снимке счёта: последний день покупки, отсечка, выплата, объявление,
+          сумма с валютой, доходность, регулярность; выбор ближайшего будущего и пометка непроверенных
+          полей
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Разбор читает все перечисленные поля; отсутствующие даты и доходность остаются пустыми
+            и помечаются непроверенными, а не нулями.
+          </Criterion>
+          <Criterion>
+            Ближайшим считается будущий дивиденд с наименьшей датой последнего дня покупки; прошедшие
+            в карточку не попадают, но остаются в данных.
+          </Criterion>
+          <Criterion>
+            Новых вызовов MCP не появляется: тест считает обращения клиента и сравнивает с прежним
+            набором.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_account_snapshot.py</Command>
+        </Verification>
+      </T-001>
+
+      <T-002>
+        <Title>
+          Блок дивидендов в контракте и в ответе проверки: признак проверки, ближайший дивиденд с
+          датами, суммой, доходностью и днями до дат
+        </Title>
+        <DependsOn>T-001</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Контракт расширен аддитивно: определение блока дивидендов и поле в ответе; прежние ответы
+            проходят валидацию, версия не поднята, пример обновлён.
+          </Criterion>
+          <Criterion>
+            Если дивидендов нет, блок пуст с признаком проверки; если инструмент не ответил, признак
+            говорит «не проверено».
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_api.py tests/test_contract.py</Command>
+        </Verification>
+      </T-002>
+
+      <T-003>
+        <Title>
+          Повод для расследования по дивиденду: окно четырнадцати дней до последнего дня покупки,
+          аномалия с датами и днями, порог в Thresholds
+        </Title>
+        <DependsOn>T-002</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Дивиденд в окне даёт аномалию с датой последнего дня покупки, отсечки и количеством дней;
+            дивиденд за окном и отсутствие дивидендов аномалией не считаются.
+          </Criterion>
+          <Criterion>
+            Окно четырнадцати дней задаётся порогом с переопределением из окружения, как остальные
+            пороги.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_anomalies.py</Command>
+        </Verification>
+      </T-003>
+
+      <T-004>
+        <Title>
+          Раздел дивидендов в карточке: даты, сумма на акцию, доходность, дни до дат и состояние
+          «не проверено»; блока нет, когда дивидендов нет
+        </Title>
+        <DependsOn>T-002</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Для бумаги с дивидендом раздел показывает последний день покупки, отсечку, выплату, сумму
+            на акцию и доходность; при пустых полях рядом видно, что значение не проверено.
+          </Criterion>
+          <Criterion>
+            Без дивидендов раздела нет; при непроверенных данных раздел либо отсутствует, либо прямо
+            говорит «не проверено».
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd frontend &amp;&amp; npx vitest run</Command>
+        </Verification>
+      </T-004>
+
+      <T-005>
+        <Title>
+          ADR-0019 о границе «факты о дивиденде без прогноза разрыва», живой прогон на LKOH с
+          артефактом, замер времени проверки, доказательство и документы
+        </Title>
+        <DependsOn>T-003, T-004</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Живой прогон на бумаге с ближайшим дивидендом записан артефактом: даты, сумма, доходность,
+            дни, что показала карточка и что модель сочла причиной.
+          </Criterion>
+          <Criterion>
+            Замер времени проверки до и после не показывает роста; число вызовов MCP не выросло.
+          </Criterion>
+          <Criterion>
+            ADR, доказательство, состояние, дорожная карта и доска обновлены; сценарии верификации
+            снимка счёта, детектора, маршрута и интерфейса дополнены.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q</Command>
+        </Verification>
+      </T-005>
+    </ImplementationPlan>
+  </C-016-DIVIDEND-FACTS>
+</GraceChangePlan>
