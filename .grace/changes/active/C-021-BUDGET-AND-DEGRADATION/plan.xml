@@ -1,0 +1,160 @@
+<GraceChangePlan graceVersion="4.0" status="draft">
+  <C-021-BUDGET-AND-DEGRADATION>
+    <IntentSummary>
+      Обернуть весь путь проверки общим бюджетом и дать подготовке отдельный предел с деградацией;
+      вырожденные свечи (нет движения или объёма) превратить из отказа в видимую деградацию без
+      внутренних имён в тексте.
+    </IntentSummary>
+
+    <BaselineAssertions>
+      <MustExist>
+        <Value>.grace/changes/active/C-021-BUDGET-AND-DEGRADATION/spec.xml</Value>
+        <Value>.grace/changes/active/C-021-BUDGET-AND-DEGRADATION/design-context.xml</Value>
+        <Value>backend/app/service/check_service.py</Value>
+        <Value>backend/app/execution/book.py</Value>
+        <Value>backend/tests/test_check_service.py</Value>
+        <Value>backend/tests/test_walk_the_book.py</Value>
+        <Value>backend/tests/test_api.py</Value>
+      </MustExist>
+      <MustContain>
+        <File>backend/app/service/check_service.py</File>
+        <Text>DEFAULT_TOTAL_TIMEOUT_SECONDS</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/execution/book.py</File>
+        <Text>def extrapolated_impact</Text>
+      </MustContain>
+    </BaselineAssertions>
+
+    <TargetAssertions>
+      <MustVerify>
+        <Module>M-CHECK-SERVICE</Module>
+        <Module>M-IS-DECOMPOSITION</Module>
+      </MustVerify>
+      <MustExist>
+        <Value>docs/decisions/0025-check-budget.md</Value>
+        <Value>docs/evidence/C-021.md</Value>
+        <Value>backend/artifacts/budget-c021.json</Value>
+      </MustExist>
+      <MustContain>
+        <File>backend/app/service/check_service.py</File>
+        <Text>prepare_timeout_seconds</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/service/check_service.py</File>
+        <Text>не оценён</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/execution/book.py</File>
+        <Text>не оценён</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/tests/test_check_service.py</File>
+        <Text>медленн</Text>
+      </MustContain>
+      <MustContain>
+        <File>docs/decisions/0025-check-budget.md</File>
+        <Text>бюджет</Text>
+      </MustContain>
+      <MustContain>
+        <File>docs/evidence/C-021.md</File>
+        <Text>вырожден</Text>
+      </MustContain>
+      <MustPassCommand>
+        <Command budgetSeconds="900">cd backend &amp;&amp; pytest -q</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="600">cd frontend &amp;&amp; npx vitest run</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="600">cd frontend &amp;&amp; npx tsc -p tsconfig.json</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+
+    <DurableScope>
+      <VerificationAnchors>
+        <V-M-CHECK-SERVICE />
+        <V-M-IS-DECOMPOSITION />
+      </VerificationAnchors>
+    </DurableScope>
+
+    <ObservedWriteScope>
+      <File>backend/app/service/check_service.py</File>
+      <File>backend/app/execution/book.py</File>
+      <File>backend/tests/test_check_service.py</File>
+      <File>backend/tests/test_walk_the_book.py</File>
+      <File>backend/tests/test_api.py</File>
+      <File>backend/artifacts/budget-c021.json</File>
+      <File>docs/decisions/0025-check-budget.md</File>
+      <File>docs/evidence/C-021.md</File>
+      <File>docs/state.md</File>
+      <File>docs/board.md</File>
+      <File>docs/ops.md</File>
+      <File>.grace/verification/main.xml</File>
+    </ObservedWriteScope>
+
+    <ImplementationPlan>
+      <T-001>
+        <Title>
+          Бюджет проверки: общий предел на весь путь и отдельный предел подготовки с деградацией
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Общий предел охватывает профиль, статику и снимки: при медленном источнике проверка
+            завершается таймаутом не позже бюджета.
+          </Criterion>
+          <Criterion>
+            Превышение предела подготовки деградирует: проверка продолжается, недоступные данные
+            помечены как непроверенные, предупреждение есть, бюджет снимков не израсходован.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_check_service.py tests/test_api.py</Command>
+        </Verification>
+      </T-001>
+
+      <T-002>
+        <Title>
+          Вырожденные свечи — деградация, а не отказ: нулевой удар, признак оценки и предупреждение без
+          внутренних имён
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            При отсутствии движения или объёма в свечах экстраполяция остатка даёт ноль с признаком
+            оценки; отказ остаётся только на отрицательных значениях, которые означают ошибку данных.
+          </Criterion>
+          <Criterion>
+            Ответ проверки успешный, предупреждение объясняет причину человеческим языком, внутренних
+            имён переменных в ответе нет.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_walk_the_book.py tests/test_api.py</Command>
+        </Verification>
+      </T-002>
+
+      <T-003>
+        <Title>
+          Решение и доказательство: ADR о бюджете и деградации, артефакт времени ответа и ответа на
+          вырожденных свечах, ops, состояние, доска, сценарии верификации
+        </Title>
+        <DependsOn>T-001, T-002</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Артефакт показывает время ответа при медленном источнике и разницу «до и после» для
+            вырожденных свечей.
+          </Criterion>
+          <Criterion>
+            ADR-0025 фиксирует бюджет, предел подготовки и правило деградации; ops объясняет настройки;
+            состояние и доска отражают результат; сценарии верификации исполняются объявленными командами.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q</Command>
+        </Verification>
+      </T-003>
+    </ImplementationPlan>
+  </C-021-BUDGET-AND-DEGRADATION>
+</GraceChangePlan>
