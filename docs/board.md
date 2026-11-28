@@ -35,6 +35,7 @@
 
 | Задача | Итог |
 | --- | --- |
+| C-022-QUALIFICATION-FAIL-CLOSED, гейт квалификации | [ADR-0026](decisions/0026-qualification-fail-closed.md), [evidence](evidence/C-022.md): при непроверенном профиле отказ вместо карточки, вложенные пределы от остатка бюджета |
 | C-021-BUDGET-AND-DEGRADATION, бюджет и деградация | [ADR-0025](decisions/0025-check-budget.md), [evidence](evidence/C-021.md): бюджет на весь путь проверки, деградация подготовки с пометкой, вырожденные свечи без 422 |
 | C-020-NUMBERS-INTEGRITY, числа и честность | [ADR-0024](decisions/0024-cost-basis.md), [evidence](evidence/C-020.md): база издержек с лотом, направление в концентрации, деградация как «не проверено», коды ошибок в схеме |
 | C-019-JOURNAL-CONTRACT, контракт журнала | [ADR-0023](decisions/0023-journal-contract.md), [evidence](evidence/C-019.md): схема журнала и валидация ответов, запись под блокировкой с якорем и инстансом, сквозной прогон |

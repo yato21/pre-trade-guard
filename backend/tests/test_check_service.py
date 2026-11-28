@@ -48,16 +48,16 @@ async def test_slow_source_does_not_exceed_the_total_budget() -> None:
     assert elapsed < 1.0, f"общий бюджет не соблюдён: {elapsed:.2f} с"
 
 
-async def test_slow_profile_degrades_instead_of_failing() -> None:
-    """Профиль не успел — проверка идёт дальше с пометкой, а не отказом."""
+async def test_slow_profile_closes_the_qualification_gate() -> None:
+    """Профиль не успел — гейт квалификации закрыт: расчёт по квалификационному инструменту не отдаём."""
     client = SlowClient(delay=0.5, slow_tools=frozenset({"invest_get_user_info"}), handlers=handlers())
-    response = await service(
-        client, total_timeout_seconds=5.0, prepare_timeout_seconds=0.1
-    ).check(CheckRequest.model_validate(request_body()))
 
-    assert response.contract_version == 1
-    assert any("Профиль счёта не получен" in warning for warning in response.warnings)
-    assert len(response.flags) == 5, "проверка собрана, несмотря на подготовку"
+    with pytest.raises(McpTimedOut) as failure:
+        await service(client, total_timeout_seconds=5.0, prepare_timeout_seconds=0.1).check(
+            CheckRequest.model_validate(request_body())
+        )
+
+    assert "квалификация не проверена" in str(failure.value)
 
 
 async def test_fast_profile_does_not_warn() -> None:
@@ -66,16 +66,3 @@ async def test_fast_profile_does_not_warn() -> None:
     response = await service(client).check(CheckRequest.model_validate(request_body()))
 
     assert not any("Профиль счёта не получен" in warning for warning in response.warnings)
-
-
-async def test_unknown_profile_marks_eligibility_as_estimated() -> None:
-    """Непроверенная квалификация видна в флаге допуска: признак оценки и текст, а не молчание."""
-    client = SlowClient(delay=0.5, slow_tools=frozenset({"invest_get_user_info"}), handlers=handlers())
-    response = await service(
-        client, total_timeout_seconds=5.0, prepare_timeout_seconds=0.1
-    ).check(CheckRequest.model_validate(request_body()))
-
-    eligibility = next(flag for flag in response.flags if flag.id == "eligibility")
-
-    assert eligibility.estimated is True
-    assert "квалификация не проверена" in eligibility.message

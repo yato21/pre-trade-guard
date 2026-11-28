@@ -16,6 +16,7 @@
 #   to_response - собрать CheckResponse из снимков и расчётов
 #   DEFAULT_TOTAL_TIMEOUT_SECONDS - общий таймаут сбора снимков
 #   DEFAULT_PREPARE_TIMEOUT_SECONDS - предел подготовки: профиль счёта
+#   CheckService._remaining_budget - остаток общего бюджета для вложенных пределов
 #   KIND_TO_CLASS - соответствие типа инструмента MCP классу квалификации
 # END_MODULE_MAP
 """Оркестрация /check.
@@ -132,6 +133,10 @@ class CheckService:
     id_factory: Callable[[], uuid.UUID] = uuid.uuid4
     today: date | None = None
 
+    def _remaining_budget(self, started: float) -> float:
+        """Сколько осталось от общего бюджета: вложенные пределы считаются по остатку, не заново."""
+        return max(0.05, self.total_timeout_seconds - (self.clock() - started))
+
     # START_CONTRACT: CheckService.check
     #   PURPOSE: Собрать ответ /check, соблюдая порядок квалификации и общий таймаут снимков.
     #   INPUTS: { request: CheckRequest - заявка }
@@ -155,25 +160,20 @@ class CheckService:
         warnings: list[str] = []
 
         try:
-            profile_known = True
             try:
                 profile_raw = await asyncio.wait_for(
                     self._call("invest_get_user_info", {}, sources), self.prepare_timeout_seconds
                 )
             except (TimeoutError, asyncio.TimeoutError):
-                # Пустой профиль читается как отказ, поэтому гейт квалификации пропускаем,
-                # а непроверенность показываем предупреждением и признаком оценки во флаге.
-                profile = parse_profile({})
-                profile_known = False
-                warnings.append(
+                # Квалификационный гейт закрыт по умолчанию: показывать расчёт по квалификационному
+                # инструменту, не зная статуса клиента, нельзя (ЦБ ИН-02-59/92, ADR-0026).
+                raise McpTimedOut(
                     f"Профиль счёта не получен за {self.prepare_timeout_seconds:.1f} с: "
-                    "квалификация не проверена."
-                )
-            else:
-                profile = parse_profile(profile_raw)
+                    "квалификация не проверена"
+                ) from None
+            profile = parse_profile(profile_raw)
             instrument, instrument_sources = await self._load_instrument(request, sources)
-            if profile_known:
-                require_qualification(profile, instrument.instrument_kind)
+            require_qualification(profile, instrument.instrument_kind)
             del instrument_sources
 
             instrument_key = {
@@ -205,7 +205,7 @@ class CheckService:
                         sector_lookup_limit=thresholds.sector_lookup_limit,
                     ),
                 ),
-                timeout=self.total_timeout_seconds,
+                timeout=self._remaining_budget(started),
             )
         except QualificationRestricted:
             raise
@@ -250,7 +250,6 @@ class CheckService:
                 request_id=self.id_factory(),
                 latency_ms=int((self.clock() - started) * 1000),
                 today=self.today or date.today(),
-                qualification_checked=profile_known,
             )
         except ExecutionError as error:
             raise ValidationFailed(str(error)) from error
@@ -350,7 +349,6 @@ def to_response(
     request_id: uuid.UUID,
     latency_ms: int,
     today: date,
-    qualification_checked: bool = True,
 ) -> CheckResponse:
     quantity = Decimal(request.quantity)
     side = request.direction
@@ -477,7 +475,6 @@ def to_response(
                 api_trade_available=market.instrument.api_trade_available,
                 sources=sources,
                 thresholds=thresholds,
-                qualification_checked=qualification_checked,
             ),
         ]
     )

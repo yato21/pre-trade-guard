@@ -1,0 +1,118 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-022-QUALIFICATION-FAIL-CLOSED>
+    <IntentSummary>
+      Закрыть квалификационный гейт при непроверенном профиле: типизированный отказ вместо карточки,
+      остаток общего бюджета для вложенных пределов, документы и сценарии.
+    </IntentSummary>
+
+    <BaselineAssertions>
+      <MustExist>
+        <Value>.grace/changes/active/C-022-QUALIFICATION-FAIL-CLOSED/spec.xml</Value>
+        <Value>backend/app/service/check_service.py</Value>
+        <Value>backend/tests/test_check_service.py</Value>
+      </MustExist>
+      <MustContain>
+        <File>backend/app/service/check_service.py</File>
+        <Text>prepare_timeout_seconds</Text>
+      </MustContain>
+    </BaselineAssertions>
+
+    <TargetAssertions>
+      <MustVerify>
+        <Module>M-CHECK-SERVICE</Module>
+      </MustVerify>
+      <MustExist>
+        <Value>docs/decisions/0026-qualification-fail-closed.md</Value>
+        <Value>docs/evidence/C-022.md</Value>
+      </MustExist>
+      <MustContain>
+        <File>backend/app/service/check_service.py</File>
+        <Text>квалификация не проверена</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/service/check_service.py</File>
+        <Text>_remaining_budget</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/tests/test_check_service.py</File>
+        <Text>закрыт</Text>
+      </MustContain>
+      <MustContain>
+        <File>docs/decisions/0026-qualification-fail-closed.md</File>
+        <Text>ИН-02-59/92</Text>
+      </MustContain>
+      <MustContain>
+        <File>docs/evidence/C-022.md</File>
+        <Text>гейт</Text>
+      </MustContain>
+      <MustPassCommand>
+        <Command budgetSeconds="900">cd backend &amp;&amp; pytest -q</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="600">cd frontend &amp;&amp; npx vitest run</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+
+    <DurableScope>
+      <VerificationAnchors>
+        <V-M-CHECK-SERVICE />
+      </VerificationAnchors>
+    </DurableScope>
+
+    <ObservedWriteScope>
+      <File>backend/app/service/check_service.py</File>
+      <File>backend/app/checks/flags.py</File>
+      <File>backend/tests/test_check_service.py</File>
+      <File>backend/artifacts/budget-c021.json</File>
+      <File>docs/decisions/0025-check-budget.md</File>
+      <File>docs/decisions/0026-qualification-fail-closed.md</File>
+      <File>docs/evidence/C-021.md</File>
+      <File>docs/evidence/C-022.md</File>
+      <File>docs/state.md</File>
+      <File>docs/board.md</File>
+      <File>docs/ops.md</File>
+      <File>.grace/verification/main.xml</File>
+    </ObservedWriteScope>
+
+    <ImplementationPlan>
+      <T-001>
+        <Title>
+          Отказ вместо карточки при непроверенном профиле и остаток бюджета для вложенных пределов
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Таймаут профиля даёт `McpTimedOut` (504 `MCP_TIMEOUT`) с текстом про непроверенную
+            квалификацию; карточка не собирается.
+          </Criterion>
+          <Criterion>
+            Снимки ждут остаток общего бюджета; обычный поток и явный отказ 403 не меняются.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_check_service.py tests/test_api.py</Command>
+        </Verification>
+      </T-001>
+
+      <T-002>
+        <Title>
+          Решение и документы: ADR-0026, отмена части ADR-0025, доказательство C-022, правки C-021,
+          ops, состояние, доска и сценарии верификации
+        </Title>
+        <DependsOn>T-001</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            ADR-0026 разбирает требование ЦБ и сторону отказа; ADR-0025 в части профиля помечен
+            отменённым со ссылкой.
+          </Criterion>
+          <Criterion>
+            Сценарии верификации исполняются объявленными командами; прежние ворота зелёные.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q</Command>
+        </Verification>
+      </T-002>
+    </ImplementationPlan>
+  </C-022-QUALIFICATION-FAIL-CLOSED>
+</GraceChangePlan>
