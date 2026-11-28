@@ -114,6 +114,36 @@ export interface NarrativeResponse {
   elapsedMs?: number | null;
 }
 
+export interface AnomalyRecord {
+  kind: "spread_skew" | "price_move" | "near_event" | "concentration";
+  severity: "info" | "warning" | "critical";
+  message: string;
+  actual: number;
+  threshold: number;
+  window: string;
+}
+
+export interface InvestigationFact {
+  tool: string;
+  at: string;
+  arguments: Record<string, unknown>;
+  summary: string;
+}
+
+export interface InvestigationResponse {
+  contractVersion: number;
+  requestId: string;
+  anomalies: AnomalyRecord[];
+  facts: InvestigationFact[];
+  /** Пусто, когда расследование не завершено: причина в reason. */
+  text: string;
+  degraded: boolean;
+  reason?: string | null;
+  sources: NarrativeSourceRef[];
+  ttftMs?: number | null;
+  elapsedMs?: number | null;
+}
+
 export interface CheckResponse {
   contractVersion: number;
   requestId: string;
@@ -127,6 +157,7 @@ export interface CheckResponse {
   flags: Flag[];
   sources: SourceRef[];
   warnings: string[];
+  anomalies: AnomalyRecord[];
 }
 
 export interface OrderRequest {

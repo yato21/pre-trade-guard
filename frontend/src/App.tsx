@@ -86,6 +86,8 @@ export default function App(): React.ReactElement {
               applying={status === "checking"}
               narrative={flow.narrative}
               narrativeLoading={flow.narrativeLoading}
+              investigation={flow.investigation}
+              investigationLoading={flow.investigationLoading}
               onApplyAlternative={(price) => void flow.applyAlternative(price)}
             />
           ) : (

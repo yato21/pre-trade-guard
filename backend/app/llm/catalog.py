@@ -16,6 +16,10 @@
 #   catalog_declarations - объявления инструментов для модели
 #   catalog_names - имена инструментов каталога
 #   validate_call - проверить вызов по каталогу и вернуть нормализованные аргументы
+#   validate_investigation_call - проверить вызов по каталогу расследования
+#   INVESTIGATION_TOOL_NAMES - имена инструментов расследования в четырёх группах
+#   INVESTIGATION_TOOLS - каталог расследования: рынок, события, контекст и счёт
+#   investigation_declarations - объявления каталога расследования для модели
 # END_MODULE_MAP
 """Каталог инструментов, которые оркестратор вправе показать модели.
 
@@ -108,9 +112,9 @@ TOOL_CATALOG: tuple[ToolSpec, ...] = (
         description="Стакан на момент запроса: цены и объёмы по уровням.",
         properties={
             "instrumentId": {"type": "string", "description": "Идентификатор бумаги"},
-            "depth": {"type": "integer", "description": "Сколько уровней вернуть, от 1 до 50"},
+            "depth": {"type": "integer", "minimum": 1, "maximum": 50, "description": "Сколько уровней вернуть"},
         },
-        required=("instrumentId",),
+        required=("instrumentId", "depth"),
     ),
     ToolSpec(
         name="invest_get_last_trades",
@@ -143,7 +147,7 @@ TOOL_CATALOG: tuple[ToolSpec, ...] = (
             "from": {"type": "string", "description": "Начало периода в ISO 8601 UTC"},
             "to": {"type": "string", "description": "Конец периода в ISO 8601 UTC"},
         },
-        required=("exchange",),
+        required=(),
     ),
     ToolSpec(
         name="invest_get_portfolio",
@@ -219,18 +223,156 @@ TOOL_CATALOG: tuple[ToolSpec, ...] = (
 )
 
 
+# Каталог расследования аномалий. Он одинаков для всех видов аномалий: сужение по виду было бы
+# статичным ветвлением, которое пишется кодом. Модель сама решает, что смотреть: окно цены,
+# последние сделки, режим торгов, события, новости и сектор, фундаментал, состояние счёта.
+INVESTIGATION_TOOL_NAMES: tuple[str, ...] = (
+    # Рынок
+    "invest_get_candles",
+    "invest_get_orderbook",
+    "invest_get_last_trades",
+    "invest_get_trading_schedule",
+    "invest_get_trading_statuses",
+    "invest_get_tech_analysis",
+    # События
+    "invest_get_share_dividends",
+    "invest_get_bond_events",
+    "invest_get_bond_accrued",
+    "invest_get_risk_rates",
+    # Контекст
+    "invest_get_news",
+    "invest_get_brand",
+    "invest_get_asset_fundamentals",
+    "invest_get_insider_deals",
+    "invest_find_instrument",
+    "invest_list_bonds",
+    # Счёт
+    "invest_get_portfolio",
+    "invest_get_orders",
+    "invest_get_broker_account_margin",
+)
+
+_INSTRUMENT = {"instrumentId": {"type": "string", "description": "Тикер с классом, например SBER_TQBR."}}
+_ACCOUNT = {"accountId": {"type": "string", "description": "Идентификатор брокерского счёта."}}
+
+_INVESTIGATION_ONLY: tuple[ToolSpec, ...] = (
+    ToolSpec(
+        name="invest_get_last_trades",
+        description="Последние сделки по бумаге за окно времени: цена, объём, время.",
+        properties={
+            **_INSTRUMENT,
+            "from": {"type": "string", "description": "Начало окна, ISO 8601 UTC."},
+            "to": {"type": "string", "description": "Конец окна, ISO 8601 UTC."},
+        },
+        required=("instrumentId",),
+    ),
+    ToolSpec(
+        name="invest_get_tech_analysis",
+        description="Технические индикаторы по бумаге: сглаженные значения за окно.",
+        properties={
+            **_INSTRUMENT,
+            "indicatorType": {"type": "string", "description": "Тип индикатора."},
+            "interval": {"type": "string", "description": "Интервал свечи."},
+            "from": {"type": "string", "description": "Начало окна, ISO 8601 UTC."},
+            "to": {"type": "string", "description": "Конец окна, ISO 8601 UTC."},
+            "typeOfPrice": {"type": "string", "description": "Тип цены для расчёта."},
+            "length": {"type": "integer", "description": "Длина окна индикатора."},
+        },
+        required=("indicatorType", "from", "to", "interval", "typeOfPrice"),
+    ),
+    ToolSpec(
+        name="invest_get_news",
+        description="Новости по бумаге: заголовок, текст, связанные инструменты, важность.",
+        properties={
+            **_INSTRUMENT,
+            "limit": {"type": "integer", "minimum": 1, "maximum": 50, "description": "Сколько новостей."},
+            "cursor": {"type": "string", "description": "Курсор следующей страницы."},
+        },
+        required=(),
+    ),
+    ToolSpec(
+        name="invest_get_brand",
+        description="Бренд эмитента: название, сектор, страна, компания.",
+        properties={"id": {"type": "string", "description": "Идентификатор бренда из карточки актива."}},
+        required=("id",),
+    ),
+    ToolSpec(
+        name="invest_get_asset_fundamentals",
+        description="Фундаментальные показатели активов: капитализация, мультипликаторы, рентабельность.",
+        properties={"assets": {"type": "array", "items": {"type": "string"}, "description": "Идентификаторы активов."}},
+        required=("assets",),
+    ),
+    ToolSpec(
+        name="invest_get_insider_deals",
+        description="Сделки инсайдеров по бумаге: кто, когда, объём.",
+        properties={
+            **_INSTRUMENT,
+            "limit": {"type": "integer", "minimum": 1, "maximum": 50, "description": "Сколько записей."},
+            "cursor": {"type": "string", "description": "Курсор следующей страницы."},
+        },
+        required=(),
+    ),
+    ToolSpec(
+        name="invest_find_instrument",
+        description="Поиск бумаги по имени или тикеру: вернуть идентификаторы и метаданные.",
+        properties={
+            "query": {"type": "string", "description": "Строка поиска: название или тикер."},
+            "instrumentKind": {"type": "string", "description": "Класс бумаги, если известен."},
+            "apiTradeAvailableFlag": {"type": "boolean", "description": "Только торгуемые через API."},
+        },
+        required=("query",),
+    ),
+    ToolSpec(
+        name="invest_list_bonds",
+        description="Выпуски облигаций по фильтрам: валюта, погашение, купон, статус.",
+        properties={
+            "currency": {"type": "string", "description": "Валюта номинала."},
+            "maturityDateFrom": {"type": "string", "description": "Погашение не раньше, ISO 8601."},
+            "maturityDateTo": {"type": "string", "description": "Погашение не позже, ISO 8601."},
+            "instrumentStatus": {"type": "string", "description": "Статус инструмента."},
+        },
+        required=(),
+    ),
+    ToolSpec(
+        name="invest_get_orders",
+        description="Заявки счёта: активные и исполненные, с параметрами.",
+        properties=dict(_ACCOUNT),
+        required=("accountId",),
+    ),
+)
+
+# Единственный источник объявлений: инструменты, которые уже есть в основном каталоге,
+# берутся оттуда, отдельно описаны только те, которых там нет.
+_BY_NAME: dict[str, ToolSpec] = {spec.name: spec for spec in (*TOOL_CATALOG, *_INVESTIGATION_ONLY)}
+INVESTIGATION_TOOLS: tuple[ToolSpec, ...] = tuple(_BY_NAME[name] for name in INVESTIGATION_TOOL_NAMES)
+
+
+# START_CONTRACT: investigation_declarations
+#   PURPOSE: Объявления каталога расследования в формате, который ждёт модель.
+#   INPUTS: {}
+#   OUTPUTS: { list[dict] - объявления инструментов }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: investigation_declarations
+def investigation_declarations() -> list[dict[str, Any]]:
+    return [spec.declaration() for spec in INVESTIGATION_TOOLS]
+
+
 def _assert_catalog_is_sane() -> None:
-    if len(TOOL_CATALOG) > MAX_CATALOG_SIZE:
-        raise CatalogError(
-            f"Каталог не должен превышать {MAX_CATALOG_SIZE} инструментов, сейчас {len(TOOL_CATALOG)}"
-        )
-    for spec in TOOL_CATALOG:
-        lowered = spec.name.lower()
-        for action in FORBIDDEN_ACTIONS:
-            if action in lowered:
-                raise CatalogError(
-                    f"Инструмент {spec.name} содержит действие с эффектом «{action}» и в каталог не входит"
-                )
+    for label, catalog in (("Каталог", TOOL_CATALOG), ("Каталог расследования", INVESTIGATION_TOOLS)):
+        if len(catalog) > MAX_CATALOG_SIZE:
+            raise CatalogError(
+                f"{label} не должен превышать {MAX_CATALOG_SIZE} инструментов, сейчас {len(catalog)}"
+            )
+        names = [spec.name for spec in catalog]
+        if len(set(names)) != len(names):
+            raise CatalogError(f"{label}: имена инструментов не должны повторяться")
+        for spec in catalog:
+            lowered = spec.name.lower()
+            for action in FORBIDDEN_ACTIONS:
+                if action in lowered:
+                    raise CatalogError(
+                        f"Инструмент {spec.name} содержит действие с эффектом «{action}» и в каталог не входит"
+                    )
 
 
 _assert_catalog_is_sane()
@@ -251,12 +393,17 @@ def catalog_names() -> tuple[str, ...]:
 #   OUTPUTS: { dict[str, Any] - аргументы, пригодные для вызова }
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: validate_call
-def validate_call(name: str, arguments: Any = None) -> dict[str, Any]:
+def _validate_against(
+    catalog: tuple[ToolSpec, ...],
+    label: str,
+    name: str,
+    arguments: Any = None,
+) -> dict[str, Any]:
     if not isinstance(name, str) or not name:
         raise CatalogError("Имя инструмента пустое")
-    spec = next((item for item in TOOL_CATALOG if item.name == name), None)
+    spec = next((item for item in catalog if item.name == name), None)
     if spec is None:
-        raise CatalogError(f"Инструмент {name} не входит в каталог read-only")
+        raise CatalogError(f"Инструмент {name} не входит в {label}")
 
     if arguments is None:
         raw: dict[str, Any] = {}
@@ -283,4 +430,16 @@ def validate_call(name: str, arguments: Any = None) -> dict[str, Any]:
             raise CatalogError(f"Поле {field_name} инструмента {name} должно быть числом")
         if expected == "boolean" and not isinstance(value, bool):
             raise CatalogError(f"Поле {field_name} инструмента {name} должно быть логическим")
+        if expected == "array" and not isinstance(value, list):
+            raise CatalogError(f"Поле {field_name} инструмента {name} должно быть массивом")
     return raw
+
+
+def validate_call(name: str, arguments: Any = None) -> dict[str, Any]:
+    """Проверить вызов по основному каталогу оркестратора."""
+    return _validate_against(TOOL_CATALOG, "каталог read-only", name, arguments)
+
+
+def validate_investigation_call(name: str, arguments: Any = None) -> dict[str, Any]:
+    """Проверить вызов по каталогу расследования."""
+    return _validate_against(INVESTIGATION_TOOLS, "каталог расследования", name, arguments)

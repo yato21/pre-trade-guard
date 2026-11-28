@@ -200,7 +200,7 @@ async def test_tool_error_goes_back_to_the_model() -> None:
     """Ошибка инструмента возвращается модели текстом, а не глотается."""
     llm = FakeLLM(
         responses=[
-            tool_call("invest_get_orderbook", {"instrumentId": "RNFT_TQBR"}),
+            tool_call("invest_get_orderbook", {"instrumentId": "RNFT_TQBR", "depth": 10}),
             FakeLLMResponse(content="Стакан недоступен, считаю по имеющимся данным: 40 лотов по цене."),
         ]
     )
@@ -223,8 +223,8 @@ async def test_repeated_identical_call_is_not_executed_twice() -> None:
             FakeLLMResponse(
                 content=None,
                 tool_calls=[
-                    {"id": "a", "type": "function", "function": {"name": "invest_get_orderbook", "arguments": {"instrumentId": "RNFT_TQBR"}}},
-                    {"id": "b", "type": "function", "function": {"name": "invest_get_orderbook", "arguments": {"instrumentId": "RNFT_TQBR"}}},
+                    {"id": "a", "type": "function", "function": {"name": "invest_get_orderbook", "arguments": {"instrumentId": "RNFT_TQBR", "depth": 10}}},
+                    {"id": "b", "type": "function", "function": {"name": "invest_get_orderbook", "arguments": {"instrumentId": "RNFT_TQBR", "depth": 10}}},
                 ],
                 finish_reason="tool_calls",
             ),

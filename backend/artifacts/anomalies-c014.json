@@ -1,0 +1,264 @@
+{
+  "date": "2026-11-28",
+  "cases": 20,
+  "casesWithAnomalies": 14,
+  "shareWithAnomalies": 70,
+  "byKind": {
+    "concentration": 14
+  },
+  "thresholds": {
+    "spreadMinBps": 5.0,
+    "spreadSkewFactor": 2.0,
+    "priceMoveSigma": 1.5,
+    "eventWindowDays": 7,
+    "windowCandles": 60
+  },
+  "rows": [
+    {
+      "case": "SBER",
+      "direction": "buy",
+      "quantity": 10,
+      "anomalies": [
+        {
+          "kind": "concentration",
+          "severity": "warning",
+          "actual": 45.02,
+          "threshold": 25.0,
+          "window": "портфель после исполнения",
+          "message": "Заявка переводит долю бумаги через порог: было 15.0%, станет 45.0% при пороге 25%. Доля сектора не рассчитана."
+        }
+      ]
+    },
+    {
+      "case": "SBER",
+      "direction": "buy",
+      "quantity": 5,
+      "anomalies": [
+        {
+          "kind": "concentration",
+          "severity": "warning",
+          "actual": 30.01,
+          "threshold": 25.0,
+          "window": "портфель после исполнения",
+          "message": "Заявка переводит долю бумаги через порог: было 15.0%, станет 30.0% при пороге 25%. Доля сектора не рассчитана."
+        }
+      ]
+    },
+    {
+      "case": "SBER",
+      "direction": "sell",
+      "quantity": 10,
+      "anomalies": [
+        {
+          "kind": "concentration",
+          "severity": "warning",
+          "actual": 45.02,
+          "threshold": 25.0,
+          "window": "портфель после исполнения",
+          "message": "Заявка переводит долю бумаги через порог: было 15.0%, станет 45.0% при пороге 25%. Доля сектора не рассчитана."
+        }
+      ]
+    },
+    {
+      "case": "SBER",
+      "direction": "sell",
+      "quantity": 4,
+      "anomalies": [
+        {
+          "kind": "concentration",
+          "severity": "warning",
+          "actual": 27.01,
+          "threshold": 25.0,
+          "window": "портфель после исполнения",
+          "message": "Заявка переводит долю бумаги через порог: было 15.0%, станет 27.0% при пороге 25%. Доля сектора не рассчитана."
+        }
+      ]
+    },
+    {
+      "case": "SBER",
+      "direction": "buy",
+      "quantity": 50,
+      "anomalies": []
+    },
+    {
+      "case": "SBER",
+      "direction": "buy",
+      "quantity": 100,
+      "anomalies": [
+        {
+          "kind": "concentration",
+          "severity": "critical",
+          "actual": 315.11,
+          "threshold": 25.0,
+          "window": "портфель после исполнения",
+          "message": "Заявка переводит долю бумаги через порог: было 15.0%, станет 315.1% при пороге 25%. Доля сектора не рассчитана."
+        }
+      ]
+    },
+    {
+      "case": "SBER",
+      "direction": "sell",
+      "quantity": 100,
+      "anomalies": []
+    },
+    {
+      "case": "SBER",
+      "direction": "sell",
+      "quantity": 75,
+      "anomalies": [
+        {
+          "kind": "concentration",
+          "severity": "critical",
+          "actual": 240.08,
+          "threshold": 25.0,
+          "window": "портфель после исполнения",
+          "message": "Заявка переводит долю бумаги через порог: было 15.0%, станет 240.1% при пороге 25%. Доля сектора не рассчитана."
+        }
+      ]
+    },
+    {
+      "case": "SBER",
+      "direction": "buy",
+      "quantity": 100,
+      "anomalies": [
+        {
+          "kind": "concentration",
+          "severity": "critical",
+          "actual": 115.02,
+          "threshold": 25.0,
+          "window": "портфель после исполнения",
+          "message": "Заявка переводит долю бумаги через порог: было 15.0%, станет 115.0% при пороге 25%. Доля сектора не рассчитана."
+        }
+      ]
+    },
+    {
+      "case": "SBER",
+      "direction": "sell",
+      "quantity": 60,
+      "anomalies": [
+        {
+          "kind": "concentration",
+          "severity": "critical",
+          "actual": 75.01,
+          "threshold": 25.0,
+          "window": "портфель после исполнения",
+          "message": "Заявка переводит долю бумаги через порог: было 15.0%, станет 75.0% при пороге 25%. Доля сектора не рассчитана."
+        }
+      ]
+    },
+    {
+      "case": "SBER",
+      "direction": "buy",
+      "quantity": 100,
+      "anomalies": [
+        {
+          "kind": "concentration",
+          "severity": "critical",
+          "actual": 65.02,
+          "threshold": 25.0,
+          "window": "портфель после исполнения",
+          "message": "Заявка переводит долю бумаги через порог: было 15.0%, станет 65.0% при пороге 25%. Доля сектора не рассчитана."
+        }
+      ]
+    },
+    {
+      "case": "SBER",
+      "direction": "sell",
+      "quantity": 100,
+      "anomalies": [
+        {
+          "kind": "concentration",
+          "severity": "critical",
+          "actual": 65.02,
+          "threshold": 25.0,
+          "window": "портфель после исполнения",
+          "message": "Заявка переводит долю бумаги через порог: было 15.0%, станет 65.0% при пороге 25%. Доля сектора не рассчитана."
+        }
+      ]
+    },
+    {
+      "case": "SBER",
+      "direction": "buy",
+      "quantity": 50,
+      "anomalies": [
+        {
+          "kind": "concentration",
+          "severity": "warning",
+          "actual": 40.01,
+          "threshold": 25.0,
+          "window": "портфель после исполнения",
+          "message": "Заявка переводит долю бумаги через порог: было 15.0%, станет 40.0% при пороге 25%. Доля сектора не рассчитана."
+        }
+      ]
+    },
+    {
+      "case": "SBER",
+      "direction": "sell",
+      "quantity": 95,
+      "anomalies": [
+        {
+          "kind": "concentration",
+          "severity": "critical",
+          "actual": 62.51,
+          "threshold": 25.0,
+          "window": "портфель после исполнения",
+          "message": "Заявка переводит долю бумаги через порог: было 15.0%, станет 62.5% при пороге 25%. Доля сектора не рассчитана."
+        }
+      ]
+    },
+    {
+      "case": "SBER",
+      "direction": "buy",
+      "quantity": 25,
+      "anomalies": [
+        {
+          "kind": "concentration",
+          "severity": "critical",
+          "actual": 90.03,
+          "threshold": 25.0,
+          "window": "портфель после исполнения",
+          "message": "Заявка переводит долю бумаги через порог: было 15.0%, станет 90.0% при пороге 25%. Доля сектора не рассчитана."
+        }
+      ]
+    },
+    {
+      "case": "SBER",
+      "direction": "sell",
+      "quantity": 25,
+      "anomalies": [
+        {
+          "kind": "concentration",
+          "severity": "critical",
+          "actual": 90.03,
+          "threshold": 25.0,
+          "window": "портфель после исполнения",
+          "message": "Заявка переводит долю бумаги через порог: было 15.0%, станет 90.0% при пороге 25%. Доля сектора не рассчитана."
+        }
+      ]
+    },
+    {
+      "case": "SBER",
+      "direction": "buy",
+      "quantity": 1,
+      "anomalies": []
+    },
+    {
+      "case": "SBER",
+      "direction": "sell",
+      "quantity": 1,
+      "anomalies": []
+    },
+    {
+      "case": "SBER",
+      "direction": "buy",
+      "quantity": 10,
+      "anomalies": []
+    },
+    {
+      "case": "SBER",
+      "direction": "sell",
+      "quantity": 10,
+      "anomalies": []
+    }
+  ]
+}

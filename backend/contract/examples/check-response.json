@@ -65,65 +65,143 @@
     {
       "id": "slippage",
       "severity": "ok",
-      "values": { "slippageBps": 4.67, "coverage": 1.0 },
+      "values": {
+        "slippageBps": 4.67,
+        "coverage": 1.0
+      },
       "message": "Проскальзывание 4.67 б.п. при полном покрытии объёма.",
       "sources": [
-        { "tool": "invest_get_orderbook", "at": "2026-11-17T09:29:58Z", "cached": false },
-        { "tool": "invest_get_candles", "at": "2026-11-17T09:29:59Z", "cached": false }
+        {
+          "tool": "invest_get_orderbook",
+          "at": "2026-11-17T09:29:58Z",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_candles",
+          "at": "2026-11-17T09:29:59Z",
+          "cached": false
+        }
       ],
       "estimated": false
     },
     {
       "id": "concentration",
       "severity": "info",
-      "values": { "shareAfter": 7.12, "sectorAfter": 21.43 },
+      "values": {
+        "shareAfter": 7.12,
+        "sectorAfter": 21.43
+      },
       "message": "Доля бумаги после сделки 7.12 процента, доля сектора 21.43 процента.",
       "sources": [
-        { "tool": "invest_get_portfolio", "at": "2026-11-17T09:29:57Z", "cached": false }
+        {
+          "tool": "invest_get_portfolio",
+          "at": "2026-11-17T09:29:57Z",
+          "cached": false
+        }
       ],
       "estimated": false
     },
     {
       "id": "margin",
       "severity": "ok",
-      "values": { "sufficiency": 3.42, "marginRub": 4120.0 },
+      "values": {
+        "sufficiency": 3.42,
+        "marginRub": 4120.0
+      },
       "message": "Уровень достаточности после сделки 3.42 при марже 4120 рублей.",
       "sources": [
-        { "tool": "invest_get_risk_rates", "at": "2026-11-17T09:29:59Z", "cached": false },
-        { "tool": "invest_get_broker_account_margin", "at": "2026-11-17T09:29:57Z", "cached": false }
+        {
+          "tool": "invest_get_risk_rates",
+          "at": "2026-11-17T09:29:59Z",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_broker_account_margin",
+          "at": "2026-11-17T09:29:57Z",
+          "cached": false
+        }
       ],
       "estimated": false
     },
     {
       "id": "costs",
       "severity": "ok",
-      "values": { "totalBps": 9.12, "feesBps": 0.45 },
+      "values": {
+        "totalBps": 9.12,
+        "feesBps": 0.45
+      },
       "message": "Полные издержки 9.12 б.п., событий по бумаге в пределах пяти торговых дней нет.",
       "sources": [
-        { "tool": "invest_get_order_price", "at": "2026-11-17T09:29:58Z", "cached": false },
-        { "tool": "invest_get_dividends", "at": "2026-11-17T09:29:59Z", "cached": false }
+        {
+          "tool": "invest_get_order_price",
+          "at": "2026-11-17T09:29:58Z",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_dividends",
+          "at": "2026-11-17T09:29:59Z",
+          "cached": false
+        }
       ],
       "estimated": false
     },
     {
       "id": "eligibility",
       "severity": "ok",
-      "values": { "statusNormal": 1.0, "limitAllowed": 1.0, "marketAllowed": 1.0 },
+      "values": {
+        "statusNormal": 1.0,
+        "limitAllowed": 1.0,
+        "marketAllowed": 1.0
+      },
       "message": "Торговый статус NORMAL_TRADING, лимитная и маркетная заявки доступны.",
       "sources": [
-        { "tool": "invest_get_trading_statuses", "at": "2026-11-17T09:30:00Z", "cached": false }
+        {
+          "tool": "invest_get_trading_statuses",
+          "at": "2026-11-17T09:30:00Z",
+          "cached": false
+        }
       ],
       "estimated": false
     }
   ],
   "sources": [
-    { "tool": "invest_get_orderbook", "at": "2026-11-17T09:29:58Z", "cached": false },
-    { "tool": "invest_get_candles", "at": "2026-11-17T09:29:59Z", "cached": false },
-    { "tool": "invest_get_share", "at": "2026-11-17T09:29:56Z", "cached": true },
-    { "tool": "invest_get_portfolio", "at": "2026-11-17T09:29:57Z", "cached": false },
-    { "tool": "invest_get_order_price", "at": "2026-11-17T09:29:58Z", "cached": false }
+    {
+      "tool": "invest_get_orderbook",
+      "at": "2026-11-17T09:29:58Z",
+      "cached": false
+    },
+    {
+      "tool": "invest_get_candles",
+      "at": "2026-11-17T09:29:59Z",
+      "cached": false
+    },
+    {
+      "tool": "invest_get_share",
+      "at": "2026-11-17T09:29:56Z",
+      "cached": true
+    },
+    {
+      "tool": "invest_get_portfolio",
+      "at": "2026-11-17T09:29:57Z",
+      "cached": false
+    },
+    {
+      "tool": "invest_get_order_price",
+      "at": "2026-11-17T09:29:58Z",
+      "cached": false
+    }
   ],
   "warnings": [
     "Вероятность исполнения в альтернативе — верхняя граница: позиция в очереди не моделируется."
+  ],
+  "anomalies": [
+    {
+      "kind": "spread_skew",
+      "severity": "warning",
+      "message": "Спред 37.2 б.п. — в 2.4 раза шире обычного хода цены 15.5 б.п. за минуту.",
+      "actual": 37.2,
+      "threshold": 31.0,
+      "window": "60 минутных свечей"
+    }
   ]
 }

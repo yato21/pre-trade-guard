@@ -206,4 +206,19 @@ export const checkFixture: CheckResponse = {
     "Верхняя граница оценки: часть объёма может исполниться хуже VWAP.",
     "Торговый статус и риск-ставка получены из кэша: данные могут измениться до отправки.",
   ],
+  anomalies: [],
+};
+
+export const checkWithAnomaly: CheckResponse = {
+  ...checkFixture,
+  anomalies: [
+    {
+      kind: "near_event",
+      severity: "warning",
+      message: "Событие по бумаге через 2 дн. — в пределах горизонта проверки.",
+      actual: 2,
+      threshold: 7,
+      window: "7 календарных дней",
+    },
+  ],
 };

@@ -11,6 +11,7 @@
 #   CheckService - сервис проверки заявки с внедряемыми клиентом, порогами и часами
 #   CheckService.check - собрать ответ контракта или бросить ApiError
 #   CheckService.narrative - собрать текст карточки поверх посчитанных чисел
+#   CheckService.investigate - расследовать аномалию заявки через инструменты MCP
 #   require_qualification - квалификационный шлюз до остальных рыночных данных
 #   to_response - собрать CheckResponse из снимков и расчётов
 #   DEFAULT_TOTAL_TIMEOUT_SECONDS - общий таймаут сбора снимков
@@ -42,6 +43,7 @@ from app.account.snapshot import (
 )
 from app.api.schemas import (
     Alternative as AlternativeModel,
+    AnomalyRecord,
     AsIsExecution,
     BookView,
     CheckRequest,
@@ -55,6 +57,7 @@ from app.api.schemas import (
     format_bps,
     format_money,
 )
+from app.checks.anomalies import detect_anomalies
 from app.checks.flags import (
     FlagData,
     build_flags,
@@ -67,6 +70,11 @@ from app.checks.flags import (
 from app.checks.thresholds import Thresholds
 from app.execution.alternatives import WARNING_UPPER_BOUND, Alternative, build_alternative
 from app.execution.book import ExecutionError, WalkResult, walk_the_book
+from app.llm.investigation import (
+    INVESTIGATION_TIMEOUT_SECONDS,
+    InvestigationResult,
+    run_investigation,
+)
 from app.llm.orchestrator import NarrativeResult, ToolResult, run_narrative
 from app.execution.is_cost import IsBreakdown, decompose_is
 from app.execution.price import validate_limit_price
@@ -252,6 +260,40 @@ class CheckService:
 
         return await run_narrative(llm, call_tool, payload)
 
+    # START_CONTRACT: CheckService.investigate
+    #   PURPOSE: Расследовать аномалию заявки: аномалии берутся из проверки, доказательства — из
+    #     инструментов MCP тем же клиентом, объяснение пишет модель, числа сверяет код.
+    #   INPUTS: { request: CheckRequest - заявка, llm: клиент модели с complete() }
+    #   OUTPUTS: { tuple[CheckResponse, InvestigationResult] - проверка и результат расследования }
+    #   SIDE_EFFECTS: [сетевые вызовы MCP и модели]
+    # END_CONTRACT: CheckService.investigate
+    async def investigate(
+        self, request: CheckRequest, llm: Any
+    ) -> tuple[CheckResponse, InvestigationResult]:
+        response = await self.check(request)
+        anomalies = [anomaly.model_dump() for anomaly in response.anomalies]
+        if not anomalies:
+            # Спокойная заявка: ни модели, ни инструментов — расследовать нечего.
+            return response, InvestigationResult(text="", degraded=False)
+        if llm is None:
+            return response, InvestigationResult(text="", degraded=True, reason="disabled")
+
+        payload = response.model_dump(by_alias=True, mode="json")
+
+        async def call_tool(name: str, arguments: dict[str, Any]) -> ToolResult:
+            result = await self.client.call_tool(name, dict(arguments))
+            return ToolResult(data=result.data, cached=result.cached)
+
+        try:
+            result = await asyncio.wait_for(
+                run_investigation(llm, call_tool, payload, anomalies, account_id=str(request.account_id)),
+                timeout=INVESTIGATION_TIMEOUT_SECONDS,
+            )
+        except asyncio.TimeoutError:
+            # Бюджет исчерпан по времени: показываем незавершённость, а не выдумку.
+            result = InvestigationResult(text="", degraded=True, reason="timeout")
+        return response, result
+
     async def _call(
         self, tool: str, arguments: Mapping[str, Any], sources: list[Mapping[str, Any]]
     ) -> dict[str, Any]:
@@ -330,12 +372,23 @@ def to_response(
         all_warnings.append(WARNING_UPPER_BOUND)
     all_warnings.append("Доля сектора не рассчитана: сектор других позиций портфеля не получен.")
 
-    share_after, sector_after = _concentration(quantity, market, account)
+    share_before, share_after, sector_after = _concentration(quantity, market, account)
     margin_rub, sufficiency, margin_reason = _margin(quantity, market, account, side)
     event_days = days_until(
         [event.payment_date for event in account.dividends] + [event.at for event in account.bond_events],
         today,
         thresholds.event_horizon_days,
+    )
+    # Аномалии считаются по тем же данным, что и флаги: отдельного источника не появляется.
+    anomalies = detect_anomalies(
+        book=book,
+        candles=market.candles_1m,
+        event_days=event_days,
+        share_before=share_before,
+        share_after=share_after,
+        sector_after=sector_after,
+        thresholds=thresholds,
+        horizon_minutes=request.horizon_minutes,
     )
 
     flags = build_flags(
@@ -424,23 +477,25 @@ def to_response(
         ],
         sources=[SourceRecord(**dict(entry)) for entry in sources],
         warnings=all_warnings,
+        anomalies=[AnomalyRecord(**anomaly.to_payload()) for anomaly in anomalies],
     )
 
 
 def _concentration(
     quantity: Decimal, market: MarketSnapshot, account: AccountSnapshot
-) -> tuple[Decimal | None, Decimal | None]:
+) -> tuple[Decimal | None, Decimal | None, Decimal | None]:
     liquid = account.margin.liquid_portfolio
     if liquid <= 0:
-        return None, None
+        return None, None, None
     position = account.portfolio.position_for(market.instrument.instrument_uid)
     if position is None:
         fallback = f"{market.instrument.ticker}_{market.instrument.class_code}"
         position = account.portfolio.position_for(fallback)
     existing = position.value if position is not None else Decimal(0)
     trade_value = quantity * market.instrument.lot_size * market.book.mid
+    share_before = existing / liquid * Decimal(100)
     share_after = (existing + trade_value) / liquid * Decimal(100)
-    return share_after, None
+    return share_before, share_after, None
 
 
 def _margin(

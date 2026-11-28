@@ -9,9 +9,17 @@
       <Path>backend/app/llm/orchestrator.py</Path>
     </M-LLM-ORCHESTRATOR>
     <M-LLM-CATALOG>
-      <Summary>Белый список read-only инструментов MCP: описания, схемы аргументов и проверка вызова до исполнения</Summary>
+      <Summary>Белый список read-only инструментов MCP: описания, схемы аргументов, каталог расследования и проверка вызова до исполнения</Summary>
       <Path>backend/app/llm/catalog.py</Path>
     </M-LLM-CATALOG>
+    <M-ANOMALY-DETECTOR>
+      <Summary>Аномалии заявки: перекос спреда против собственной истории, нетипичное движение цены, близкое событие и пересечение порога концентрации</Summary>
+      <Path>backend/app/checks/anomalies.py</Path>
+    </M-ANOMALY-DETECTOR>
+    <M-INVESTIGATION>
+      <Summary>Расследование аномалии: сбор доказательств с tool_choice required, объяснение отдельной фазой, проверка чисел и упоминаний бумаг</Summary>
+      <Path>backend/app/llm/investigation.py</Path>
+    </M-INVESTIGATION>
     <M-MCP-CLIENT>
       <Summary>Клиент T-Invest MCP: вызов инструментов, кэш TTL, таймауты, разбор JSON и SSE</Summary>
       <Path>backend/app/mcp/client.py</Path>

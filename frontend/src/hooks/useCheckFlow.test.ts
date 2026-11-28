@@ -5,12 +5,21 @@ import { ApiError } from "../api/client";
 import type { CheckResponse } from "../api/types";
 import { useCheckFlow } from "./useCheckFlow";
 
-const check = { contractVersion: 1, requestId: "r", flags: [], warnings: [] } as unknown as CheckResponse;
+const check = { contractVersion: 1, requestId: "r", flags: [], warnings: [], anomalies: [] } as unknown as CheckResponse;
 
 function api(overrides: Record<string, unknown> = {}) {
   return {
     listAccounts: vi.fn().mockResolvedValue([{ id: "acc-1", name: "Брокерский", type: "BROKER", status: "OPEN" }]),
     postCheck: vi.fn().mockResolvedValue(check),
+    fetchInvestigation: vi.fn().mockResolvedValue({
+      contractVersion: 1,
+      requestId: "i-1",
+      anomalies: [],
+      facts: [],
+      text: "",
+      degraded: false,
+      sources: [],
+    }),
     fetchNarrative: vi.fn().mockResolvedValue({
       contractVersion: 1,
       requestId: "n-1",
@@ -230,5 +239,82 @@ describe("useCheckFlow: текст карточки", () => {
     expect(result.current.check).not.toBeNull();
     expect(result.current.status).toBe("checked");
     expect(result.current.narrative).toBeNull();
+  });
+});
+
+describe("useCheckFlow: расследование аномалии", () => {
+  const anomaly = {
+    kind: "near_event" as const,
+    severity: "warning" as const,
+    message: "Событие через 2 дн.",
+    actual: 2,
+    threshold: 7,
+    window: "7 календарных дней",
+  };
+
+  it("не запускает расследование на спокойной заявке", async () => {
+    const client = api();
+    const { result } = renderHook(() => useCheckFlow(client));
+    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+
+    await act(async () => {
+      await result.current.runCheck();
+    });
+
+    expect(client.fetchInvestigation).not.toHaveBeenCalled();
+    expect(result.current.investigation).toBeNull();
+  });
+
+  it("запускает расследование при аномалии и отдаёт факты", async () => {
+    const client = api({
+      postCheck: vi.fn().mockResolvedValue({ ...check, anomalies: [anomaly] }),
+      fetchInvestigation: vi.fn().mockResolvedValue({
+        contractVersion: 1,
+        requestId: "i-1",
+        anomalies: [anomaly],
+        facts: [{ tool: "invest_get_share_dividends", at: "2026-11-17T12:50:00Z", arguments: {}, summary: "записей 1" }],
+        text: "Событие через два дня.",
+        degraded: false,
+        sources: [],
+      }),
+    });
+    const { result } = renderHook(() => useCheckFlow(client));
+    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+
+    await act(async () => {
+      await result.current.runCheck();
+    });
+
+    await waitFor(() => expect(result.current.investigation?.text).toBe("Событие через два дня."));
+    expect(client.fetchInvestigation).toHaveBeenCalledTimes(1);
+    expect(result.current.investigationLoading).toBe(false);
+  });
+});
+
+describe("useCheckFlow: отказ расследования", () => {
+  const anomaly = {
+    kind: "near_event" as const,
+    severity: "warning" as const,
+    message: "Событие через 2 дн.",
+    actual: 2,
+    threshold: 7,
+    window: "7 календарных дней",
+  };
+
+  it("сетевой отказ виден как незавершённое расследование", async () => {
+    const client = api({
+      postCheck: vi.fn().mockResolvedValue({ ...check, anomalies: [anomaly] }),
+      fetchInvestigation: vi.fn().mockRejectedValue(new ApiError("INTERNAL", "нет сети", 0)),
+    });
+    const { result } = renderHook(() => useCheckFlow(client));
+    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+
+    await act(async () => {
+      await result.current.runCheck();
+    });
+
+    await waitFor(() => expect(result.current.investigation?.degraded).toBe(true));
+    expect(result.current.investigation?.reason).toBe("network");
+    expect(result.current.check).not.toBeNull();
   });
 });

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { CheckResponse } from "../../api/types";
-import { checkFixture } from "../../test/fixtures/check";
+import { checkFixture, checkWithAnomaly } from "../../test/fixtures/check";
 
 import CheckCard, { type CheckCardProps } from "./CheckCard";
 
@@ -357,5 +357,81 @@ describe("CheckCard: текст карточки", () => {
     renderCard({ narrative: null, narrativeLoading: false });
 
     expect(screen.queryByRole("region", { name: "Что это значит" })).not.toBeInTheDocument();
+  });
+});
+
+describe("CheckCard: расследование аномалий", () => {
+  const anomaly = {
+    kind: "near_event" as const,
+    severity: "warning" as const,
+    message: "Событие по бумаге через 2 дн.",
+    actual: 2,
+    threshold: 7,
+    window: "7 календарных дней",
+  };
+  const answer = {
+    contractVersion: 1,
+    requestId: "i-1",
+    anomalies: [anomaly],
+    facts: [{ tool: "invest_get_share_dividends", at: "2026-11-17T12:50:00Z", arguments: {}, summary: "invest_get_share_dividends: записей 1" }],
+    text: "Дивидендная отсечка через два дня.",
+    degraded: false,
+    sources: [],
+  };
+
+  it("не рисует раздел на спокойной заявке", () => {
+    renderCard();
+
+    expect(screen.queryByRole("region", { name: "Что могло повлиять" })).not.toBeInTheDocument();
+  });
+
+  it("показывает аномалию и ожидание расследования", () => {
+    renderCard({ check: checkWithAnomaly, investigation: null, investigationLoading: true });
+
+    const region = screen.getByRole("region", { name: "Что могло повлиять" });
+    expect(within(region).getByText(/Событие по бумаге через 2 дн\./)).toBeInTheDocument();
+    expect(within(region).getByText(/Расследование идёт/)).toBeInTheDocument();
+  });
+
+  it("показывает факты и объяснение", () => {
+    renderCard({ check: checkWithAnomaly, investigation: answer, investigationLoading: false });
+
+    const region = screen.getByRole("region", { name: "Что могло повлиять" });
+    expect(within(region).getByText("Дивидендная отсечка через два дня.")).toBeInTheDocument();
+    expect(within(region).getByText(/invest_get_share_dividends: записей 1/)).toBeInTheDocument();
+  });
+
+  it("показывает незавершённость вместо выдумки", () => {
+    renderCard({
+      check: checkWithAnomaly,
+      investigation: { ...answer, text: "", degraded: true, reason: "no_evidence" },
+      investigationLoading: false,
+    });
+
+    const region = screen.getByRole("region", { name: "Что могло повлиять" });
+    expect(within(region).getByText(/Расследование не завершено/)).toBeInTheDocument();
+  });
+});
+
+describe("CheckCard: расследование с шаблоном", () => {
+  it("показывает шаблон с перечнем проверенного и пометку", () => {
+    renderCard({
+      check: checkWithAnomaly,
+      investigation: {
+        contractVersion: 1,
+        requestId: "i-2",
+        anomalies: [],
+        facts: [{ tool: "invest_get_news", at: "2026-11-17T12:50:00Z", arguments: {}, summary: "invest_get_news: записей 2" }],
+        text: "Проверено: invest_get_news: записей 2. Причина не установлена.",
+        degraded: true,
+        reason: "numbers",
+        sources: [],
+      },
+      investigationLoading: false,
+    });
+
+    const region = screen.getByRole("region", { name: "Что могло повлиять" });
+    expect(within(region).getByText(/Причина не установлена/)).toBeInTheDocument();
+    expect(within(region).getByText(/Расследование не завершено/)).toBeInTheDocument();
   });
 });

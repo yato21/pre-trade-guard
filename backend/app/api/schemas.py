@@ -27,7 +27,10 @@
 #   Flag - флаг проверки с числами и источниками
 #   NarrativeResponse - ответ отдельного запроса за текстом карточки
 #   NarrativeSource - источник текста с признаком отказа инструмента
+#   InvestigationFact - доказательство расследования с аргументами и описанием
+#   InvestigationResponse - ответ расследования: аномалии, факты, текст и деградация
 #   CheckResponse - полный ответ контракта
+#   AnomalyRecord - аномалия заявки: вид, важность, значения и окно
 #   ErrorDetail - тело ошибки с кодом
 #   ErrorEnvelope - конверт ошибки
 #   format_money - деньги в строку с округлением half-up на границе сериализации
@@ -208,6 +211,30 @@ class Flag(ContractModel):
     estimated: bool
 
 
+class InvestigationFact(ContractModel):
+    """Доказательство из расследования: инструмент, время, аргументы и краткое описание."""
+
+    tool: str = Field(min_length=1)
+    at: str
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    summary: str = Field(min_length=1)
+
+
+class InvestigationResponse(ContractModel):
+    """Ответ расследования аномалии: аномалии, доказательства, объяснение и деградация."""
+
+    contract_version: Literal[1] = Field(alias="contractVersion")
+    request_id: str = Field(alias="requestId", min_length=1)
+    anomalies: list[AnomalyRecord]
+    facts: list[InvestigationFact]
+    text: str
+    degraded: bool
+    reason: str | None = None
+    sources: list[NarrativeSource]
+    ttft_ms: float | None = Field(alias="ttftMs", default=None, ge=0)
+    elapsed_ms: float | None = Field(alias="elapsedMs", default=None, ge=0)
+
+
 class NarrativeSource(ContractModel):
     """Источник текста карточки: тот же вызов, но с признаком отказа."""
 
@@ -228,6 +255,17 @@ class NarrativeResponse(ContractModel):
     elapsed_ms: float | None = Field(alias="elapsedMs", default=None, ge=0)
 
 
+class AnomalyRecord(ContractModel):
+    """Аномалия заявки: вид, важность и два числа, которые её объясняют."""
+
+    kind: Literal["spread_skew", "price_move", "near_event", "concentration"]
+    severity: Literal["info", "warning", "critical"]
+    message: str = Field(min_length=1)
+    actual: float
+    threshold: float
+    window: str = Field(min_length=1)
+
+
 class CheckResponse(ContractModel):
     contract_version: Literal[1] = Field(alias="contractVersion")
     request_id: str = Field(alias="requestId", min_length=1)
@@ -241,6 +279,7 @@ class CheckResponse(ContractModel):
     flags: list[Flag] = Field(min_length=5, max_length=5)
     sources: list[SourceRecord]
     warnings: list[str]
+    anomalies: list[AnomalyRecord] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _five_distinct_flags(self) -> "CheckResponse":
