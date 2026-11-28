@@ -47,7 +47,7 @@ from decimal import Decimal
 from statistics import mean
 from typing import Any, Iterable, Mapping, Sequence
 
-from app.mcp.client import MCPClient, MCPError
+from app.mcp.client import MCPClient, MCPError, call_with_source
 
 BPS = Decimal(10000)
 ZERO = Decimal(0)
@@ -504,6 +504,4 @@ async def _call(
     arguments: dict[str, Any],
     sources: list[Mapping[str, Any]],
 ) -> dict[str, Any]:
-    result = await client.call_tool(tool, arguments)
-    sources.append({"tool": result.tool, "at": result.at, "cached": result.cached})
-    return result.data
+    return await call_with_source(client, tool, arguments, sources)
