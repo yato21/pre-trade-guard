@@ -1,0 +1,195 @@
+<GraceChangePlan graceVersion="4.0" status="draft">
+  <C-019-JOURNAL-CONTRACT>
+    <IntentSummary>
+      Описать ответы журнала машинной схемой и проверять их валидатором, как у проверки и отправки.
+      Сделать запись корректной при нескольких процессах: блокировка файла, перечитывание хвоста,
+      идентификатор инстанса в событии. Записать сквозной прогон журнала артефактом.
+    </IntentSummary>
+
+    <BaselineAssertions>
+      <MustExist>
+        <Value>.grace/changes/active/C-019-JOURNAL-CONTRACT/spec.xml</Value>
+        <Value>.grace/changes/active/C-019-JOURNAL-CONTRACT/design-context.xml</Value>
+        <Value>backend/app/journal/store.py</Value>
+        <Value>backend/app/journal/report.py</Value>
+        <Value>backend/app/api/routes.py</Value>
+        <Value>backend/app/api/schemas.py</Value>
+        <Value>backend/app/api/contract_schema.py</Value>
+        <Value>backend/contract/check.schema.json</Value>
+        <Value>backend/tests/test_journal.py</Value>
+        <Value>backend/tests/test_contract.py</Value>
+      </MustExist>
+      <MustContain>
+        <File>backend/app/api/contract_schema.py</File>
+        <Text>validate_or_raise</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/journal/store.py</File>
+        <Text>ANCHOR_SUFFIX</Text>
+      </MustContain>
+    </BaselineAssertions>
+
+    <TargetAssertions>
+      <MustVerify>
+        <Module>M-ACTION-JOURNAL</Module>
+        <Module>M-CHECK-API</Module>
+      </MustVerify>
+      <MustExist>
+        <Value>backend/contract/journal.schema.json</Value>
+        <Value>backend/contract/examples/journal-event.json</Value>
+        <Value>backend/contract/examples/journal-summary.json</Value>
+        <Value>backend/artifacts/e2e-journal.json</Value>
+        <Value>docs/decisions/0023-journal-contract.md</Value>
+        <Value>docs/evidence/C-019.md</Value>
+      </MustExist>
+      <MustContain>
+        <File>backend/app/journal/store.py</File>
+        <Text>flock</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/journal/store.py</File>
+        <Text>instance</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/api/routes.py</File>
+        <Text>validate_journal_response</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/tests/test_journal.py</File>
+        <Text>multiprocessing</Text>
+      </MustContain>
+      <MustContain>
+        <File>docs/decisions/0023-journal-contract.md</File>
+        <Text>контракт</Text>
+      </MustContain>
+      <MustContain>
+        <File>docs/evidence/C-019.md</File>
+        <Text>сквозной прогон</Text>
+      </MustContain>
+      <MustPassCommand>
+        <Command budgetSeconds="900">cd backend &amp;&amp; pytest -q</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="600">cd frontend &amp;&amp; npx vitest run</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="600">cd frontend &amp;&amp; npx tsc -p tsconfig.json</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+
+    <DurableScope>
+      <VerificationAnchors>
+        <V-M-ACTION-JOURNAL />
+        <V-M-CHECK-API />
+      </VerificationAnchors>
+    </DurableScope>
+
+    <ObservedWriteScope>
+      <File>backend/contract/journal.schema.json</File>
+      <File>backend/contract/examples/journal-event.json</File>
+      <File>backend/contract/examples/journal-summary.json</File>
+      <File>backend/app/api/contract_schema.py</File>
+      <File>backend/app/api/routes.py</File>
+      <File>backend/app/journal/store.py</File>
+      <File>backend/app/journal/report.py</File>
+      <File>backend/tests/test_journal.py</File>
+      <File>backend/tests/test_contract.py</File>
+      <File>backend/tests/test_api.py</File>
+      <File>backend/artifacts/e2e-journal.json</File>
+      <File>docs/decisions/0023-journal-contract.md</File>
+      <File>docs/evidence/C-019.md</File>
+      <File>docs/state.md</File>
+      <File>docs/board.md</File>
+      <File>docs/ops.md</File>
+      <File>.grace/verification/main.xml</File>
+    </ObservedWriteScope>
+
+    <ImplementationPlan>
+      <T-001>
+        <Title>
+          Машинный контракт журнала: схема, примеры и проверка ответов маршрутов тем же валидатором,
+          что у проверки и отправки
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Схема описывает событие журнала и сводку, примеры валидны, схема укладывается в
+            поддерживаемое подмножество ключевых слов.
+          </Criterion>
+          <Criterion>
+            Ответы маршрутов журнала проверяются схемой: несоответствующий ответ превращается в
+            ошибку сервиса с понятным сообщением, а не отдаётся клиенту.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_contract.py tests/test_journal.py</Command>
+        </Verification>
+      </T-001>
+
+      <T-002>
+        <Title>
+          Запись при нескольких процессах: блокировка файла, перечитывание хвоста, идентификатор
+          инстанса в конверте события
+        </Title>
+        <DependsOn>T-001</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Два независимых процесса дописывают один файл: цепочка цела, номера шагов внутри сессии
+            не дублируются, проверка целостности не показывает подделку.
+          </Criterion>
+          <Criterion>
+            Событие несёт инстанс; чтение прежних файлов без инстанса и проверка их цепочки работают
+            как раньше.
+          </Criterion>
+          <Criterion>
+            Отсутствие блокировки на платформе не ломает запись: журнал пишется, а причина видна в логе.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_journal.py</Command>
+        </Verification>
+      </T-002>
+
+      <T-003>
+        <Title>
+          Правила записи и контракт в документации: ADR о контракте журнала и одном писателе, ops,
+          состояние и доска
+        </Title>
+        <DependsOn>T-002</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            ADR фиксирует: контракт журнала машинный, запись под блокировкой, рекомендуется один
+            писатель, инстанс в событии и границы (нет аутентификации, срок хранения не решён).
+          </Criterion>
+          <Criterion>
+            `ops.md` объясняет переменные и порядок запуска; состояние и доска отражают результат.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q</Command>
+        </Verification>
+      </T-003>
+
+      <T-004>
+        <Title>
+          Сквозной прогон журнала через HTTP и артефакт: пять шагов одной сессии, выгрузка, сводка,
+          проверка целостности
+        </Title>
+        <DependsOn>T-003</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Прогон выполняет пять шагов одной сессии по `/v1`, выгрузку CSV и сводку; целостность
+            цепочки подтверждена, артефакт приложен.
+          </Criterion>
+          <Criterion>
+            Прогон вне торговой сессии отмечен как таковой; зависимость от биржи названа: проверке
+            нужен стакан, а событиям журнала — нет.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_journal.py</Command>
+        </Verification>
+      </T-004>
+    </ImplementationPlan>
+  </C-019-JOURNAL-CONTRACT>
+</GraceChangePlan>
