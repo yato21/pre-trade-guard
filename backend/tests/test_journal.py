@@ -152,7 +152,7 @@ def test_csv_is_a_table_with_header_and_bom() -> None:
     content = to_csv(five_step_session())
 
     lines = content.rstrip("\r\n").split("\r\n")
-    assert lines[0] == "sessionId;seq;at;step;action;correlationId;before;after"
+    assert lines[0] == "sessionId;seq;at;step;action;correlationId;before;after;instance"
     assert len(lines) == 6, "заголовок и пять событий"
     assert all(line.count(";") >= 7 for line in lines[1:]), "колонки не сдвигаются"
 
@@ -532,3 +532,99 @@ async def test_journal_has_no_token_and_no_account(tmp_path: Path) -> None:
     assert account not in raw, "идентификатор счёта в журнал не пишется"
     assert "test-token" not in raw, "токен песочницы в журнал не пишется"
     assert "s-pii" in raw, "сессия остаётся: по ней и разбирают действия"
+
+
+async def test_broken_journal_summary_is_an_error(tmp_path: Path) -> None:
+    """Ответ журнала проверяется схемой: расхождение становится ошибкой сервиса."""
+    from app.api import routes
+
+    app = journal_app(tmp_path)
+    original = routes.journal_summary
+
+    def broken(events):  # noqa: ANN001 - подмена для проверки схемы
+        result = original(events)
+        result["changeShare"] = 140
+        return result
+
+    routes.journal_summary = broken
+    try:
+        response = await post(app, "/v1/journal/events", {"step": "status_seen", "action": "статус"},
+                              {"X-Session-Id": "s-1"})
+        assert response.status_code == 200, "ответ события валиден"
+        from httpx import ASGITransport, AsyncClient
+
+        transport = ASGITransport(app=app, raise_app_exceptions=False)
+        async with AsyncClient(transport=transport, base_url="http://test") as http_client:
+            report = await http_client.get("/v1/journal/summary")
+    finally:
+        routes.journal_summary = original
+
+    assert report.status_code == 500
+    assert report.json()["error"]["code"] == "INTERNAL"
+
+
+# ── C-019: два писателя, инстанс и обратная совместимость ──
+
+
+def test_two_processes_keep_chain_valid(tmp_path: Path) -> None:
+    """Два процесса дописывают один файл: цепочка цела, номера шагов одной сессии не дублируются."""
+    import multiprocessing
+
+    path = tmp_path / "journal.jsonl"
+
+    def writer(worker: int, count: int) -> None:
+        from app.journal.store import JournalStore
+
+        journal = JournalStore(path=path)
+        for index in range(count):
+            journal.append(step="check", action=f"процесс {worker}, шаг {index}", session_id=f"s-{worker}")
+
+    processes = [multiprocessing.Process(target=writer, args=(worker, 3)) for worker in (1, 2)]
+    for process in processes:
+        process.start()
+    for process in processes:
+        process.join()
+
+    read_back = JournalStore(path=path)
+    events = read_back.read()
+    assert len(events) == 6, "оба процесса записали свои события"
+    assert read_back.verify() == (True, None), "цепочка остаётся целой при двух писателях"
+    for session in ("s-1", "s-2"):
+        assert sorted(event["seq"] for event in events if event["sessionId"] == session) == [1, 2, 3]
+
+
+def test_event_carries_instance(tmp_path: Path) -> None:
+    """Событие несёт инстанс: по нему видно, какой процесс записал шаг."""
+    from app.journal.store import instance_id
+
+    event = store(tmp_path).append(step="check", action="проверка", session_id="s-1")
+
+    assert event is not None
+    assert event["instance"] == instance_id()
+    assert ":" in event["instance"], "хост и номер процесса"
+
+
+def test_old_events_without_instance_still_verify(tmp_path: Path) -> None:
+    """Прежние файлы без поля инстанса читаются и проверяются как раньше."""
+    from app.journal.store import _canonical, _chain_digest, JournalStore
+
+    path = tmp_path / "journal.jsonl"
+    journal = JournalStore(path=path)
+    journal.append(step="check", action="проверка", session_id="s-1")
+    journal.append(step="order_sent", action="отправка", session_id="s-1")
+
+    previous = ""
+    lines = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        event = json.loads(line)
+        event.pop("instance", None)
+        event.pop("hash", None)
+        event["prevHash"] = previous
+        event["hash"] = _chain_digest(previous, event)
+        previous = event["hash"]
+        lines.append(_canonical(event))
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    legacy = JournalStore(path=path)
+    assert legacy.verify() == (True, None)
+    assert all("instance" not in event for event in legacy.read())

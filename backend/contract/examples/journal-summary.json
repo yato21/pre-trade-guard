@@ -1,0 +1,21 @@
+{
+  "sessions": 1,
+  "sessionsChanged": 1,
+  "sessionsWithOrder": 1,
+  "changeShare": 100,
+  "events": 5,
+  "steps": {
+    "check": 2,
+    "alternative_applied": 1,
+    "order_sent": 1,
+    "status_seen": 1
+  },
+  "note": "Направление на малой выборке, а не доля на аудитории (ADR-0006).",
+  "integrity": {
+    "ok": true,
+    "brokenAt": null,
+    "events": 5,
+    "anchored": true,
+    "reason": null
+  }
+}

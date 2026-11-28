@@ -1,0 +1,45 @@
+{
+  "date": "2026-11-28",
+  "kind": "сквозной прогон журнала через HTTP /v1",
+  "session": "e2e-230417",
+  "steps": [
+    "check",
+    "alternative_applied",
+    "check",
+    "order_sent",
+    "status_seen"
+  ],
+  "seq": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "instances": [
+    "<хост>:<pid>"
+  ],
+  "integrity": {
+    "ok": true,
+    "brokenAt": null,
+    "events": 5,
+    "anchored": true,
+    "reason": null
+  },
+  "summary": {
+    "sessions": 1,
+    "sessionsChanged": 1,
+    "sessionsWithOrder": 1,
+    "events": 5
+  },
+  "csv": {
+    "bom": true,
+    "lines": 6,
+    "header": "sessionId;seq;at;step;action;correlationId;before;after;instance"
+  },
+  "order": {
+    "status": "EXECUTION_REPORT_STATUS_NEW"
+  },
+  "account_in_journal": false,
+  "note": "Прогон вне торговой сессии: песочница отдала стакан и приняла заявку. Проверены маршруты /v1, контракт ответов журнала, блокировка записи, выгрузка CSV с колонкой инстанса и якорь цепочки. Имя машины в артефакте заменено на <хост>:<pid>: в репозитории ему не место."
+}
