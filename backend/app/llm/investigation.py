@@ -21,6 +21,7 @@
 #   TICKER_STOPLIST - сокращения и термины, которые не считаются тикерами
 #   template_explanation - шаблон с перечнем проверенного при отклонённом тексте
 #   TOOL_LABELS - человеческие названия инструментов для фактов и шаблона
+#   LIST_UNITS - человеческие единицы для списков в ответах инструментов
 #   tool_label - название инструмента для клиента
 #   collect_evidence - фаза сбора доказательств с tool_choice required
 #   write_explanation - фаза письма отдельным обращением без инструментов
@@ -181,25 +182,40 @@ def tool_label(tool: str) -> str:
     return TOOL_LABELS.get(tool, tool)
 
 
+# Человеческие единицы для списков в ответах инструментов: клиент видит «сделок 3», а не имена полей.
+LIST_UNITS: dict[str, str] = {
+    "trades": "сделок",
+    "items": "записей",
+    "candles": "свечей",
+    "positions": "позиций",
+    "tradingStatuses": "статусов",
+    "dividends": "дивидендов",
+    "events": "событий",
+    "insiderDeals": "сделок инсайдеров",
+    "news": "новостей",
+}
+
+
 def _summary(tool: str, data: Any) -> str:
     """Короткое описание доказательства для карточки: без разбора формы ответа."""
     label = tool_label(tool)
     if isinstance(data, Mapping):
-        if "items" in data and isinstance(data["items"], list):
-            return f"{label}: записей {len(data['items'])}"
-        if "candles" in data and isinstance(data["candles"], list):
-            return f"{label}: свечей {len(data['candles'])}"
         if "bids" in data or "asks" in data:
             bids = len(data.get("bids") or [])
             asks = len(data.get("asks") or [])
             return f"{label}: уровней покупки {bids}, продажи {asks}"
+        for key, unit in LIST_UNITS.items():
+            value = data.get(key)
+            if isinstance(value, list):
+                # Пустой список — тоже факт: «сделок 0» лучше, чем перечисление полей.
+                return f"{label}: {unit} {len(value)}"
         # Если в ответе есть список записей (сделки, события, бумаги) — называем их количество,
         # а не имена полей: клиенту важно, сколько данных пришло, а не как они названы.
         for key, value in data.items():
             if isinstance(value, list) and value:
                 return f"{label}: записей {len(value)}"
-        keys = sorted(data)[:4]
-        return f"{label}: поля {', '.join(keys)}"
+        # Имена полей клиенту ничего не говорят: честнее сказать, что данные получены.
+        return f"{label}: данные получены"
     if isinstance(data, list):
         return f"{label}: записей {len(data)}"
     return f"{label}: получены данные"

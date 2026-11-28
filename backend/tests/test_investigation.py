@@ -313,7 +313,10 @@ async def test_account_id_is_injected_and_not_exposed_to_model() -> None:
         llm, executor, PAYLOAD, ANOMALIES, account_id="8babf739-2266-48fb-ac8e-2ade1f25035d"
     )
 
-    assert executor.calls == [("invest_get_portfolio", {"accountId": "8babf739-2266-48fb-ac8e-2ade1f25035d"})]
+    name, arguments = executor.calls[0]
+    assert name == "invest_get_portfolio"
+    assert arguments["accountId"] == "8babf739-2266-48fb-ac8e-2ade1f25035d"
+    assert arguments["responseView"] == ["FULL"], "портфель запрашиваем с позициями"
     message = str(llm.recorded_calls()[0]["messages"])
     assert "8babf739" not in message, "идентификатор счёта модели не показываем"
     assert "подставится" in message
@@ -444,5 +447,17 @@ def test_summary_counts_records_instead_of_listing_fields() -> None:
 
     summary = _summary("invest_get_last_trades", {"priceCurrency": "rub", "trades": [1, 2, 3]})
 
-    assert summary == "последние сделки: записей 3"
+    assert summary == "последние сделки: сделок 3"
     assert "поля" not in summary
+
+
+def test_summary_never_shows_internal_field_names() -> None:
+    """Клиент не должен видеть имена полей ответа: только понятные факты."""
+    from app.llm.investigation import _summary
+
+    assert _summary("invest_get_last_trades", {"priceCurrency": "rub", "trades": []}) == "последние сделки: сделок 0"
+    assert _summary("invest_get_portfolio", {"expectedYield": {"value": "1"}, "totalAmountPortfolio": {"value": "2"}}) == (
+        "портфель: данные получены"
+    )
+    assert _summary("invest_get_news", {"news": []}) == "новости: новостей 0"
+    assert _summary("invest_get_insider_deals", {"insiderDeals": [1, 2]}) == "сделки инсайдеров: сделок инсайдеров 2"

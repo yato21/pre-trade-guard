@@ -17,6 +17,7 @@
 #   catalog_names - имена инструментов каталога
 #   validate_call - проверить вызов по каталогу и вернуть нормализованные аргументы
 #   inject_context_arguments - подставить счёт в аргументы инструмента
+#   FULL_VIEW_TOOLS - инструменты, у которых просим полный вид ответа
 #   validate_investigation_call - проверить вызов по каталогу расследования
 #   INVESTIGATION_TOOL_NAMES - имена инструментов расследования в четырёх группах
 #   INVESTIGATION_TOOLS - каталог расследования: рынок, события, контекст и счёт
@@ -37,6 +38,9 @@ from typing import Any
 
 # Предел размера каталога: вендоры рекомендуют держать набор инструментов небольшим,
 # потому что точность выбора падает с ростом набора, а объявления тарифицируются в каждом запросе.
+# Инструменты, где ответ по умолчанию куцый: просим полный вид, иначе факты бесполезны.
+FULL_VIEW_TOOLS = frozenset({"invest_get_portfolio", "invest_get_positions"})
+
 MAX_CATALOG_SIZE = 20
 
 # Действия с эффектами: инструмент с таким словом в имени в каталог не попадает.
@@ -172,8 +176,15 @@ TOOL_CATALOG: tuple[ToolSpec, ...] = (
     ),
     ToolSpec(
         name="invest_get_portfolio",
-        description="Портфель клиента по счёту: бумаги и их количество.",
-        properties={"accountId": {"type": "string", "description": "Идентификатор счёта"}},
+        description="Портфель клиента по счёту: бумаги, их количество и итоги по классам активов.",
+        properties={
+            "accountId": {"type": "string", "description": "Идентификатор счёта"},
+            "responseView": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Набор полей ответа; FULL возвращает позиции, а не только итоги",
+            },
+        },
         required=("accountId",),
     ),
     ToolSpec(
@@ -477,13 +488,16 @@ def _validate_against(
 def inject_context_arguments(
     name: str, arguments: Mapping[str, Any], account_id: str | None
 ) -> dict[str, Any]:
-    """Аргументы с подставленным счётом, если инструмент его требует, а модель не передала."""
+    """Аргументы с подставленными значениями, которых модель не знает."""
     resolved = dict(arguments)
-    if not account_id or resolved.get("accountId"):
-        return resolved
     spec = _BY_NAME.get(name)
-    if spec is not None and "accountId" in spec.required:
+    if spec is None:
+        return resolved
+    if account_id and not resolved.get("accountId") and "accountId" in spec.required:
         resolved["accountId"] = account_id
+    # Портфель без полного вида отдаёт только итоги: факт «позиций 0» вводил бы в заблуждение.
+    if name in FULL_VIEW_TOOLS and not resolved.get("responseView"):
+        resolved["responseView"] = ["FULL"]
     return resolved
 
 
