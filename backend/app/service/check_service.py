@@ -15,6 +15,7 @@
 #   require_qualification - квалификационный шлюз до остальных рыночных данных
 #   to_response - собрать CheckResponse из снимков и расчётов
 #   DEFAULT_TOTAL_TIMEOUT_SECONDS - общий таймаут сбора снимков
+#   DEFAULT_PREPARE_TIMEOUT_SECONDS - предел подготовки: профиль счёта
 #   KIND_TO_CLASS - соответствие типа инструмента MCP классу квалификации
 # END_MODULE_MAP
 """Оркестрация /check.
@@ -100,6 +101,8 @@ from app.service.errors import (
 )
 
 DEFAULT_TOTAL_TIMEOUT_SECONDS = 8.0
+# Профиль счёта нужен только для квалификации: свой предел, чтобы не съесть общий бюджет.
+DEFAULT_PREPARE_TIMEOUT_SECONDS = 3.0
 KIND_TO_CLASS = {
     "INSTRUMENT_TYPE_SHARE": "share",
     "INSTRUMENT_TYPE_BOND": "bond",
@@ -124,6 +127,7 @@ class CheckService:
     client: MCPClient
     thresholds: Thresholds | None = None
     total_timeout_seconds: float = DEFAULT_TOTAL_TIMEOUT_SECONDS
+    prepare_timeout_seconds: float = DEFAULT_PREPARE_TIMEOUT_SECONDS
     clock: Callable[[], float] = time.perf_counter
     id_factory: Callable[[], uuid.UUID] = uuid.uuid4
     today: date | None = None
@@ -135,16 +139,41 @@ class CheckService:
     #   SIDE_EFFECTS: [сетевые вызовы MCP]
     # END_CONTRACT: CheckService.check
     async def check(self, request: CheckRequest) -> CheckResponse:
+        """Проверка с общим бюджетом: подготовка и снимки вместе, а не по отдельности."""
+        try:
+            async with asyncio.timeout(self.total_timeout_seconds):
+                return await self._check_within_budget(request)
+        except TimeoutError as error:
+            raise McpTimedOut(
+                f"Источник не ответил за {self.total_timeout_seconds:.1f} с"
+            ) from error
+
+    async def _check_within_budget(self, request: CheckRequest) -> CheckResponse:
         started = self.clock()
         thresholds = self.thresholds or Thresholds.from_env()
         sources: list[Mapping[str, Any]] = []
         warnings: list[str] = []
 
         try:
-            profile_raw = await self._call("invest_get_user_info", {}, sources)
-            profile = parse_profile(profile_raw)
+            profile_known = True
+            try:
+                profile_raw = await asyncio.wait_for(
+                    self._call("invest_get_user_info", {}, sources), self.prepare_timeout_seconds
+                )
+            except (TimeoutError, asyncio.TimeoutError):
+                # Пустой профиль читается как отказ, поэтому гейт квалификации пропускаем,
+                # а непроверенность показываем предупреждением и признаком оценки во флаге.
+                profile = parse_profile({})
+                profile_known = False
+                warnings.append(
+                    f"Профиль счёта не получен за {self.prepare_timeout_seconds:.1f} с: "
+                    "квалификация не проверена."
+                )
+            else:
+                profile = parse_profile(profile_raw)
             instrument, instrument_sources = await self._load_instrument(request, sources)
-            require_qualification(profile, instrument.instrument_kind)
+            if profile_known:
+                require_qualification(profile, instrument.instrument_kind)
             del instrument_sources
 
             instrument_key = {
@@ -221,6 +250,7 @@ class CheckService:
                 request_id=self.id_factory(),
                 latency_ms=int((self.clock() - started) * 1000),
                 today=self.today or date.today(),
+                qualification_checked=profile_known,
             )
         except ExecutionError as error:
             raise ValidationFailed(str(error)) from error
@@ -320,6 +350,7 @@ def to_response(
     request_id: uuid.UUID,
     latency_ms: int,
     today: date,
+    qualification_checked: bool = True,
 ) -> CheckResponse:
     quantity = Decimal(request.quantity)
     side = request.direction
@@ -393,6 +424,16 @@ def to_response(
             f"Лимит исполняется частично: {int(walk.filled_lots)} из {request.quantity} лотов. "
             "Остаток останется в заявке."
         )
+    if (
+        limit_price is None
+        and walk.filled_lots < quantity
+        and walk.estimated
+        and walk.impact_extra_bps == Decimal(0)
+    ):
+        all_warnings.append(
+            "Остаток за видимым объёмом не оценён: в свечах нет движения или объёма. "
+            "Показан удар только по видимой части стакана."
+        )
     if alternative is None:
         all_warnings.append("Альтернатива не построена: нет свечей или торги закрыты.")
     else:
@@ -436,6 +477,7 @@ def to_response(
                 api_trade_available=market.instrument.api_trade_available,
                 sources=sources,
                 thresholds=thresholds,
+                qualification_checked=qualification_checked,
             ),
         ]
     )

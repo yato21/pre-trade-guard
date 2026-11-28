@@ -131,6 +131,7 @@
       <Scenario>Сумма компонентов равна totalBps, рубли считаются от стоимости заявки с размером лота</Scenario>
       <Scenario>Комиссия в рублях, восстановленная из базисных пунктов, равна комиссии брокера, а итог не меньше комиссии</Scenario>
       <Scenario>Продажа зеркальна покупке, комиссия входит отдельным слагаемым</Scenario>
+      <Scenario>Нет движения или объёма в свечах: остаток не оценён, удар равен нулю, интервал не показан, признак оценки выставлен</Scenario>
       <TestFiles>
         <File>backend/tests/test_is.py</File>
       </TestFiles>
@@ -168,13 +169,16 @@
     </V-M-PRICE-VALIDATION>
     <V-M-CHECK-SERVICE>
       <Priority>critical</Priority>
-      <Command>cd backend &amp;&amp; pytest -q tests/test_service.py</Command>
+      <Command>cd backend &amp;&amp; pytest -q tests/test_service.py tests/test_check_service.py</Command>
       <Scenario>Профиль запрашивается первым, unqualified и отсутствующий профиль не дают рыночных вызовов и чисел в отказе</Scenario>
       <Scenario>Лимит без исполнения даёт нулевой fill и warning, частичный fill не экстраполируется</Scenario>
       <Scenario>Частичная деградация даёт warnings и alternative null вместо 500</Scenario>
       <Scenario>Число записей sources совпадает с числом вызовов клиента</Scenario>
+      <Scenario>Медленный источник не удлиняет ответ сверх общего бюджета: проверка завершается таймаутом</Scenario>
+      <Scenario>Профиль не успел за свой предел: проверка идёт дальше, предупреждение и признак оценки во флаге допуска на месте</Scenario>
       <TestFiles>
         <File>backend/tests/test_service.py</File>
+        <File>backend/tests/test_check_service.py</File>
       </TestFiles>
     </V-M-CHECK-SERVICE>
     <V-M-ACTION-JOURNAL>

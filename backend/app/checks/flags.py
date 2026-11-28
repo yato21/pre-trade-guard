@@ -329,6 +329,7 @@ def eligibility_flag(
     api_trade_available: bool,
     sources: Sequence[Mapping[str, Any]],
     thresholds: Thresholds,
+    qualification_checked: bool = True,
 ) -> FlagData:
     available_by_type = {
         "limit": limit_orders,
@@ -340,7 +341,7 @@ def eligibility_flag(
     status_unknown = status is None
     availability_unknown = order_available is None
     status_normal = status in NORMAL_STATUSES
-    estimated = status_unknown or availability_unknown
+    estimated = status_unknown or availability_unknown or not qualification_checked
     order_name = ORDER_TYPE_NAMES.get(order_type, order_type)
 
     values: dict[str, float] = {}
@@ -361,10 +362,13 @@ def eligibility_flag(
     if prohibitions:
         message = "Право на сделку: " + "; ".join(prohibitions) + "."
         severity: Severity = "warning"
-    elif status_unknown or availability_unknown:
-        message = (
-            f"Право на сделку: торговый статус не получен, {order_name} заявка не проверена."
-        )
+    elif status_unknown or availability_unknown or not qualification_checked:
+        unchecked = []
+        if status_unknown or availability_unknown:
+            unchecked.append("торговый статус не получен")
+        if not qualification_checked:
+            unchecked.append("квалификация не проверена")
+        message = f"Право на сделку: {'; '.join(unchecked)}, {order_name} заявка не проверена."
         severity = "info"
     else:
         message = (

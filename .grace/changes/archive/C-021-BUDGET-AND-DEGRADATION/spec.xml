@@ -1,4 +1,4 @@
-<GraceChangeSpec graceVersion="4.0" status="draft">
+<GraceChangeSpec graceVersion="4.0" status="applied">
   <C-021-BUDGET-AND-DEGRADATION>
     <Summary>
       Проверка заявки укладывается в объявленный бюджет: подготовка (профиль, статика) получает свой
