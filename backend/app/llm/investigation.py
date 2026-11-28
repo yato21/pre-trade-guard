@@ -209,8 +209,6 @@ def _summary(tool: str, data: Any) -> str:
             if isinstance(value, list):
                 # Пустой список — тоже факт: «сделок 0» лучше, чем перечисление полей.
                 return f"{label}: {unit} {len(value)}"
-        # Если в ответе есть список записей (сделки, события, бумаги) — называем их количество,
-        # а не имена полей: клиенту важно, сколько данных пришло, а не как они названы.
         for key, value in data.items():
             if isinstance(value, list) and value:
                 return f"{label}: записей {len(value)}"

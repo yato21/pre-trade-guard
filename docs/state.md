@@ -23,10 +23,11 @@
 | Что | Решение | Статус |
 | --- | --- | --- |
 | LLM-оркестратор и текст карточки | [0003](decisions/0003-llm-orchestrator.md), [0014](decisions/0014-llm-model-budget.md), [0016](decisions/0016-orchestrator-boundaries.md) | сделано 27.11, приёмка на 20 заявках пройдена ([C-012](evidence/C-012.md)) |
-| Журнал действий пользователя | [0006](decisions/0006-session-log-minimal.md) | нет кода |
+| Журнал действий пользователя | [0006](decisions/0006-session-log-minimal.md) | нет кода; спека и план — C-008 |
+| Доля сектора портфеля | [C-014](evidence/C-014.md) | **не считается**: `_concentration` всегда возвращает `None` для сектора, реализована только доля бумаги. Чтобы посчитать, нужны секторы остальных позиций: `invest_get_asset` + `invest_get_brand` на позицию, ответы кешируются на час — отдельное изменение со спекой и замером. Пока это так, карточка при непустом портфеле честно предупреждает, что доля сектора не рассчитана |
 | ML-слой | [0004](decisions/0004-ml-out-of-mvp.md) | отложен |
 | Скрытие числа вероятности в интерфейсе | [0005](decisions/0005-probability-hidden.md), [C-007](evidence/C-007.md) | сделано 26.11.2026 |
-| Версия API `/v1`, CORS, тексты как fallback | [0010](decisions/0010-backend-standalone.md), [0011](decisions/0011-contract-first.md) | не сделано |
+| Версия API `/v1`, CORS, тексты как fallback | [0010](decisions/0010-backend-standalone.md), [0011](decisions/0011-contract-first.md), [C-009](evidence/C-009.md) | сделано 28.11.2026 |
 | Политика хранения | [0013](decisions/0013-server-buffer.md) | буфер на сервере работает; порог и health — C-010 |
 | Факты стакана в альтернативе | [0015](decisions/0015-depth-facts.md), [C-013](evidence/C-013.md) | сделано 26.11.2026 |
 
