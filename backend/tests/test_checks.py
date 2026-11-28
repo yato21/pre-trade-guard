@@ -206,3 +206,35 @@ def test_concentration_within_portfolio_keeps_percent_wording() -> None:
     )
 
     assert "39.63 процента от ликвидной части портфеля" in flag.message
+
+
+def test_dealer_normal_trading_is_normal() -> None:
+    """Дилерский нормальный статус — это нормальные торги: песочница отдаёт его и по ликвидным бумагам."""
+    from app.checks.flags import eligibility_flag
+    from app.checks.thresholds import Thresholds
+
+    for status in ("SECURITY_TRADING_STATUS_NORMAL_TRADING", "SECURITY_TRADING_STATUS_DEALER_NORMAL_TRADING"):
+        flag = eligibility_flag(
+            status=status, order_type="limit", limit_orders=True, market_orders=True,
+            bestprice_orders=True, api_trade_available=True,
+            sources=({"tool": "invest_get_trading_statuses", "at": "2026-11-28T16:00:00Z"},),
+            thresholds=Thresholds(),
+        )
+        assert flag.severity == "ok", f"{status} должен считаться нормальным"
+        assert "не позволяет торговать" not in flag.message
+
+
+def test_unavailable_status_warns() -> None:
+    """Иной статус остаётся предупреждением: гадать о доступности торгов нельзя."""
+    from app.checks.flags import eligibility_flag
+    from app.checks.thresholds import Thresholds
+
+    flag = eligibility_flag(
+        status="SECURITY_TRADING_STATUS_NOT_AVAILABLE_FOR_TRADING", order_type="limit",
+        limit_orders=False, market_orders=False, bestprice_orders=False, api_trade_available=True,
+        sources=({"tool": "invest_get_trading_statuses", "at": "2026-11-28T16:00:00Z"},),
+        thresholds=Thresholds(),
+    )
+
+    assert flag.severity == "warning"
+    assert "не позволяет торговать" in flag.message

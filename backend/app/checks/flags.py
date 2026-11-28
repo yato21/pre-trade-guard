@@ -16,7 +16,7 @@
 #   build_flags - пять флагов в порядке спеки
 #   FLAG_ORDER - порядок флагов в ответе
 #   Severity - допустимые степени флага ok, info, warning
-#   NORMAL_STATUS - торговый статус нормальных торгов
+#   NORMAL_STATUSES - торговые статусы нормальных торгов
 #   ORDER_TYPE_NAMES - русские названия типов заявок для текста
 #   BPS - множитель базисных пунктов
 # END_MODULE_MAP
@@ -37,7 +37,12 @@ from app.checks.thresholds import Thresholds
 Severity = Literal["ok", "info", "warning"]
 FLAG_ORDER: tuple[str, ...] = ("slippage", "concentration", "margin", "costs", "eligibility")
 
-NORMAL_STATUS = "SECURITY_TRADING_STATUS_NORMAL_TRADING"
+# Нормальные торги приходят двумя статусами: основной и дилерский. Песочница отдаёт дилерский
+# даже для ликвидных бумаг, поэтому одного значения недостаточно (проверено живым вызовом).
+NORMAL_STATUSES = frozenset({
+    "SECURITY_TRADING_STATUS_NORMAL_TRADING",
+    "SECURITY_TRADING_STATUS_DEALER_NORMAL_TRADING",
+})
 ORDER_TYPE_NAMES = {"limit": "лимитная", "market": "рыночная", "bestprice": "по лучшей цене"}
 BPS = Decimal(10000)
 
@@ -305,7 +310,7 @@ def eligibility_flag(
         "bestprice": bestprice_orders,
     }
     order_available = available_by_type.get(order_type)
-    status_normal = status == NORMAL_STATUS
+    status_normal = status in NORMAL_STATUSES
     estimated = status is None or order_available is None
 
     values = {
