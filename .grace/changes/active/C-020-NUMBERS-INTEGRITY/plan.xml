@@ -1,4 +1,4 @@
-<GraceChangePlan graceVersion="4.0" status="draft">
+<GraceChangePlan graceVersion="4.0" status="approved">
   <C-020-NUMBERS-INTEGRITY>
     <IntentSummary>
       Исправить базу издержек (стоимость заявки с лотом), учесть направление сделки в концентрации и
