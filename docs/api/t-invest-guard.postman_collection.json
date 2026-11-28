@@ -1,0 +1,147 @@
+{
+  "info": {
+    "name": "Pre-trade guard: проверка → отправка → статус",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Сценарий внешнего клиента без нашего интерфейса. Токен и счёт — переменные; секретов в коллекции нет. Подробности: docs/api/check-flow.md"
+  },
+  "variable": [
+    {
+      "key": "base",
+      "value": "http://127.0.0.1:8000"
+    },
+    {
+      "key": "account",
+      "value": ""
+    },
+    {
+      "key": "ticker",
+      "value": "SBER"
+    },
+    {
+      "key": "classCode",
+      "value": "TQBR"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Счета",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base}}/v1/accounts",
+          "host": [
+            "{{base}}"
+          ],
+          "path": [
+            "v1",
+            "accounts"
+          ]
+        },
+        "description": "Идентификатор счёта для следующих шагов"
+      }
+    },
+    {
+      "name": "2. Проверка заявки",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base}}/v1/check",
+          "host": [
+            "{{base}}"
+          ],
+          "path": [
+            "v1",
+            "check"
+          ]
+        },
+        "description": "Флаги, издержки, альтернатива, аномалии, дивиденды",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"accountId\": \"{{account}}\",\n  \"instrument\": {\n    \"ticker\": \"{{ticker}}\",\n    \"classCode\": \"{{classCode}}\"\n  },\n  \"direction\": \"buy\",\n  \"quantity\": 10,\n  \"orderType\": \"limit\",\n  \"price\": \"300.15\",\n  \"depth\": 50,\n  \"horizonMinutes\": 5\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "3. Отправка заявки",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base}}/v1/orders",
+          "host": [
+            "{{base}}"
+          ],
+          "path": [
+            "v1",
+            "orders"
+          ]
+        },
+        "description": "Отправка в песочницу; вне торгов будет MCP_UNAVAILABLE",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"accountId\": \"{{account}}\",\n  \"instrument\": {\n    \"ticker\": \"{{ticker}}\",\n    \"classCode\": \"{{classCode}}\"\n  },\n  \"direction\": \"buy\",\n  \"quantity\": 10,\n  \"orderType\": \"limit\",\n  \"price\": \"300.15\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "4. Разбор аномалии",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{base}}/v1/check/investigate",
+          "host": [
+            "{{base}}"
+          ],
+          "path": [
+            "v1",
+            "check",
+            "investigate"
+          ]
+        },
+        "description": "Модель объясняет аномалию фактами; без аномалий модель не вызывается",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"accountId\": \"{{account}}\",\n  \"instrument\": {\n    \"ticker\": \"{{ticker}}\",\n    \"classCode\": \"{{classCode}}\"\n  },\n  \"direction\": \"buy\",\n  \"quantity\": 10,\n  \"orderType\": \"limit\",\n  \"price\": \"300.15\",\n  \"depth\": 50,\n  \"horizonMinutes\": 5\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

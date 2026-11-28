@@ -183,3 +183,17 @@ def test_investigation_example_matches_schema() -> None:
 
     assert_valid(example, schema)
     assert_valid(example, {"$ref": "#/$defs/InvestigationResponse", "$defs": schema["$defs"]})
+
+
+def test_flag_message_is_optional() -> None:
+    """Текст флага необязателен: внешний клиент может строить свою формулировку."""
+    schema = load("check.schema.json")
+    example = load("examples/check-response.json")
+
+    for flag in example["flags"]:
+        flag["message"] = None
+    validate(example, {"$ref": "#/$defs/CheckResponse", "$defs": schema["$defs"]})
+
+    assert "message" not in schema["$defs"]["Flag"]["required"], "текст не в списке обязательных"
+    message_type = schema["$defs"]["Flag"]["properties"]["message"]["type"]
+    assert message_type == ["string", "null"]

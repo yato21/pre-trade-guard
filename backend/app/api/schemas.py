@@ -208,7 +208,7 @@ class Flag(ContractModel):
     id: FlagId
     severity: Severity
     values: dict[str, float]
-    message: str = Field(min_length=1)
+    message: str | None = Field(default=None, min_length=1)
     sources: list[SourceRecord] = Field(min_length=1)
     estimated: bool
 

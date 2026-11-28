@@ -25,7 +25,7 @@ describe("api client", () => {
 
     expect(result.requestId).toBe("r");
     const [path, init] = fetchMock.mock.calls[0];
-    expect(path).toBe("/check");
+    expect(path).toBe("/v1/check");
     expect(init.method).toBe("POST");
     expect(JSON.parse(init.body as string).instrument.ticker).toBe("RNFT");
   });

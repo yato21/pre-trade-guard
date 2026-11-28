@@ -121,3 +121,20 @@ PY
 - `530 Access denied` при заливке по FTP — использовать SSH.
 - `Bad owner or permissions on /etc/ssh/ssh_config.d/...` — `GIT_SSH_COMMAND='ssh -F /dev/null'`.
 - `pgrep -af tools.collector` находит сам себя — искать по `"[t]ools.collector"`.
+
+## Версия в пути и CORS
+
+Все маршруты живут под `/v1`; прежние адреса без версии отвечают так же и помечены устаревшими
+(они исчезнут по отдельному решению). Наш интерфейс ходит только на `/v1`.
+
+CORS задаётся переменной окружения `CORS_ORIGINS` — список разрешённых origin через запятую.
+Пустое значение означает, что CORS выключен: по умолчанию сервис чужие origin не разрешает.
+Список читается при старте процесса:
+
+```bash
+CORS_ORIGINS=http://localhost:5173 uvicorn app.main:app
+```
+
+Сценарий для внешнего клиента: `docs/api/check-flow.md` и коллекция
+`docs/api/t-invest-guard.postman_collection.json`. Текст флага в ответе необязателен: клиент может
+строить свои формулировки по числам в `values`.

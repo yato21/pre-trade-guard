@@ -1,0 +1,227 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-009-EXTERNAL-CONTRACT>
+    <IntentSummary>
+      Открыть API наружу: версия в пути `/v1` при сохранении прежних адресов как устаревших,
+      CORS из окружения, необязательный текст флага в контракте, коллекция запросов curl и Postman
+      для сценария «проверка → отправка → статус», замер времени и доказательство.
+    </IntentSummary>
+
+    <BaselineAssertions>
+      <MustExist>
+        <Value>.grace/changes/active/C-009-EXTERNAL-CONTRACT/spec.xml</Value>
+        <Value>.grace/changes/active/C-009-EXTERNAL-CONTRACT/design-context.xml</Value>
+        <Value>backend/app/main.py</Value>
+        <Value>backend/app/api/routes.py</Value>
+        <Value>backend/app/api/schemas.py</Value>
+        <Value>backend/app/config.py</Value>
+        <Value>backend/contract/check.schema.json</Value>
+        <Value>backend/tests/test_api.py</Value>
+        <Value>frontend/src/api/client.ts</Value>
+        <Value>docs/ops.md</Value>
+      </MustExist>
+      <MustContain>
+        <File>backend/app/main.py</File>
+        <Text>include_router</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/contract/check.schema.json</File>
+        <Text>contractVersion</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/api/schemas.py</File>
+        <Text>class Flag</Text>
+      </MustContain>
+    </BaselineAssertions>
+
+    <TargetAssertions>
+      <MustVerify>
+        <Module>M-CHECK-API</Module>
+        <Module>M-CHECK-UI</Module>
+      </MustVerify>
+      <MustExist>
+        <Value>docs/api/check-flow.md</Value>
+        <Value>docs/api/t-invest-guard.postman_collection.json</Value>
+        <Value>docs/evidence/C-009.md</Value>
+        <Value>backend/artifacts/latency-c009.json</Value>
+        <Value>docs/decisions/0020-external-contract.md</Value>
+      </MustExist>
+      <MustContain>
+        <File>backend/app/main.py</File>
+        <Text>/v1</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/main.py</File>
+        <Text>CORSMiddleware</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/config.py</File>
+        <Text>cors_origins</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/contract/check.schema.json</File>
+        <Text>NarrativeResponse</Text>
+      </MustContain>
+      <MustNotContain>
+        <File>backend/contract/check.schema.json</File>
+        <Text>"message", "sources"</Text>
+      </MustNotContain>
+      <MustContain>
+        <File>docs/api/check-flow.md</File>
+        <Text>curl</Text>
+      </MustContain>
+      <MustContain>
+        <File>docs/decisions/0020-external-contract.md</File>
+        <Text>необязательн</Text>
+      </MustContain>
+      <MustContain>
+        <File>docs/evidence/C-009.md</File>
+        <Text>коллекц</Text>
+      </MustContain>
+      <MustPassCommand>
+        <Command budgetSeconds="900">cd backend &amp;&amp; pytest -q</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="600">cd frontend &amp;&amp; npx vitest run</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="600">cd frontend &amp;&amp; npx tsc -p tsconfig.json</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+
+    <DurableScope>
+      <VerificationAnchors>
+        <V-M-CHECK-API />
+        <V-M-CHECK-UI />
+        <V-M-ORDER-SEND />
+      </VerificationAnchors>
+    </DurableScope>
+
+    <ObservedWriteScope>
+      <File>backend/app/main.py</File>
+      <File>backend/app/config.py</File>
+      <File>backend/app/api/routes.py</File>
+      <File>backend/app/api/schemas.py</File>
+      <File>backend/contract/check.schema.json</File>
+      <File>backend/contract/examples/check-response.json</File>
+      <File>backend/tests/test_api.py</File>
+      <File>backend/tests/test_contract.py</File>
+      <File>backend/artifacts/latency-c009.json</File>
+      <File>frontend/src/api/client.ts</File>
+      <File>frontend/src/components/CheckCard/sections/FlagsSection.tsx</File>
+      <File>frontend/src/components/CheckCard/CheckCard.test.tsx</File>
+      <File>frontend/src/test/fixtures/check.ts</File>
+      <File>docs/api/check-flow.md</File>
+      <File>docs/api/t-invest-guard.postman_collection.json</File>
+      <File>docs/ops.md</File>
+      <File>docs/decisions/0020-external-contract.md</File>
+      <File>docs/evidence/C-009.md</File>
+      <File>docs/state.md</File>
+      <File>docs/roadmap.md</File>
+      <File>docs/board.md</File>
+      <File>.grace/verification/main.xml</File>
+    </ObservedWriteScope>
+
+    <ImplementationPlan>
+      <T-001>
+        <Title>
+          Версия в пути: все маршруты доступны по `/v1`, прежние адреса остаются совместимыми и
+          помечаются устаревшими, интерфейс переходит на новую версию
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Проверка, отправка, счета и тексты отвечают и по `/v1`, и по прежнему адресу с тем же
+            телом и статусом.
+          </Criterion>
+          <Criterion>
+            Клиент интерфейса обращается только к `/v1`; документация помечает прежние адреса
+            устаревшими.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_api.py</Command>
+        </Verification>
+      </T-001>
+
+      <T-002>
+        <Title>
+          CORS из окружения: список origin через запятую, по умолчанию выключен, пустое значение не
+          ломает сервис
+        </Title>
+        <DependsOn>T-001</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            При заданном списке origin ответ содержит разрешающий CORS-заголовок для этого origin.
+          </Criterion>
+          <Criterion>
+            При пустом или отсутствующем списке CORS-заголовков нет, а сервис отвечает как раньше.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_api.py -k cors</Command>
+        </Verification>
+      </T-002>
+
+      <T-003>
+        <Title>
+          Текст флага необязателен: контракт ослаблен аддитивно, интерфейс показывает флаг без текста,
+          прежние ответы валидны
+        </Title>
+        <DependsOn>T-001</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Ответ проверки без текста флага проходит валидацию контракта, а ответ с текстом остаётся
+            валидным; версия контракта не поднята.
+          </Criterion>
+          <Criterion>
+            Интерфейс рисует флаг без текста и не ломается; тест покрывает оба случая.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd frontend &amp;&amp; npx vitest run</Command>
+        </Verification>
+      </T-003>
+
+      <T-004>
+        <Title>
+          Коллекция запросов curl и Postman: сценарий «проверка → отправка → статус» без нашего
+          интерфейса, без секретов, с живым прогоном
+        </Title>
+        <DependsOn>T-001, T-002</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Файл с curl-командами и коллекция Postman описывают полный сценарий; токен и счёт —
+            переменные, секретов в репозитории нет.
+          </Criterion>
+          <Criterion>
+            Сценарий пройден живьём в торговую сессию, результат записан в доказательство; если сессия
+            недоступна, это отмечено как непроверенное.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_api.py</Command>
+        </Verification>
+      </T-004>
+
+      <T-005>
+        <Title>
+          ADR-0020, замер времени до и после, доказательство, сценарии верификации, состояние,
+          дорожная карта и доска
+        </Title>
+        <DependsOn>T-003, T-004</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Замер времени проверки до и после не показывает роста; число вызовов MCP не изменилось.
+          </Criterion>
+          <Criterion>
+            ADR фиксирует: версия в пути, прежние адреса как устаревшие, CORS из окружения,
+            необязательный текст флага; доказательство и документы отражают результат.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q</Command>
+        </Verification>
+      </T-005>
+    </ImplementationPlan>
+  </C-009-EXTERNAL-CONTRACT>
+</GraceChangePlan>

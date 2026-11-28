@@ -43,7 +43,7 @@ export default function FlagsSection({ flags }: FlagsSectionProps): ReactElement
                   </span>
                   {flag.estimated ? <Badge>оценка</Badge> : null}
                 </div>
-                <p className="check-card__flag-message">{flag.message}</p>
+                {flag.message ? <p className="check-card__flag-message">{flag.message}</p> : null}
                 {Object.keys(flag.values).length > 0 ? (
                   <dl className="check-card__list check-card__flag-values">
                     {Object.entries(flag.values).map(([name, value]) => (

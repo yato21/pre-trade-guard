@@ -14,10 +14,13 @@ export class ApiError extends Error {
   }
 }
 
+// Версия в пути: внешний клиент закрепляется за /v1, прежние адреса остаются устаревшими.
+const API_PREFIX = "/v1";
+
 async function request<T>(path: string, init: RequestInit): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(path, {
+    response = await fetch(`${API_PREFIX}${path}`, {
       ...init,
       headers: { "Content-Type": "application/json", ...(init.headers ?? {}) },
     });

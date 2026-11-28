@@ -550,3 +550,68 @@ async def test_investigate_without_model_degrades_visibly(monkeypatch) -> None:
     assert payload["reason"] == "disabled"
     assert payload["text"] == ""
     assert "near_event" in [anomaly["kind"] for anomaly in payload["anomalies"]]
+
+
+# ── C-009: версия в пути, CORS и необязательный текст флага ──
+
+
+async def post_path(app, path: str, body: dict[str, Any]) -> Any:
+    transport = ASGITransport(app=app, raise_app_exceptions=False)
+    async with AsyncClient(transport=transport, base_url="http://test") as http_client:
+        return await http_client.post(path, json=body)
+
+
+async def test_versioned_and_legacy_paths_agree(app_with) -> None:
+    """Версия в пути и прежний адрес отвечают одинаково."""
+    versioned = await post_path(app_with, "/v1/check", request_body())
+    legacy = await post_path(app_with, "/check", request_body())
+
+    assert versioned.status_code == legacy.status_code == 200
+    assert versioned.json() == legacy.json()
+
+
+async def test_legacy_paths_are_marked_deprecated() -> None:
+    """Прежние адреса помечены устаревшими, версия в пути — нет."""
+    app = create_app()
+    schema = app.openapi()
+    versioned_deprecated = [p for p in schema["paths"] if p.startswith("/v1/")]
+    legacy_deprecated = [
+        route.deprecated
+        for route in app.routes
+        if getattr(route, "path", "").startswith("/check") and getattr(route, "deprecated", None) is not None
+    ]
+
+    assert versioned_deprecated, "маршруты версии должны существовать"
+    assert all(flag is True for flag in legacy_deprecated), "прежние адреса помечены устаревшими"
+
+
+async def test_cors_disabled_without_origins(app_with) -> None:
+    """Без списка origin CORS-заголовков нет."""
+    transport = ASGITransport(app=app_with, raise_app_exceptions=False)
+    async with AsyncClient(transport=transport, base_url="http://test") as http_client:
+        response = await http_client.options(
+            "/v1/check", headers={"Origin": "http://localhost:5173", "Access-Control-Request-Method": "POST"}
+        )
+
+    assert "access-control-allow-origin" not in response.headers
+
+
+async def test_cors_allows_configured_origin(fake: FakeClient) -> None:
+    """При заданном origin приходит разрешение, и запрос проходит."""
+    from app.config import Settings
+
+    app = create_app(Settings(token="test-token", cors_origins=("http://localhost:5173",)))
+    app.state.check_service = CheckService(
+        client=fake,
+        today=date(2026, 11, 17),
+        clock=lambda: 0.0,
+        id_factory=lambda: uuid.UUID("7f1c2c9e-1a44-4b8e-9f3f-2d5a1c0b9e11"),
+    )
+    transport = ASGITransport(app=app, raise_app_exceptions=False)
+    async with AsyncClient(transport=transport, base_url="http://test") as http_client:
+        response = await http_client.post(
+            "/v1/check", json=request_body(), headers={"Origin": "http://localhost:5173"}
+        )
+
+    assert response.status_code == 200
+    assert response.headers.get("access-control-allow-origin") == "http://localhost:5173"

@@ -34,11 +34,11 @@
 
 | Что | Значение | Дата | Где |
 | --- | --- | --- | --- |
-| Тесты бэкенда | 371 | 28.11.2026 | `pytest -q` |
+| Тесты бэкенда | 376 | 28.11.2026 | `pytest -q` |
 | Тесты LLM-адаптера | 66 | 28.11.2026 | `pytest -q tests/test_llm_client.py tests/test_llm_fake.py` |
 | Тесты замера калибровки | 24 | 26.11.2026 | `pytest -q tests/test_calibrate_probability.py` |
 | Тесты оркестратора | 27 | 27.11.2026 | `pytest -q tests/test_llm_orchestrator.py` |
-| Тесты фронта | 78 в 9 файлах | 28.11.2026 | `vitest run` |
+| Тесты фронта | 79 в 9 файлах | 28.11.2026 | `vitest run` |
 | `/check` p50 | 140 мс | 20.11.2026 | [latency-c001.json](../backend/artifacts/latency-c001.json) |
 | `/check` p95 | 429 мс | 20.11.2026 | там же, 25 запросов |
 | Архив стакана (локально) | 184 972 снимка, 17 921 855 уровней, 2 255 МБ за 20–25.11 | 26.11.2026 | `.backups/orderbook.sqlite`, `quick_check ok` |
@@ -64,6 +64,8 @@
 | Облигации на живых данных | три выпуска дают 200: спред 0.11–37 б.п., издержки 0.05–18.58 б.п. | 27.11.2026 | [fix-bonds-in-check](evidence/fix-bonds-in-check.md) |
 | Время ответа `/check` после оркестратора | p50 4 мс, p95 5 мс (до изменения 5 и 6) | 27.11.2026 | [latency-c012.json](../backend/artifacts/latency-c012.json) |
 | Время ответа `/check` после расследования аномалий | p50 4 мс, p95 5 мс — без изменений | 28.11.2026 | [latency-c014.json](../backend/artifacts/latency-c014.json) |
+| Версия в пути и CORS | маршруты под `/v1`, прежние адреса помечены устаревшими; `CORS_ORIGINS` из окружения, по умолчанию выключен; текст флага необязателен | 28.11.2026 | [C-009](evidence/C-009.md), [ADR-0020](decisions/0020-external-contract.md), [check-flow](api/check-flow.md) |
+| Время ответа `/check` после версии в пути | p50 6 мс, p95 9–10 мс (50 запросов, два прогона): **плюс ~1 мс** из-за двух наборов маршрутов | 28.11.2026 | [latency-c009.json](../backend/artifacts/latency-c009.json) |
 | Время ответа `/check` после дивидендных фактов | p50 5 мс, p95 6–7 мс: **плюс ~1 мс** на чтение дополнительных полей, новых вызовов MCP нет | 28.11.2026 | [latency-c016.json](../backend/artifacts/latency-c016.json) |
 | Расследование: производные числа и запрет вычислений | живой прогон на тех же 8 кандидатах: деградаций **3 → 2**, текстов с именами инструментов **4 → 1**; модель получает готовые числа (издержки, комиссия, проскальзывание) и явный запрет сравнений | 28.11.2026 | [investigation-second-stage-derived.json](../backend/artifacts/investigation-second-stage-derived.json) |
 | Второй этап на DeepSeek, живой прогон | 10 заявок проверено, 8 расследований, деградаций 3, p50 3.9 с; тексты с рублями и порогами словами | 28.11.2026 | [investigation-second-stage.json](../backend/artifacts/investigation-second-stage.json) |

@@ -13,6 +13,8 @@
 #   ConfigError - отсутствие или порча обязательной настройки
 #   DEFAULT_SANDBOX_URL - адрес MCP песочницы
 #   DEFAULT_TIMEOUT_SECONDS - таймаут одного вызова MCP
+#   DEFAULT_CORS_ORIGINS - пустой список разрешённых origin: CORS выключен
+#   parse_cors_origins - разобрать список origin из окружения
 #   REPO_ROOT - корень репозитория
 #   BACKEND_ROOT - каталог backend внутри репозитория
 #   DEFAULT_CA_BUNDLE - путь к бандлу сертификатов в репозитории
@@ -33,6 +35,8 @@ from typing import Mapping
 
 DEFAULT_SANDBOX_URL = "https://sandbox-invest-public-api.tbank.ru/mcp"
 DEFAULT_TIMEOUT_SECONDS = 20.0
+# Пустой список означает «CORS выключен»: по умолчанию чужие origin не разрешены.
+DEFAULT_CORS_ORIGINS: tuple[str, ...] = ()
 
 # backend/app/config.py -> backend/app -> backend -> корень репозитория
 # Корень репозитория: по умолчанию вычисляется от файла; для не-editable установки
@@ -79,12 +83,24 @@ def load_env_file(path: Path) -> dict[str, str]:
 #   OUTPUTS: { Settings - настройки процесса }
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: Settings
+# START_CONTRACT: parse_cors_origins
+#   PURPOSE: Разобрать список разрешённых origin из строки окружения.
+#   INPUTS: { value: str | None - значение переменной, origin через запятую }
+#   OUTPUTS: { tuple[str, ...] - origin; пустой список означает «CORS выключен» }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: parse_cors_origins
+def parse_cors_origins(value: str | None) -> tuple[str, ...]:
+    """Origin через запятую; пустое значение даёт пустой список."""
+    return tuple(origin.strip() for origin in (value or "").split(",") if origin.strip())
+
+
 @dataclass(frozen=True)
 class Settings:
     token: str = field(repr=False)
     base_url: str = DEFAULT_SANDBOX_URL
     ca_bundle: Path = DEFAULT_CA_BUNDLE
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
+    cors_origins: tuple[str, ...] = DEFAULT_CORS_ORIGINS
 
     # START_CONTRACT: Settings.from_env
     #   PURPOSE: Собрать настройки из окружения, не подставляя молча пустой токен.
@@ -118,6 +134,7 @@ class Settings:
             base_url=(source.get("TINVEST_MCP_URL") or DEFAULT_SANDBOX_URL).strip(),
             ca_bundle=Path(source.get("TINVEST_CA_BUNDLE") or DEFAULT_CA_BUNDLE).expanduser(),
             timeout_seconds=timeout,
+            cors_origins=parse_cors_origins(source.get("CORS_ORIGINS")),
         )
 
     # START_CONTRACT: Settings.require_ca_bundle

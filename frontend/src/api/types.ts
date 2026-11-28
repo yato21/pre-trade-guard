@@ -87,7 +87,7 @@ export interface Flag {
   id: "slippage" | "concentration" | "margin" | "costs" | "eligibility";
   severity: Severity;
   values: Record<string, string | number>;
-  message: string;
+  message?: string | null;
   sources: SourceRef[];
   estimated: boolean;
 }

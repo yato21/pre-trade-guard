@@ -462,3 +462,17 @@ describe("CheckCard: дивиденды", () => {
     expect(within(region).getByText(/Дивиденды не проверены/)).toBeInTheDocument();
   });
 });
+
+describe("CheckCard: внешний клиент и текст флага", () => {
+  it("рисует флаг без текста, когда внешний клиент строит свою формулировку", () => {
+    renderCard({
+      check: {
+        ...checkFixture,
+        flags: checkFixture.flags.map((flag) => ({ ...flag, message: null })),
+      },
+    });
+
+    expect(screen.getByRole("region", { name: "Проверки" })).toBeInTheDocument();
+    expect(screen.queryByText(/Проскальзывание 31\.39 б\.п\./)).not.toBeInTheDocument();
+  });
+});
