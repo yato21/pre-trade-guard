@@ -392,3 +392,44 @@ def test_writer_prompt_forbids_computed_comparisons() -> None:
     assert "Не считай сам" in WRITER_PROMPT
     assert "в 2 раза шире" in WRITER_PROMPT
     assert "если такого" in WRITER_PROMPT
+
+
+def test_investigation_catalog_matches_sandbox_schema() -> None:
+    """Типы аргументов каталога совпадают со схемой песочницы: иначе модель зовёт инструмент неверно."""
+    import json
+    from pathlib import Path
+
+    from app.llm.catalog import INVESTIGATION_TOOLS
+
+    reference = json.loads(
+        (Path(__file__).resolve().parents[2] / "reference/mcp/mcp-tools-sandbox.json").read_text(encoding="utf-8")
+    )
+    sandbox = {tool["name"]: tool for tool in reference}
+
+    def declared_type(schema: dict) -> str:
+        if "type" in schema:
+            return schema["type"]
+        for key in ("anyOf", "oneOf"):
+            if key in schema:
+                return "/".join(sorted({item.get("type", "?") for item in schema[key]}))
+        return "?"
+
+    mismatches = []
+    for spec in INVESTIGATION_TOOLS:
+        tool = sandbox.get(spec.name)
+        if tool is None:
+            mismatches.append(f"{spec.name}: нет в песочнице")
+            continue
+        schema = tool.get("inputSchema") or {}
+        properties = schema.get("properties") or {}
+        for name, declared in (spec.properties or {}).items():
+            if name not in properties:
+                mismatches.append(f"{spec.name}.{name}: нет в песочнице")
+            elif declared.get("type") != declared_type(properties[name]):
+                mismatches.append(
+                    f"{spec.name}.{name}: у нас {declared.get('type')}, в песочнице {declared_type(properties[name])}"
+                )
+        if set(spec.required) != set(schema.get("required") or []):
+            mismatches.append(f"{spec.name}: required расходится со схемой")
+
+    assert not mismatches, "каталог расходится со схемой песочницы: " + "; ".join(mismatches)

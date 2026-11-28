@@ -135,8 +135,15 @@ TOOL_CATALOG: tuple[ToolSpec, ...] = (
     ),
     ToolSpec(
         name="invest_get_trading_statuses",
-        description="Статус торгов по бумаге: идут ли торги и доступна ли бумага для сделок.",
-        properties=_instrument("Идентификатор бумаги"),
+        description="Статус торгов по бумагам: идут ли торги и доступна ли бумага для сделок.",
+        # Песочница ждёт список идентификаторов, а не одну строку: проверено живым вызовом.
+        properties={
+            "instrumentId": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Идентификаторы бумаг списком, например [\"SBER_TQBR\"]",
+            }
+        },
         required=("instrumentId",),
     ),
     ToolSpec(
@@ -170,7 +177,13 @@ TOOL_CATALOG: tuple[ToolSpec, ...] = (
     ToolSpec(
         name="invest_get_risk_rates",
         description="Ставки риска: сколько обеспечения требует бумага.",
-        properties=_instrument("Идентификатор бумаги"),
+        properties={
+            "instrumentId": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Идентификаторы бумаг списком, например [\"SBER_TQBR\"]",
+            }
+        },
         required=("instrumentId",),
     ),
     ToolSpec(

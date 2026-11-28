@@ -173,3 +173,36 @@ def test_messages_avoid_evaluative_wording() -> None:
 def test_build_flags_rejects_incomplete_set() -> None:
     with pytest.raises(ValueError, match="Не хватает"):
         build_flags([slippage_flag(Decimal("1"), SOURCE, THRESHOLDS)])
+
+
+def test_concentration_over_full_portfolio_is_worded_as_multiple() -> None:
+    """Заявка больше портфеля: говорим «во сколько раз», а не «721 процент»."""
+    from app.checks.flags import concentration_flag
+    from app.checks.thresholds import Thresholds
+
+    flag = concentration_flag(
+        share_after=Decimal("720.74"),
+        sector_after=None,
+        sources=({"tool": "invest_get_portfolio", "at": "2026-11-28T16:00:00Z"},),
+        thresholds=Thresholds(),
+    )
+
+    assert flag.severity == "warning"
+    assert "больше ликвидной части портфеля в 7.21 раза" in flag.message
+    assert "720.74 процента" not in flag.message
+    assert flag.values["shareAfter"] == 720.74, "машинное значение остаётся точным"
+
+
+def test_concentration_within_portfolio_keeps_percent_wording() -> None:
+    """Обычный случай остаётся в процентах, но с указанием базы расчёта."""
+    from app.checks.flags import concentration_flag
+    from app.checks.thresholds import Thresholds
+
+    flag = concentration_flag(
+        share_after=Decimal("39.63"),
+        sector_after=None,
+        sources=({"tool": "invest_get_portfolio", "at": "2026-11-28T16:00:00Z"},),
+        thresholds=Thresholds(),
+    )
+
+    assert "39.63 процента от ликвидной части портфеля" in flag.message
