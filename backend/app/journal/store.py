@@ -20,6 +20,8 @@
 #   ANCHOR_SUFFIX - суффикс файла-якоря с числом событий и хешем головы
 #   JournalStore - append-only хранилище событий с цепочкой хешей и якорем
 #   JournalStore.append - записать событие, вернув событие или None
+#   JournalStore.append_with_reason - записать событие и назвать причину отказа
+#   AppendOutcome - событие и причина отказа при записи
 #   JournalStore.read - прочитать события по порядку
 #   JournalStore.verify - проверить цепочку хешей
 #   JournalStore.verify_anchored - проверить цепочку и якорь (видит удаление хвоста)
@@ -154,6 +156,21 @@ def _anchor_path(path: Path) -> Path:
     return path.with_name(path.name + ANCHOR_SUFFIX)
 
 
+# START_CONTRACT: AppendOutcome
+#   PURPOSE: Исход записи в журнал: событие либо причина отказа для клиента.
+#   INPUTS: { event: dict | None - записанное событие, reason: str | None - disabled, duplicate,
+#             too_large, failed }
+#   OUTPUTS: { AppendOutcome }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: AppendOutcome
+@dataclass(frozen=True)
+class AppendOutcome:
+    """Исход записи: событие и причина, если записать не удалось."""
+
+    event: dict[str, Any] | None
+    reason: str | None = None
+
+
 @dataclass
 class JournalStore:
     """Append-only хранилище: дописывает строки, помнит цепочку и держит якорь."""
@@ -187,18 +204,50 @@ class JournalStore:
         event_id: str | None = None,
     ) -> dict[str, Any] | None:
         """Записать событие; повтор в той же сессии с тем же eventId не создаёт вторую строку."""
+        return self.append_with_reason(
+            step=step, action=action, before=before, after=after,
+            session_id=session_id, correlation_id=correlation_id, event_id=event_id,
+        ).event
+
+    # START_CONTRACT: JournalStore.append_with_reason
+    #   PURPOSE: Записать событие и назвать причину, если запись не состоялась: клиент должен
+    #     различать «уже записано» и «не записалось, повтори».
+    #   INPUTS: { те же, что у append }
+    #   OUTPUTS: { AppendOutcome - событие и причина: disabled, duplicate, too_large, failed }
+    #   SIDE_EFFECTS: [пишет строку журнала и файл-якорь]
+    # END_CONTRACT: JournalStore.append_with_reason
+    def append_with_reason(
+        self,
+        *,
+        step: str,
+        action: str,
+        before: Mapping[str, Any] | None = None,
+        after: Mapping[str, Any] | None = None,
+        session_id: str | None = None,
+        correlation_id: str | None = None,
+        event_id: str | None = None,
+    ) -> AppendOutcome:
+        """Записать событие и вернуть исход: событие либо причину отказа."""
         if not self.enabled:
-            return None
+            return AppendOutcome(None, "disabled")
         try:
             self._load()
             with self._locked():
-                return self._append_locked(
+                event = self._append_locked(
                     step=step, action=action, before=before, after=after,
                     session_id=session_id, correlation_id=correlation_id, event_id=event_id,
                 )
+                if event is None:
+                    # Отличаем дубль от слишком большого события по состоянию до записи.
+                    session = safe_session(session_id) or safe_session(correlation_id) or "unknown"
+                    identity = clean_value(event_id)
+                    if identity and f"{session}:{identity}" in self._event_ids:
+                        return AppendOutcome(None, "duplicate")
+                    return AppendOutcome(None, "too_large")
+                return AppendOutcome(event, None)
         except (OSError, ValueError, TypeError) as error:
             log.warning("journal_write_failed", path=str(self.path), error=str(error))
-            return None
+            return AppendOutcome(None, "failed")
 
     def _append_locked(
         self,
@@ -250,10 +299,10 @@ class JournalStore:
             self._seq[session] = seq
             self._prev_hash = event["hash"]
             return event
-        except (OSError, ValueError, TypeError) as error:
-            # Журнал не вправе ломать проверку заявки: отказ виден в логе и в отсутствии события.
-            log.warning("journal_write_failed", path=str(self.path), error=str(error))
-            return None
+        except (OSError, ValueError, TypeError):
+            # Ошибку не глушим: вызывающий решает, отличить ли сбой записи от слишком большого
+            # события. Журнал по-прежнему не ломает проверку заявки — см. append_with_reason.
+            raise
 
     def read(self) -> tuple[dict[str, Any], ...]:
         """Прочитать события текущего файла по порядку записи; битые строки пропускаются."""

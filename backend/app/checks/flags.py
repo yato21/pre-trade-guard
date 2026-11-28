@@ -292,7 +292,7 @@ def costs_flag(
     base = f"Полные издержки {_fmt(total)} б.п. при комиссии {_fmt(fees_bps)} б.п."
     if event_days is not None:
         message = (
-            f"{base}; событие по бумаге через {event_days} торговых дня в пределах "
+            f"{base}; событие по бумаге через {event_days} календарных дней в пределах "
             f"{thresholds.event_horizon_days}."
         )
     elif severity == "warning":
@@ -336,27 +336,36 @@ def eligibility_flag(
         "bestprice": bestprice_orders,
     }
     order_available = available_by_type.get(order_type)
+    # Неизвестность — не запрет: отказ инструмента не должен читаться как «торговать нельзя».
+    status_unknown = status is None
+    availability_unknown = order_available is None
     status_normal = status in NORMAL_STATUSES
-    estimated = status is None or order_available is None
-
-    values = {
-        "statusNormal": 1.0 if status_normal else 0.0,
-        "orderTypeAvailable": 1.0 if order_available else 0.0,
-        "apiTradingAvailable": 1.0 if api_trade_available else 0.0,
-    }
-
+    estimated = status_unknown or availability_unknown
     order_name = ORDER_TYPE_NAMES.get(order_type, order_type)
-    reasons: list[str] = []
-    if not status_normal:
-        reasons.append("торговый статус не позволяет торговать")
-    if not order_available:
-        reasons.append(f"{order_name} заявка недоступна")
-    if not api_trade_available:
-        reasons.append("инструмент недоступен через API")
 
-    if reasons:
-        message = "Право на сделку: " + "; ".join(reasons) + "."
+    values: dict[str, float] = {}
+    if not status_unknown:
+        values["statusNormal"] = 1.0 if status_normal else 0.0
+    if not availability_unknown:
+        values["orderTypeAvailable"] = 1.0 if order_available else 0.0
+    values["apiTradingAvailable"] = 1.0 if api_trade_available else 0.0
+
+    prohibitions: list[str] = []
+    if not status_unknown and not status_normal:
+        prohibitions.append("торговый статус не позволяет торговать")
+    if not availability_unknown and not order_available:
+        prohibitions.append(f"{order_name} заявка недоступна")
+    if not api_trade_available:
+        prohibitions.append("инструмент недоступен через API")
+
+    if prohibitions:
+        message = "Право на сделку: " + "; ".join(prohibitions) + "."
         severity: Severity = "warning"
+    elif status_unknown or availability_unknown:
+        message = (
+            f"Право на сделку: торговый статус не получен, {order_name} заявка не проверена."
+        )
+        severity = "info"
     else:
         message = (
             f"Право на сделку: торговый статус нормальный, {order_name} заявка доступна."

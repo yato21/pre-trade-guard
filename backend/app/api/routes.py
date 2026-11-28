@@ -351,7 +351,7 @@ async def journal_event(request: JournalEventRequest, http_request: Request) -> 
         answer = JournalEventResponse(recorded=False, sessionId=session, reason="disabled")
         validate_journal_response(answer.model_dump(by_alias=True, mode="json"))
         return answer
-    event = store.append(
+    outcome = store.append_with_reason(
         step=request.step,
         action=request.action,
         before=request.before,
@@ -359,10 +359,15 @@ async def journal_event(request: JournalEventRequest, http_request: Request) -> 
         session_id=journal_session(http_request),
         event_id=request.event_id,
     )
-    if event is None:
-        answer = JournalEventResponse(recorded=False, sessionId=session, reason="duplicate")
+    if outcome.event is None:
+        # Причина машинная: duplicate — уже записано, failed — повтори, too_large — событие отброшено.
+        answer = JournalEventResponse(
+            recorded=False, sessionId=session, reason=outcome.reason or "failed"
+        )
     else:
-        answer = JournalEventResponse(recorded=True, sessionId=event["sessionId"], seq=event["seq"])
+        answer = JournalEventResponse(
+            recorded=True, sessionId=outcome.event["sessionId"], seq=outcome.event["seq"]
+        )
     validate_journal_response(answer.model_dump(by_alias=True, mode="json"))
     return answer
 

@@ -697,3 +697,30 @@ async def test_money_position_does_not_change_sector_share(app_with) -> None:
     assert concentration["values"]["sectorAfter"] == concentration["values"]["shareAfter"], (
         "кроме бумаги заявки в том же секторе позиций нет"
     )
+
+
+# ── C-020: направление сделки в концентрации ──
+
+
+async def test_sell_reduces_concentration_and_buy_increases_it(app_with) -> None:
+    """Продажа уменьшает долю, покупка увеличивает; ниже нуля доля не опускается."""
+    app = app_with
+
+    shares = {}
+    for direction, quantity in (("buy", 10), ("sell", 10), ("sell", 500)):
+        body = dict(request_body())
+        body["direction"] = direction
+        body["quantity"] = quantity
+        answer = await call(app, body)
+        assert answer.status_code == 200, answer.text
+        flag = next(item for item in answer.json()["flags"] if item["id"] == "concentration")
+        shares[(direction, quantity)] = flag
+
+    # Позиция 50 акций по 300 ₽ = 15 000 ₽ при ликвидной части 100 000 ₽: доля до сделки 15%.
+    assert shares[("buy", 10)]["values"]["shareAfter"] > 15, "покупка увеличивает долю"
+    assert shares[("sell", 10)]["values"]["shareAfter"] < 15, "продажа уменьшает долю"
+    assert (
+        shares[("sell", 10)]["values"]["shareAfter"] < shares[("buy", 10)]["values"]["shareAfter"]
+    ), "направление влияет на результат"
+    assert shares[("sell", 10)]["severity"] != "warning", "сокращение позиции не предупреждает"
+    assert shares[("sell", 500)]["values"]["shareAfter"] == 0, "доля не уходит ниже нуля"

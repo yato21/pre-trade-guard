@@ -29,7 +29,7 @@
         "seq": { "type": ["integer", "null"], "minimum": 1 },
         "reason": {
           "type": ["string", "null"],
-          "description": "Машинный код отказа: disabled, duplicate"
+          "description": "Машинный код отказа: disabled, duplicate, too_large, failed"
         }
       }
     },

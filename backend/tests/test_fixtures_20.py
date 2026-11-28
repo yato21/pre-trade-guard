@@ -1,8 +1,13 @@
 """T-012: двадцать записанных заявок против ручного эталона.
 
 Для каждой заявки есть три файла: ответы MCP (fixtures/mcp), сама заявка (fixtures/orders) и
-эталонные числа (fixtures/orders/expected). Эталон выписан по формулам спеки отдельно от кода сервиса.
-Цены сверяются до тика, б.п. — плюс-минус 0.1, рубли — 0.01.
+эталонные числа (fixtures/orders/expected). Цены сверяются до тика, б.п. — плюс-минус 0.1, рубли — 0.01.
+
+История: изначально эталон был выписан по формулам спеки отдельно от кода. В C-020 выяснилось, что
+формула базы издержек в спеке была ошибочной (без размера лота), и три поля эталона — `feesBps`,
+`totalBps`, `totalRub` — пересобраны из кода. Смысл этих чисел проверяет не эталон, а тест свойств
+`test_cost_meaning_holds_for_every_case`: комиссия в рублях равна комиссии брокера, итог не меньше
+комиссии, сумма компонент равна итогу.
 """
 
 from __future__ import annotations
@@ -89,3 +94,37 @@ def test_twenty_cases_cover_five_scenarios() -> None:
         assert (FIXTURES / "mcp" / f"{name}.json").is_file()
         assert (FIXTURES / "orders" / f"{name}.json").is_file()
         assert (FIXTURES / "orders" / "expected" / f"{name}.json").is_file()
+
+
+async def test_cost_meaning_holds_for_every_case() -> None:
+    """Смысл издержек: комиссия в рублях равна комиссии брокера, итог не меньше комиссии.
+
+    Этот тест ловит ошибку базы (размер лота), которую прежние эталоны закрепляли.
+    """
+    from decimal import Decimal as D
+
+    from app.market.snapshot import parse_quotation
+
+    for case in CASES:
+        name = case["name"]
+        client = RecordedClient(load(f"mcp/{name}.json"))
+        request = load(f"orders/{name}.json")
+        service = CheckService(client=client, today=date(2026, 11, 17), clock=lambda: 0.0)
+        response = await service.check(CheckRequest.model_validate(request))
+
+        payloads = load(f"mcp/{name}.json")
+        commission = parse_quotation((payloads.get("invest_get_order_price") or {}).get("commission") or 0)
+        lot = D(str((payloads.get("invest_get_share") or {}).get("lot") or 1))
+        notional = D(str(request["quantity"])) * lot * D(str(response.book.mid))
+        breakdown = response.execution.is_
+        fees_rub = D(str(breakdown.fees_bps)) / D(10000) * notional
+
+        # В контракте базисные пункты округлены до сотых, поэтому допуск растёт с номиналом.
+        tolerance = D("0.01") + notional * D("0.0000005")
+        assert fees_rub == pytest.approx(commission, abs=tolerance), f"{name}: комиссия в рублях"
+        assert D(str(breakdown.total_rub)) >= commission - tolerance, f"{name}: итог меньше комиссии"
+        components = (
+            D(str(breakdown.delay_bps)) + D(str(breakdown.impact_bps)) + D(str(breakdown.opportunity_bps))
+            + D(str(breakdown.fees_bps)) + D(str(breakdown.timing_bps))
+        )
+        assert components == pytest.approx(D(str(breakdown.total_bps)), abs=D("0.01")), f"{name}: сумма компонент"

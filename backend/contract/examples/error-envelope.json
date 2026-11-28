@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "PRICE_OUT_OF_BOUNDS",
+    "message": "Цена 1000 вне допустимого коридора.",
+    "details": null
+  }
+}
