@@ -1,4 +1,4 @@
-<GraceChangeSpec graceVersion="4.0" status="approved">
+<GraceChangeSpec graceVersion="4.0" status="applied">
   <C-009-EXTERNAL-CONTRACT>
     <Summary>
       Сервис можно использовать без нашего интерфейса: версия в пути `/v1`, настраиваемый CORS из

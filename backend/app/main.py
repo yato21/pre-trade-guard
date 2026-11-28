@@ -6,9 +6,10 @@
 # END_MODULE_CONTRACT
 #
 # START_MODULE_MAP
-#   create_app - собрать приложение FastAPI
+#   create_app - собрать приложение FastAPI: /v1, устаревшие адреса, CORS из окружения
 #   app - экземпляр приложения для ASGI
 #   log - логгер http-слоя
+#   resolve_cors_origins - origin для CORS: из настроек либо из окружения
 # END_MODULE_MAP
 """Точка сборки приложения.
 
@@ -19,6 +20,7 @@
 
 from __future__ import annotations
 
+import os
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -26,6 +28,7 @@ from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import (
     api_error_handler,
@@ -33,12 +36,27 @@ from app.api.routes import (
     unexpected_error_handler,
     validation_error_handler,
 )
-from app.config import REPO_ROOT, Settings
+from app.config import REPO_ROOT, Settings, load_env_file, parse_cors_origins
 from app.logging_setup import configure_logging, get_logger
 from app.mcp.client import MCPClient
 from app.service.errors import ApiError
 
 log = get_logger("http")
+
+
+# START_CONTRACT: resolve_cors_origins
+#   PURPOSE: Взять список origin из готовых настроек, иначе из окружения и .env; токен не нужен.
+#   INPUTS: { settings: Settings | None - настройки, если уже собраны }
+#   OUTPUTS: { tuple[str, ...] - origin; пустой список означает «CORS выключен» }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: resolve_cors_origins
+def resolve_cors_origins(settings: Settings | None) -> tuple[str, ...]:
+    """Origin для CORS: из настроек либо из окружения с .env."""
+    if settings is not None:
+        return settings.cors_origins
+    merged = load_env_file(REPO_ROOT / ".env")
+    merged.update(os.environ)
+    return parse_cors_origins(merged.get("CORS_ORIGINS"))
 
 
 @asynccontextmanager
@@ -88,7 +106,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.state.resolve_client = resolve_client
 
-    app.include_router(api_router)
+    # Версия в пути: внешний клиент закрепляется за /v1, прежние адреса живут как устаревшие.
+    app.include_router(api_router, prefix="/v1")
+    app.include_router(api_router, deprecated=True)
+
+    # CORS читаем без токена MCP: интерфейс может открываться с другого origin,
+    # а токен нужен только для обращений к песочнице.
+    cors_origins = resolve_cors_origins(settings)
+    if cors_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=list(cors_origins),
+            allow_methods=["GET", "POST", "OPTIONS"],
+            allow_headers=["*"],
+        )
     app.add_exception_handler(ApiError, api_error_handler)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
     app.add_exception_handler(Exception, unexpected_error_handler)
