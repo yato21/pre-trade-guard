@@ -1,4 +1,4 @@
-<GraceChangePlan graceVersion="4.0" status="draft">
+<GraceChangePlan graceVersion="4.0" status="approved">
   <C-009-EXTERNAL-CONTRACT>
     <IntentSummary>
       Открыть API наружу: версия в пути `/v1` при сохранении прежних адресов как устаревших,
