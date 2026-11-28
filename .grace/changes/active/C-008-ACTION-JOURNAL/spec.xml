@@ -1,4 +1,4 @@
-<GraceChangeSpec graceVersion="4.0" status="draft">
+<GraceChangeSpec graceVersion="4.0" status="approved">
   <C-008-ACTION-JOURNAL>
     <Summary>
       Сервис ведёт append-only журнал действий клиента: сессия, шаг, параметры до, параметры после,
