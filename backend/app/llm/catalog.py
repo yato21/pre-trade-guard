@@ -16,6 +16,7 @@
 #   catalog_declarations - объявления инструментов для модели
 #   catalog_names - имена инструментов каталога
 #   validate_call - проверить вызов по каталогу и вернуть нормализованные аргументы
+#   inject_context_arguments - подставить счёт в аргументы инструмента
 #   validate_investigation_call - проверить вызов по каталогу расследования
 #   INVESTIGATION_TOOL_NAMES - имена инструментов расследования в четырёх группах
 #   INVESTIGATION_TOOLS - каталог расследования: рынок, события, контекст и счёт
@@ -84,6 +85,19 @@ class ToolSpec:
         }
 
 
+# Идентификатор бумаги и тип идентификатора: песочница требует оба поля для акций и облигаций.
+def _instrument_with_id_type(description: str) -> dict[str, dict[str, Any]]:
+    return {
+        "instrumentId": {"type": "string", "description": description},
+        "idType": {
+            "type": "string",
+            "description": "Тип идентификатора: ticker для вида TICKER_CLASS",
+        },
+        "classCode": {"type": "string", "description": "Режим торгов, если нужен отдельно"},
+        "responseView": {"type": "array", "items": {"type": "string"}, "description": "Набор полей ответа"},
+    }
+
+
 def _instrument(description: str) -> dict[str, dict[str, Any]]:
     return {"instrumentId": {"type": "string", "description": description}}
 
@@ -92,14 +106,14 @@ TOOL_CATALOG: tuple[ToolSpec, ...] = (
     ToolSpec(
         name="invest_get_share",
         description="Параметры акции: лот, шаг цены, площадка, доступность торгов. Только данные, без сделок.",
-        properties=_instrument("Идентификатор бумаги вида TICKER_CLASS, например SBER_TQBR"),
-        required=("instrumentId",),
+        properties=_instrument_with_id_type("Идентификатор бумаги вида TICKER_CLASS, например SBER_TQBR"),
+        required=("instrumentId", "idType"),
     ),
     ToolSpec(
         name="invest_get_bond",
         description="Параметры облигации: лот, шаг цены, номинал, дата погашения.",
-        properties=_instrument("Идентификатор облигации вида TICKER_CLASS"),
-        required=("instrumentId",),
+        properties=_instrument_with_id_type("Идентификатор облигации вида TICKER_CLASS"),
+        required=("instrumentId", "idType"),
     ),
     ToolSpec(
         name="invest_get_asset",
@@ -135,8 +149,15 @@ TOOL_CATALOG: tuple[ToolSpec, ...] = (
     ),
     ToolSpec(
         name="invest_get_trading_statuses",
-        description="Статус торгов по бумаге: идут ли торги и доступна ли бумага для сделок.",
-        properties=_instrument("Идентификатор бумаги"),
+        description="Статус торгов по бумагам: идут ли торги и доступна ли бумага для сделок.",
+        # Песочница ждёт список идентификаторов, а не одну строку: проверено живым вызовом.
+        properties={
+            "instrumentId": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Идентификаторы бумаг списком, например [\"SBER_TQBR\"]",
+            }
+        },
         required=("instrumentId",),
     ),
     ToolSpec(
@@ -170,7 +191,13 @@ TOOL_CATALOG: tuple[ToolSpec, ...] = (
     ToolSpec(
         name="invest_get_risk_rates",
         description="Ставки риска: сколько обеспечения требует бумага.",
-        properties=_instrument("Идентификатор бумаги"),
+        properties={
+            "instrumentId": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Идентификаторы бумаг списком, например [\"SBER_TQBR\"]",
+            }
+        },
         required=("instrumentId",),
     ),
     ToolSpec(
@@ -213,12 +240,16 @@ TOOL_CATALOG: tuple[ToolSpec, ...] = (
         name="invest_get_order_price",
         description="Предварительный расчёт по заявке: комиссия и НКД при исполнении.",
         properties={
+            "accountId": {"type": "string", "description": "Идентификатор счёта"},
             "instrumentId": {"type": "string", "description": "Идентификатор бумаги"},
             "quantity": {"type": "integer", "description": "Количество лотов"},
-            "price": {"type": "string", "description": "Цена заявки"},
+            "price": {
+                "type": "object",
+                "description": "Цена как Quotation: {\"units\": \"300\", \"nano\": 150000000}",
+            },
             "direction": {"type": "string", "description": "Направление: buy или sell"},
         },
-        required=("instrumentId", "quantity", "direction"),
+        required=("accountId", "instrumentId", "quantity", "direction", "price"),
     ),
 )
 
@@ -433,6 +464,27 @@ def _validate_against(
         if expected == "array" and not isinstance(value, list):
             raise CatalogError(f"Поле {field_name} инструмента {name} должно быть массивом")
     return raw
+
+
+# START_CONTRACT: inject_context_arguments
+#   PURPOSE: Подставить счёт туда, где инструмент его требует: модель этого идентификатора не видит,
+#     а без него вызов расчёта по заявке отклоняется.
+#   INPUTS: { name: str - имя инструмента, arguments: Mapping - аргументы модели,
+#             account_id: str | None - счёт заявки }
+#   OUTPUTS: { dict - аргументы с подставленным счётом }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: inject_context_arguments
+def inject_context_arguments(
+    name: str, arguments: Mapping[str, Any], account_id: str | None
+) -> dict[str, Any]:
+    """Аргументы с подставленным счётом, если инструмент его требует, а модель не передала."""
+    resolved = dict(arguments)
+    if not account_id or resolved.get("accountId"):
+        return resolved
+    spec = _BY_NAME.get(name)
+    if spec is not None and "accountId" in spec.required:
+        resolved["accountId"] = account_id
+    return resolved
 
 
 def validate_call(name: str, arguments: Any = None) -> dict[str, Any]:

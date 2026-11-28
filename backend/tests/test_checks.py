@@ -173,3 +173,96 @@ def test_messages_avoid_evaluative_wording() -> None:
 def test_build_flags_rejects_incomplete_set() -> None:
     with pytest.raises(ValueError, match="Не хватает"):
         build_flags([slippage_flag(Decimal("1"), SOURCE, THRESHOLDS)])
+
+
+def test_concentration_over_full_portfolio_is_worded_as_multiple() -> None:
+    """Заявка больше портфеля: говорим «во сколько раз», а не «721 процент»."""
+    from app.checks.flags import concentration_flag
+    from app.checks.thresholds import Thresholds
+
+    flag = concentration_flag(
+        share_after=Decimal("720.74"),
+        sector_after=None,
+        sources=({"tool": "invest_get_portfolio", "at": "2026-11-28T16:00:00Z"},),
+        thresholds=Thresholds(),
+    )
+
+    assert flag.severity == "warning"
+    assert "больше ликвидной части портфеля в 7.21 раза" in flag.message
+    assert "720.74 процента" not in flag.message
+    assert flag.values["shareAfter"] == 720.74, "машинное значение остаётся точным"
+
+
+def test_concentration_within_portfolio_keeps_percent_wording() -> None:
+    """Обычный случай остаётся в процентах, но с указанием базы расчёта."""
+    from app.checks.flags import concentration_flag
+    from app.checks.thresholds import Thresholds
+
+    flag = concentration_flag(
+        share_after=Decimal("39.63"),
+        sector_after=None,
+        sources=({"tool": "invest_get_portfolio", "at": "2026-11-28T16:00:00Z"},),
+        thresholds=Thresholds(),
+    )
+
+    assert "39.63 процента от ликвидной части портфеля" in flag.message
+
+
+def test_dealer_normal_trading_is_normal() -> None:
+    """Дилерский нормальный статус — это нормальные торги: песочница отдаёт его и по ликвидным бумагам."""
+    from app.checks.flags import eligibility_flag
+    from app.checks.thresholds import Thresholds
+
+    for status in ("SECURITY_TRADING_STATUS_NORMAL_TRADING", "SECURITY_TRADING_STATUS_DEALER_NORMAL_TRADING"):
+        flag = eligibility_flag(
+            status=status, order_type="limit", limit_orders=True, market_orders=True,
+            bestprice_orders=True, api_trade_available=True,
+            sources=({"tool": "invest_get_trading_statuses", "at": "2026-11-28T16:00:00Z"},),
+            thresholds=Thresholds(),
+        )
+        assert flag.severity == "ok", f"{status} должен считаться нормальным"
+        assert "не позволяет торговать" not in flag.message
+
+
+def test_unavailable_status_warns() -> None:
+    """Иной статус остаётся предупреждением: гадать о доступности торгов нельзя."""
+    from app.checks.flags import eligibility_flag
+    from app.checks.thresholds import Thresholds
+
+    flag = eligibility_flag(
+        status="SECURITY_TRADING_STATUS_NOT_AVAILABLE_FOR_TRADING", order_type="limit",
+        limit_orders=False, market_orders=False, bestprice_orders=False, api_trade_available=True,
+        sources=({"tool": "invest_get_trading_statuses", "at": "2026-11-28T16:00:00Z"},),
+        thresholds=Thresholds(),
+    )
+
+    assert flag.severity == "warning"
+    assert "не позволяет торговать" in flag.message
+
+
+def test_percent_word_matches_russian_rules() -> None:
+    """Окончание слова «процент» согласуется с числом, дробные — «процента»."""
+    from decimal import Decimal
+
+    from app.checks.flags import percent_word
+
+    assert percent_word(Decimal("1")) == "процент"
+    assert percent_word(Decimal("2")) == "процента"
+    assert percent_word(Decimal("25")) == "процентов"
+    assert percent_word(Decimal("11")) == "процентов"
+    assert percent_word(Decimal("22")) == "процента"
+    assert percent_word(Decimal("39.63")) == "процента"
+
+
+def test_concentration_threshold_wording_is_correct() -> None:
+    """Порог 25 читается как «25 процентов», а не «25 процента»."""
+    from app.checks.flags import concentration_flag
+    from app.checks.thresholds import Thresholds
+
+    flag = concentration_flag(
+        share_after=Decimal("39.63"), sector_after=None,
+        sources=({"tool": "invest_get_portfolio", "at": "2026-11-28T16:00:00Z"},),
+        thresholds=Thresholds(),
+    )
+
+    assert "при пороге 25.00 процентов" in flag.message, flag.message
