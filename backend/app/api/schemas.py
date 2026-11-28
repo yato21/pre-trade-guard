@@ -32,6 +32,8 @@
 #   CheckResponse - полный ответ контракта
 #   AnomalyRecord - аномалия заявки: вид, важность, значения и окно
 #   DividendRecord - ближайший дивиденд фактами: даты, сумма, доходность, дни
+#   JournalEventRequest - событие журнала от клиента
+#   JournalEventResponse - ответ на запись события журнала
 #   DividendFacts - дивидендный блок: проверено ли и что найдено
 #   ErrorDetail - тело ошибки с кодом
 #   ErrorEnvelope - конверт ошибки
@@ -211,6 +213,25 @@ class Flag(ContractModel):
     message: str | None = Field(default=None, min_length=1)
     sources: list[SourceRecord] = Field(min_length=1)
     estimated: bool
+
+
+class JournalEventRequest(ContractModel):
+    """Событие журнала от клиента: шаг, действие и параметры до и после."""
+
+    step: str = Field(min_length=1, max_length=40)
+    action: str = Field(min_length=1, max_length=120)
+    before: dict[str, str | int | float | bool | None] = Field(default_factory=dict)
+    after: dict[str, str | int | float | bool | None] = Field(default_factory=dict)
+    event_id: str | None = Field(alias="eventId", default=None, max_length=100)
+
+
+class JournalEventResponse(ContractModel):
+    """Ответ на запись события: записали ли и в какую сессию."""
+
+    recorded: bool
+    session_id: str = Field(alias="sessionId")
+    seq: int | None = None
+    reason: str | None = None
 
 
 class DividendRecord(ContractModel):

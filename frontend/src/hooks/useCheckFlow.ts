@@ -12,6 +12,7 @@ import type {
 } from "../api/types";
 import { accountLabel } from "../domain/account";
 import { DEFAULT_FORM, buildCheckRequest, classCodeFor, validateForm, type OrderFormValue } from "../domain/order";
+import { postJournalEvent } from "../api/client";
 
 export type FlowStatus = "idle" | "checking" | "checked" | "stale" | "sending" | "sent" | "error";
 
@@ -243,6 +244,13 @@ export function useCheckFlow(api: Partial<CheckApi> = {}): UseCheckFlowResult {
       sendKeyRef.current = null;
       failedActionRef.current = null;
       setOrder(result);
+      // Шаг «статус увиден» отмечает интерфейс: сервер о просмотре не знает.
+      postJournalEvent({
+        step: "status_seen",
+        action: "статус заявки просмотрен",
+        before: { orderId: result.orderId },
+        after: { status: result.status },
+      }).catch(() => undefined);
       setStatus("sent");
     } catch (failure) {
       failedActionRef.current = "send";
@@ -263,8 +271,16 @@ export function useCheckFlow(api: Partial<CheckApi> = {}): UseCheckFlowResult {
       if (status === "checking" || status === "sending") {
         return;
       }
-      const next = { ...formRef.current, orderType: "limit" as const, price };
+      const previous = formRef.current;
+      const next = { ...previous, orderType: "limit" as const, price };
       formRef.current = next;
+      // Выбор альтернативы знает только интерфейс: отправляем событие, не мешая сценарию.
+      postJournalEvent({
+        step: "alternative_applied",
+        action: "применена альтернатива",
+        before: { price: previous.price, quantity: previous.quantity },
+        after: { price, quantity: previous.quantity },
+      }).catch(() => undefined);
       setForm(next);
       checkTokenRef.current += 1;
       sendKeyRef.current = null;

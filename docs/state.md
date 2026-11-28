@@ -23,7 +23,7 @@
 | Что | Решение | Статус |
 | --- | --- | --- |
 | LLM-оркестратор и текст карточки | [0003](decisions/0003-llm-orchestrator.md), [0014](decisions/0014-llm-model-budget.md), [0016](decisions/0016-orchestrator-boundaries.md) | сделано 27.11, приёмка на 20 заявках пройдена ([C-012](evidence/C-012.md)) |
-| Журнал действий пользователя | [0006](decisions/0006-session-log-minimal.md) | нет кода; спека и план — C-008 |
+| Журнал действий пользователя | [0006](decisions/0006-session-log-minimal.md), [0021](decisions/0021-journal-steps.md), [C-008](evidence/C-008.md) | сделано 28.11.2026: append-only JSONL, пять шагов сессии, цепочка хешей, CSV |
 | Доля сектора портфеля | [C-014](evidence/C-014.md) | **не считается**: `_concentration` всегда возвращает `None` для сектора, реализована только доля бумаги. Чтобы посчитать, нужны секторы остальных позиций: `invest_get_asset` + `invest_get_brand` на позицию, ответы кешируются на час — отдельное изменение со спекой и замером. Пока это так, карточка при непустом портфеле честно предупреждает, что доля сектора не рассчитана |
 | ML-слой | [0004](decisions/0004-ml-out-of-mvp.md) | отложен |
 | Скрытие числа вероятности в интерфейсе | [0005](decisions/0005-probability-hidden.md), [C-007](evidence/C-007.md) | сделано 26.11.2026 |
@@ -35,11 +35,11 @@
 
 | Что | Значение | Дата | Где |
 | --- | --- | --- | --- |
-| Тесты бэкенда | 376 | 28.11.2026 | `pytest -q` |
+| Тесты бэкенда | 411 | 28.11.2026 | `pytest -q` |
 | Тесты LLM-адаптера | 66 | 28.11.2026 | `pytest -q tests/test_llm_client.py tests/test_llm_fake.py` |
 | Тесты замера калибровки | 24 | 26.11.2026 | `pytest -q tests/test_calibrate_probability.py` |
 | Тесты оркестратора | 27 | 27.11.2026 | `pytest -q tests/test_llm_orchestrator.py` |
-| Тесты фронта | 79 в 9 файлах | 28.11.2026 | `vitest run` |
+| Тесты фронта | 82 в 9 файлах | 28.11.2026 | `vitest run` |
 | `/check` p50 | 140 мс | 20.11.2026 | [latency-c001.json](../backend/artifacts/latency-c001.json) |
 | `/check` p95 | 429 мс | 20.11.2026 | там же, 25 запросов |
 | Архив стакана (локально) | 184 972 снимка, 17 921 855 уровней, 2 255 МБ за 20–25.11 | 26.11.2026 | `.backups/orderbook.sqlite`, `quick_check ok` |
@@ -66,6 +66,7 @@
 | Время ответа `/check` после оркестратора | p50 4 мс, p95 5 мс (до изменения 5 и 6) | 27.11.2026 | [latency-c012.json](../backend/artifacts/latency-c012.json) |
 | Время ответа `/check` после расследования аномалий | p50 4 мс, p95 5 мс — без изменений | 28.11.2026 | [latency-c014.json](../backend/artifacts/latency-c014.json) |
 | Версия в пути и CORS | маршруты под `/v1`, прежние адреса помечены устаревшими; `CORS_ORIGINS` из окружения, по умолчанию выключен; текст флага необязателен | 28.11.2026 | [C-009](evidence/C-009.md), [ADR-0020](decisions/0020-external-contract.md), [check-flow](api/check-flow.md) |
+| Журнал действий, живая сессия | пять шагов (`check`, `alternative_applied`, `check`, `order_sent`, `status_seen`), одна сессия, цепочка хешей цела, CSV из шести строк открывается таблицей | 28.11.2026 | [journal-c008.jsonl](../backend/artifacts/journal-c008.jsonl), [journal-c008.csv](../backend/artifacts/journal-c008.csv), [C-008](evidence/C-008.md) |
 | Время ответа `/check` после версии в пути | p50 6 мс, p95 9–10 мс (50 запросов, два прогона): **плюс ~1 мс** из-за двух наборов маршрутов | 28.11.2026 | [latency-c009.json](../backend/artifacts/latency-c009.json) |
 | Время ответа `/check` после дивидендных фактов | p50 5 мс, p95 6–7 мс: **плюс ~1 мс** на чтение дополнительных полей, новых вызовов MCP нет | 28.11.2026 | [latency-c016.json](../backend/artifacts/latency-c016.json) |
 | Расследование: производные числа и запрет вычислений | живой прогон на тех же 8 кандидатах: деградаций **3 → 2**, текстов с именами инструментов **4 → 1**; модель получает готовые числа (издержки, комиссия, проскальзывание) и явный запрет сравнений | 28.11.2026 | [investigation-second-stage-derived.json](../backend/artifacts/investigation-second-stage-derived.json) |

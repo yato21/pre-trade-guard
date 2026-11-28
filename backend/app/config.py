@@ -15,6 +15,9 @@
 #   DEFAULT_TIMEOUT_SECONDS - таймаут одного вызова MCP
 #   DEFAULT_CORS_ORIGINS - пустой список разрешённых origin: CORS выключен
 #   parse_cors_origins - разобрать список origin из окружения
+#   DEFAULT_JOURNAL_PATH - файл журнала действий по умолчанию
+#   DEFAULT_JOURNAL_MAX_BYTES - предел размера файла журнала
+#   DEFAULT_JOURNAL_KEEP_FILES - сколько старых файлов журнала хранить
 #   REPO_ROOT - корень репозитория
 #   BACKEND_ROOT - каталог backend внутри репозитория
 #   DEFAULT_CA_BUNDLE - путь к бандлу сертификатов в репозитории
@@ -43,6 +46,10 @@ DEFAULT_CORS_ORIGINS: tuple[str, ...] = ()
 # задаётся TINVEST_REPO_ROOT, иначе пути к certs/ и contract/ уедут в site-packages.
 REPO_ROOT = Path(os.environ.get("TINVEST_REPO_ROOT") or Path(__file__).resolve().parents[2]).resolve()
 BACKEND_ROOT = REPO_ROOT / "backend"
+# Журнал действий: файл, предел размера и сколько старых файлов хранить.
+DEFAULT_JOURNAL_PATH = REPO_ROOT / "backend" / "artifacts" / "journal.jsonl"
+DEFAULT_JOURNAL_MAX_BYTES = 5_000_000
+DEFAULT_JOURNAL_KEEP_FILES = 5
 DEFAULT_CA_BUNDLE = REPO_ROOT / "certs" / "ca-bundle.pem"
 
 
@@ -101,6 +108,10 @@ class Settings:
     ca_bundle: Path = DEFAULT_CA_BUNDLE
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
     cors_origins: tuple[str, ...] = DEFAULT_CORS_ORIGINS
+    journal_path: Path = DEFAULT_JOURNAL_PATH
+    journal_enabled: bool = True
+    journal_max_bytes: int = DEFAULT_JOURNAL_MAX_BYTES
+    journal_keep_files: int = DEFAULT_JOURNAL_KEEP_FILES
 
     # START_CONTRACT: Settings.from_env
     #   PURPOSE: Собрать настройки из окружения, не подставляя молча пустой токен.
@@ -129,12 +140,25 @@ class Settings:
         except ValueError as error:
             raise ConfigError(f"TINVEST_MCP_TIMEOUT должен быть числом, получено {raw_timeout!r}") from error
 
+        journal_flag = (source.get("JOURNAL_DISABLED") or "").strip().lower()
+        journal_path = (source.get("JOURNAL_PATH") or "").strip()
+        raw_max_bytes = (source.get("JOURNAL_MAX_BYTES") or "").strip()
+        raw_keep_files = (source.get("JOURNAL_KEEP_FILES") or "").strip()
+        try:
+            max_bytes = int(raw_max_bytes) if raw_max_bytes else DEFAULT_JOURNAL_MAX_BYTES
+            keep_files = int(raw_keep_files) if raw_keep_files else DEFAULT_JOURNAL_KEEP_FILES
+        except ValueError as error:
+            raise ConfigError("JOURNAL_MAX_BYTES и JOURNAL_KEEP_FILES должны быть числами") from error
         return cls(
             token=token,
             base_url=(source.get("TINVEST_MCP_URL") or DEFAULT_SANDBOX_URL).strip(),
             ca_bundle=Path(source.get("TINVEST_CA_BUNDLE") or DEFAULT_CA_BUNDLE).expanduser(),
             timeout_seconds=timeout,
             cors_origins=parse_cors_origins(source.get("CORS_ORIGINS")),
+            journal_path=Path(journal_path).expanduser() if journal_path else DEFAULT_JOURNAL_PATH,
+            journal_enabled=journal_flag not in {"1", "true", "yes", "on"},
+            journal_max_bytes=max_bytes,
+            journal_keep_files=keep_files,
         )
 
     # START_CONTRACT: Settings.require_ca_bundle

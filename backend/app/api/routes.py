@@ -13,6 +13,12 @@
 #   llm_client - ленивый клиент модели из окружения и .env
 #   create_order - POST /orders
 #   list_accounts - GET /accounts
+#   journal_store - хранилище журнала на процесс из настроек
+#   journal_session - идентификатор сессии из заголовка
+#   record - записать событие журнала, не ломая ответ клиенту
+#   journal_event - POST /journal/events: событие от клиента
+#   journal_export - GET /journal/export.csv: журнал таблицей
+#   journal_report - GET /journal/summary: сводка и целостность цепочки
 #   api_error_handler - ApiError в конверт ошибки с кодом и статусом
 #   validation_error_handler - ValidationError в INVALID_REQUEST 422
 #   unexpected_error_handler - непредвиденная ошибка в конверт INTERNAL 500
@@ -27,7 +33,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 import os
@@ -36,8 +42,12 @@ import uuid
 import structlog
 
 from app.api.contract_schema import ContractViolation, load_schema, validate_or_raise
+from app.journal.report import summary as journal_summary, to_csv, verify_file
+from app.journal.store import JournalStore
 from app.api.schemas import (
     CheckRequest,
+    JournalEventRequest,
+    JournalEventResponse,
     CheckResponse,
     InvestigationFact,
     InvestigationResponse,
@@ -61,6 +71,54 @@ router = APIRouter()
 #   OUTPUTS: { LLMClient | None - клиент или None, если модель не настроена }
 #   SIDE_EFFECTS: [чтение .env, создание httpx-клиента, запись в app.state]
 # END_CONTRACT: llm_client
+# START_CONTRACT: journal_store
+#   PURPOSE: Дать хранилище журнала на процесс: путь, предел размера и число файлов из настроек.
+#   INPUTS: { app: Any - приложение с app.state }
+#   OUTPUTS: { JournalStore | None - хранилище или None, если журнал выключен }
+#   SIDE_EFFECTS: [создаёт каталог журнала при первой записи]
+# END_CONTRACT: journal_store
+def journal_store(app: Any) -> JournalStore | None:
+    """Хранилище журнала, собранное один раз из настроек процесса."""
+    cached = getattr(app.state, "journal", None)
+    if cached is not None:
+        return cached
+    settings = app.state.resolve_settings()
+    if not settings.journal_enabled:
+        return None
+    store = JournalStore(
+        path=settings.journal_path,
+        max_bytes=settings.journal_max_bytes,
+        keep_files=settings.journal_keep_files,
+    )
+    app.state.journal = store
+    return store
+
+
+def journal_session(http_request: Request) -> str | None:
+    """Идентификатор сессии из заголовка: его генерирует клиент и переиспользует в сессии."""
+    value = http_request.headers.get("X-Session-Id")
+    return value.strip()[:100] if value and value.strip() else None
+
+
+def record(action: str, step: str, before: dict[str, Any], after: dict[str, Any],
+           http_request: Request, correlation_id: str | None) -> None:
+    """Записать событие журнала; сбой записи не влияет на ответ клиенту."""
+    store = journal_store(http_request.app)
+    if store is None:
+        return
+    try:
+        store.append(
+            step=step,
+            action=action,
+            before=before,
+            after=after,
+            session_id=journal_session(http_request),
+            correlation_id=correlation_id,
+        )
+    except Exception as error:  # noqa: BLE001 - журнал не вправе ломать обработку запроса
+        log.warning("journal_record_failed", error=str(error))
+
+
 def llm_client(app: Any) -> Any:
     if hasattr(app.state, "llm_client"):
         return app.state.llm_client
@@ -90,6 +148,25 @@ async def check(request: CheckRequest, http_request: Request) -> CheckResponse:
         service = CheckService(client=http_request.app.state.resolve_client())
 
     response = await service.check(request)
+
+    record(
+        action="проверка заявки",
+        step="check",
+        before={
+            "ticker": request.instrument.ticker or "",
+            "direction": request.direction,
+            "quantity": request.quantity,
+            "price": str(request.price or ""),
+            "orderType": request.order_type,
+        },
+        after={
+            "flags": ",".join(flag.id for flag in response.flags),
+            "anomalies": ",".join(anomaly.kind for anomaly in response.anomalies),
+            "latencyMs": response.latency_ms,
+        },
+        http_request=http_request,
+        correlation_id=str(response.request_id),
+    )
 
     try:
         validate_or_raise(response.model_dump(by_alias=True, mode="json"))
@@ -187,6 +264,23 @@ async def create_order(request: OrderRequest, http_request: Request) -> OrderRes
 
     response = await sender.send(request)
 
+    record(
+        action="отправка заявки",
+        step="order_sent",
+        before={
+            "ticker": request.instrument.ticker or "",
+            "direction": request.direction,
+            "quantity": request.quantity,
+            "price": str(request.price or ""),
+        },
+        after={
+            "orderId": response.order_id,
+            "status": response.status,
+        },
+        http_request=http_request,
+        correlation_id=response.order_id,
+    )
+
     try:
         validate_or_raise(response.model_dump(by_alias=True, mode="json"), load_schema(ORDER_SCHEMA))
     except ContractViolation as error:
@@ -200,6 +294,62 @@ async def create_order(request: OrderRequest, http_request: Request) -> OrderRes
 #   OUTPUTS: { list[dict[str, str]] - id, name, type, status }
 #   SIDE_EFFECTS: [сетевой вызов MCP]
 # END_CONTRACT: list_accounts
+# START_CONTRACT: journal_event
+#   PURPOSE: Принять событие журнала от клиента: выбор альтернативы и просмотр статуса знает
+#     только интерфейс, поэтому эти шаги приходят отдельным маршрутом.
+#   INPUTS: { request: JournalEventRequest - шаг, действие и параметры,
+#             http_request: Request - запрос с заголовком сессии }
+#   OUTPUTS: { JournalEventResponse - записали ли и в какую сессию }
+#   SIDE_EFFECTS: [пишет строку в журнал]
+# END_CONTRACT: journal_event
+@router.post("/journal/events", response_model=JournalEventResponse)
+async def journal_event(request: JournalEventRequest, http_request: Request) -> JournalEventResponse:
+    session = journal_session(http_request) or "unknown"
+    store = journal_store(http_request.app)
+    if store is None:
+        return JournalEventResponse(recorded=False, sessionId=session, reason="журнал выключен")
+    event = store.append(
+        step=request.step,
+        action=request.action,
+        before=request.before,
+        after=request.after,
+        session_id=journal_session(http_request),
+        event_id=request.event_id,
+    )
+    if event is None:
+        return JournalEventResponse(recorded=False, sessionId=session, reason="дубль или сбой записи")
+    return JournalEventResponse(recorded=True, sessionId=event["sessionId"], seq=event["seq"])
+
+
+# START_CONTRACT: journal_export
+#   PURPOSE: Отдать журнал таблицей CSV для разбора человеком.
+#   INPUTS: { http_request: Request - запрос с app.state }
+#   OUTPUTS: { Response - CSV с меткой порядка байтов }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: journal_export
+@router.get("/journal/export.csv")
+async def journal_export(http_request: Request) -> Response:
+    store = journal_store(http_request.app)
+    events = store.read() if store is not None else ()
+    # Метка порядка байтов нужна Excel: без неё он читает UTF-8 как системную кодировку.
+    return Response(content="\ufeff" + to_csv(events), media_type="text/csv; charset=utf-8")
+
+
+# START_CONTRACT: journal_report
+#   PURPOSE: Показать сводку по журналу и целостность цепочки хешей.
+#   INPUTS: { http_request: Request - запрос с app.state }
+#   OUTPUTS: { dict - сессии, изменившие решение, доля и проверка целостности }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: journal_report
+@router.get("/journal/summary")
+async def journal_report(http_request: Request) -> dict[str, Any]:
+    store = journal_store(http_request.app)
+    events = store.read() if store is not None else ()
+    result = journal_summary(events)
+    result["integrity"] = verify_file(store.path) if store is not None else {"ok": True, "brokenAt": None, "events": 0}
+    return result
+
+
 @router.get("/accounts")
 async def list_accounts(http_request: Request) -> list[dict[str, str]]:
     client = http_request.app.state.resolve_client()

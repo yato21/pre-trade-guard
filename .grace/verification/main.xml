@@ -173,6 +173,18 @@
         <File>backend/tests/test_service.py</File>
       </TestFiles>
     </V-M-CHECK-SERVICE>
+    <V-M-ACTION-JOURNAL>
+      <Priority>critical</Priority>
+      <Command>cd backend &amp;&amp; pytest -q tests/test_journal.py</Command>
+      <Scenario>Событие несёт конверт: версия схемы, порядковый номер в сессии, корреляция, идемпотентность и время в UTC; повторная доставка не создаёт дубль</Scenario>
+      <Scenario>Значения клиента очищаются от переводов строк и ограничиваются по длине, а неизвестный шаг помечается как unknown</Scenario>
+      <Scenario>Цепочка хешей подтверждает целостность, а правка строки её ломает; файл ограничен по размеру и доступен только владельцу</Scenario>
+      <Scenario>CSV открывается таблицей в русском Excel: метка порядка байтов, точка с запятой, кавычки по RFC 4180; сводка считает сессии и изменивших решение с оговоркой</Scenario>
+      <Scenario>Проверка и отправка заявки пишут серверные события, событие клиента попадает в ту же сессию, а сбой журнала не ломает проверку</Scenario>
+      <TestFiles>
+        <File>backend/tests/test_journal.py</File>
+      </TestFiles>
+    </V-M-ACTION-JOURNAL>
     <V-M-CHECK-API>
       <Priority>critical</Priority>
       <Command>cd backend &amp;&amp; pytest -q tests/test_api.py</Command>

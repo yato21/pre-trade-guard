@@ -67,3 +67,46 @@ describe("api client", () => {
     await expect(listAccounts()).rejects.toMatchObject({ code: "NETWORK", status: 0 });
   });
 });
+
+describe("api client: сессия журнала", () => {
+  it("присылает идентификатор сессии в заголовке", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(checkResponse), { status: 200, headers: { "Content-Type": "application/json" } }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await postCheck({
+      accountId: "acc-1",
+      instrument: { ticker: "RNFT", classCode: "TQBR" },
+      direction: "buy",
+      quantity: 1,
+      orderType: "market",
+    });
+
+    const [, init] = fetchMock.mock.calls[0];
+    expect(init.headers["X-Session-Id"]).toBeTruthy();
+  });
+
+  it("отправляет событие журнала на маршрут событий", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ recorded: true, sessionId: "s-1", seq: 2 }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { postJournalEvent } = await import("./client");
+    const result = await postJournalEvent({
+      step: "alternative_applied",
+      action: "применена альтернатива",
+      before: { price: "300.15" },
+      after: { price: "300.10" },
+    });
+
+    const [path, init] = fetchMock.mock.calls[0];
+    expect(path).toBe("/v1/journal/events");
+    expect(JSON.parse(init.body as string).step).toBe("alternative_applied");
+    expect(result.recorded).toBe(true);
+  });
+});

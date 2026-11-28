@@ -1,0 +1,6 @@
+﻿sessionId;seq;at;step;action;correlationId;before;after
+c008-live-1;1;2026-11-28T15:35:03.720Z;check;проверка заявки;706dc04c-d64d-4b17-adca-35573bc48c65;"direction=buy;orderType=limit;price=288.30;quantity=10;ticker=SBER";"anomalies=;flags=slippage,concentration,margin,costs,eligibility;latencyMs=986"
+c008-live-1;2;2026-11-28T15:35:03.748Z;alternative_applied;применена альтернатива;;"price=288.30;quantity=10";"price=288.20;quantity=10"
+c008-live-1;3;2026-11-28T15:35:04.270Z;check;проверка заявки;d184b7fb-662f-4a63-a144-4e41ca9127f0;"direction=buy;orderType=limit;price=288.20;quantity=10;ticker=SBER";"anomalies=;flags=slippage,concentration,margin,costs,eligibility;latencyMs=493"
+c008-live-1;4;2026-11-28T15:35:04.935Z;order_sent;отправка заявки;3dbd6100-e06a-4d20-98f8-4f882f3676f1;"direction=buy;price=280.00;quantity=1;ticker=SBER";"orderId=3dbd6100-e06a-4d20-98f8-4f882f3676f1;status=EXECUTION_REPORT_STATUS_NEW"
+c008-live-1;5;2026-11-28T15:35:05.055Z;status_seen;статус заявки просмотрен;;orderId=3dbd6100-e06a-4d20-98f8-4f882f3676f1;status=EXECUTION_REPORT_STATUS_NEW

@@ -1,4 +1,4 @@
-<GraceChangePlan graceVersion="4.0" status="approved">
+<GraceChangePlan graceVersion="4.0" status="applied">
   <C-008-ACTION-JOURNAL>
     <IntentSummary>
       Append-only журнал действий в JSONL: сессия, шаг, параметры до и после, время, действие.

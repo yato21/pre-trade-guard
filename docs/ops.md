@@ -155,3 +155,25 @@ CORS_ORIGINS=http://localhost:5173 uvicorn app.main:app
 
 Для провайдера DeepSeek рассуждения отключаются параметром `thinking`, а не `reasoning`; адаптер
 подбирает параметр по адресу провайдера (ADR-0018).
+
+## Журнал действий
+
+Журнал ведётся в JSONL и только дописывается. Путь и границы задаются окружением:
+
+| Переменная | Смысл |
+| --- | --- |
+| `JOURNAL_PATH` | файл журнала (по умолчанию `backend/artifacts/journal.jsonl`) |
+| `JOURNAL_DISABLED` | `1` полностью выключает журнал |
+| `JOURNAL_MAX_BYTES` | предел размера файла до перехода на новый |
+| `JOURNAL_KEEP_FILES` | сколько старых файлов хранить |
+
+Читать журнал человеку удобнее выгрузкой: `GET /v1/journal/export.csv` открывается таблицей в
+русском Excel, `GET /v1/journal/summary` показывает сессии, долю изменивших решение и целостность
+цепочки хешей. Целостность проверяется и из командной строки:
+
+```bash
+cd backend && python3 -c "from pathlib import Path; from app.journal.report import verify_file; print(verify_file(Path('artifacts/journal.jsonl')))"
+```
+
+Сессию задаёт клиент заголовком `X-Session-Id`; без заголовка событие получает собственную сессию.
+В журнале нет ни токена, ни идентификатора счёта.
