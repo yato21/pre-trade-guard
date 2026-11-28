@@ -51,6 +51,8 @@ from typing import Any
 
 import structlog
 
+from app.execution.is_cost import order_notional
+
 from app.llm.catalog import (
     CatalogError,
     catalog_declarations,
@@ -297,7 +299,7 @@ def derived_numbers(payload: Mapping[str, Any]) -> dict[str, Any]:
     quantity = order.get("quantity")
     order_value: Decimal | None = None
     if lot_size is not None and price is not None and isinstance(quantity, int):
-        order_value = (Decimal(quantity) * lot_size * price).quantize(Decimal("0.01"))
+        order_value = order_notional(Decimal(quantity), lot_size, price).quantize(Decimal("0.01"))
         derived["orderValueRub"] = str(order_value)
         derived["orderValueRubText"] = f"{order_value} ₽"
         if not order.get("price"):

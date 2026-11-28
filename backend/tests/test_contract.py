@@ -88,9 +88,33 @@ def test_response_example_parses_into_model() -> None:
 
     assert response.contract_version == 1
     assert [flag.id for flag in response.flags] == list(FLAG_IDS)
-    assert response.execution.is_.total_bps == pytest.approx(9.12)
     assert response.alternative is not None
     assert response.alternative.expected_fill_probability == pytest.approx(0.62)
+
+    # C-020: пример проверяется свойствами, а не запомненным числом, — так ошибка базы
+    # издержек (размер лота) больше не сможет в нём закрепиться.
+    is_ = response.execution.is_
+    components = (
+        is_.delay_bps + is_.impact_bps + is_.opportunity_bps + is_.fees_bps + is_.timing_bps
+    )
+    assert components == pytest.approx(is_.total_bps, abs=0.01), "сумма компонент равна итогу"
+
+    from decimal import Decimal
+
+    notional = (
+        Decimal(str(response.order.quantity))
+        * Decimal(str(response.instrument.lot_size))
+        * Decimal(str(response.book.mid))
+    )
+    # Базисные пункты в контракте округлены до сотых, поэтому допуск растёт с номиналом.
+    tolerance = Decimal("0.01") + notional * Decimal("0.0000005")
+    assert Decimal(str(is_.total_rub)) == pytest.approx(
+        Decimal(str(is_.total_bps)) / Decimal(10000) * notional, abs=tolerance
+    )
+
+    assert response.alternative.delta_vs_as_is_bps == pytest.approx(
+        response.execution.as_is.slippage_bps - response.alternative.expected_cost_bps, abs=0.01
+    ), "выгода альтернативы считается от проскальзывания как есть"
 
 
 def test_numeric_price_is_rejected() -> None:

@@ -156,6 +156,13 @@ def _anchor_path(path: Path) -> Path:
     return path.with_name(path.name + ANCHOR_SUFFIX)
 
 
+# START_CONTRACT: AppendOutcome
+#   PURPOSE: Исход записи в журнал: событие либо причина отказа для клиента.
+#   INPUTS: { event: dict | None - записанное событие, reason: str | None - disabled, duplicate,
+#             too_large, failed }
+#   OUTPUTS: { AppendOutcome }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: AppendOutcome
 @dataclass(frozen=True)
 class AppendOutcome:
     """Исход записи: событие и причина, если записать не удалось."""
@@ -292,10 +299,10 @@ class JournalStore:
             self._seq[session] = seq
             self._prev_hash = event["hash"]
             return event
-        except (OSError, ValueError, TypeError) as error:
-            # Журнал не вправе ломать проверку заявки: отказ виден в логе и в отсутствии события.
-            log.warning("journal_write_failed", path=str(self.path), error=str(error))
-            return None
+        except (OSError, ValueError, TypeError):
+            # Ошибку не глушим: вызывающий решает, отличить ли сбой записи от слишком большого
+            # события. Журнал по-прежнему не ломает проверку заявки — см. append_with_reason.
+            raise
 
     def read(self) -> tuple[dict[str, Any], ...]:
         """Прочитать события текущего файла по порядку записи; битые строки пропускаются."""

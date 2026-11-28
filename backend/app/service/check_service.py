@@ -79,7 +79,7 @@ from app.llm.investigation import (
     run_investigation,
 )
 from app.llm.orchestrator import NarrativeResult, ToolResult, run_narrative
-from app.execution.is_cost import decompose_is
+from app.execution.is_cost import decompose_is, order_notional
 from app.execution.price import validate_limit_price
 from app.market.snapshot import (
     MarketError,
@@ -512,6 +512,12 @@ def to_response(
     )
 
 
+# START_CONTRACT: _concentration
+#   PURPOSE: Доля бумаги и сектора до и после сделки с учётом направления.
+#   INPUTS: { quantity: Decimal - лоты, market: MarketSnapshot, account: AccountSnapshot, side: str }
+#   OUTPUTS: { tuple - доля до, доля после, доля сектора после или None }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: _concentration
 def _concentration(
     quantity: Decimal, market: MarketSnapshot, account: AccountSnapshot, side: str
 ) -> tuple[Decimal | None, Decimal | None, Decimal | None]:
@@ -523,12 +529,23 @@ def _concentration(
         fallback = f"{market.instrument.ticker}_{market.instrument.class_code}"
         position = account.portfolio.position_for(fallback)
     existing = position.value if position is not None else Decimal(0)
-    trade_value = quantity * market.instrument.lot_size * market.book.mid
+    trade_value = order_notional(quantity, market.instrument.lot_size, market.book.mid)
     # Направление важно: покупка увеличивает позицию, продажа уменьшает; ниже нуля не уходим.
-    delta = trade_value if side == "buy" else -trade_value
-    share_before = existing / liquid * Decimal(100)
+    delta = _signed_trade_value(trade_value, side)
+    share_before = max(existing, Decimal(0)) / liquid * Decimal(100)
     share_after = max(existing + delta, Decimal(0)) / liquid * Decimal(100)
     return share_before, share_after, _sector_share(market, account, trade_value, liquid, side)
+
+
+# START_CONTRACT: _signed_trade_value
+#   PURPOSE: Знак сделки для доли: покупка увеличивает позицию, продажа уменьшает.
+#   INPUTS: { trade_value: Decimal - стоимость заявки, side: str - buy или sell }
+#   OUTPUTS: { Decimal - приращение позиции со знаком }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: _signed_trade_value
+def _signed_trade_value(trade_value: Decimal, side: str) -> Decimal:
+    """Продажа уменьшает позицию: без знака сокращение выглядело бы ростом риска."""
+    return trade_value if side == "buy" else -trade_value
 
 
 # START_CONTRACT: _sector_share
@@ -550,7 +567,7 @@ def _sector_share(
         return None
     # Суммы по секторам считает снимок счёта; здесь только арифметика доли.
     same_sector = account.sector_totals.get(account.sector, Decimal(0))
-    delta = trade_value if side == "buy" else -trade_value
+    delta = _signed_trade_value(trade_value, side)
     return max(same_sector + delta, Decimal(0)) / liquid * Decimal(100)
 
 
@@ -560,7 +577,7 @@ def _margin(
     rate = account.risk_rate
     if rate is None:
         return None, None, "no_rate"
-    notional = quantity * market.instrument.lot_size * market.book.mid
+    notional = order_notional(quantity, market.instrument.lot_size, market.book.mid)
     margin_rub = notional * (rate.long_rate if side == "buy" else rate.short_rate)
     sufficiency = account.margin.sufficiency_after(margin_rub)
     if sufficiency is None:

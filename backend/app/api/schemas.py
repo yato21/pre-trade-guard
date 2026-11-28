@@ -244,7 +244,7 @@ class JournalEventResponse(ContractModel):
     recorded: bool
     session_id: str = Field(alias="sessionId")
     seq: int | None = None
-    # Машинный код, как в остальном API: disabled, duplicate, rejected.
+    # Машинный код, как в остальном API: disabled, duplicate, too_large, failed.
     reason: str | None = None
 
 

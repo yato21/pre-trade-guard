@@ -630,17 +630,35 @@ def test_old_events_without_instance_still_verify(tmp_path: Path) -> None:
     assert all("instance" not in event for event in legacy.read())
 
 
-async def test_write_failure_is_not_reported_as_duplicate(tmp_path: Path) -> None:
-    """Сбой записи отличается от дубля: клиент знает, что шаг стоит повторить."""
-    blocker = tmp_path / "not-a-file"
-    blocker.mkdir()  # каталог вместо файла: запись невозможна
-    app = journal_app(tmp_path)
-    app.state.journal = JournalStore(path=blocker)
+async def test_write_failure_is_not_reported_as_duplicate(tmp_path: Path, monkeypatch) -> None:
+    """Сбой записи отличается от дубля и от слишком большого события."""
+    from app.api.routes import journal_store
 
+    app = journal_app(tmp_path)
+    store = journal_store(app)
+
+    def broken_write(event):  # noqa: ANN001 - подмена записи для проверки исхода
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(store, "_write_line", broken_write)
     response = await post(app, "/v1/journal/events",
                           {"step": "status_seen", "action": "статус заявки"},
                           {"X-Session-Id": "s-1"})
 
-    assert response.status_code == 200
+    assert response.status_code == 200, "сбой журнала не ломает ответ"
     assert response.json()["recorded"] is False
-    assert response.json()["reason"] == "failed", "сбой не должен выглядеть как дубль"
+    assert response.json()["reason"] == "failed", "сбой не должен выглядеть как дубль или переполнение"
+
+
+async def test_too_large_event_is_named_separately(tmp_path: Path, monkeypatch) -> None:
+    """Слишком большое событие — своя причина, а не «повтори»."""
+    from app.journal import store as store_module
+
+    monkeypatch.setattr(store_module, "MAX_EVENT_BYTES", 200)
+    app = journal_app(tmp_path)
+    response = await post(app, "/v1/journal/events",
+                          {"step": "status_seen", "action": "статус заявки просмотрен"},
+                          {"X-Session-Id": "s-1"})
+
+    assert response.status_code == 200
+    assert response.json()["reason"] == "too_large"

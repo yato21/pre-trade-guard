@@ -10,6 +10,7 @@
 #   IsBreakdown - компоненты IS и итог в базисных пунктах и рублях
 #   Side - сторона заявки buy или sell
 #   decompose_is - разложить издержки заявки на компоненты
+#   order_notional - стоимость заявки: лоты, лот, цена
 #   total_cost_rub - итоговые издержки в рублях
 # END_MODULE_MAP
 """Разложение implementation shortfall.
@@ -46,6 +47,17 @@ class IsBreakdown:
     timing_bps: Decimal
     total_bps: Decimal
     total_rub: Decimal
+
+
+# START_CONTRACT: order_notional
+#   PURPOSE: Стоимость заявки: лоты переводятся в бумаги и умножаются на цену. Одна формула на проект.
+#   INPUTS: { quantity: Decimal - лоты, lot_size: Decimal - бумаг в лоте, price: Decimal - цена бумаги }
+#   OUTPUTS: { Decimal - стоимость заявки в рублях }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: order_notional
+def order_notional(quantity: Decimal, lot_size: Decimal, price: Decimal) -> Decimal:
+    """Стоимость заявки: без размера лота рубли расходятся с номиналом в разы."""
+    return quantity * lot_size * price
 
 
 # START_CONTRACT: total_cost_rub
@@ -101,7 +113,7 @@ def decompose_is(
 
     # Стоимость заявки по цене решения: лоты умножаются на бумаг в лоте, иначе база
     # отличается от номинала в размер лота (SBER, GAZP и другие бумаги с лотом больше единицы).
-    notional = quantity * lot_size * mid
+    notional = order_notional(quantity, lot_size, mid)
 
     sign = Decimal(1) if side == "buy" else Decimal(-1)
     delay_bps = sign * BPS * (first_price - mid) / mid
