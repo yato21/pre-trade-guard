@@ -8,6 +8,7 @@
 #
 # START_MODULE_MAP
 #   MCPClient - клиент MCP с одной инициализацией на процесс
+#   call_with_source - вызов инструмента с записью источника
 #   MCPClient.call_tool - вызвать инструмент, вернуть ToolResult и записать источник
 #   MCPClient.sources - журнал фактических вызовов tool, at, cached
 #   ToolResult - данные ответа и признак попадания в кэш
@@ -35,9 +36,9 @@ from __future__ import annotations
 import asyncio
 import json
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Awaitable, Callable, Iterable, Mapping
+from typing import Any, Awaitable, Callable, Mapping
 
 import httpx
 
@@ -138,6 +139,25 @@ class TTLCache:
 #   OUTPUTS: { MCPClient - клиент }
 #   SIDE_EFFECTS: [держит httpx.AsyncClient и кэш в памяти, пишет журнал вызовов]
 # END_CONTRACT: MCPClient
+# START_CONTRACT: call_with_source
+#   PURPOSE: Вызвать инструмент и записать источник: одна запись источника для всех путей проверки.
+#   INPUTS: { client: MCPClient - клиент, tool: str - имя инструмента, arguments: Mapping - аргументы,
+#             sources: list - журнал вызовов снимка }
+#   OUTPUTS: { dict - данные ответа }
+#   SIDE_EFFECTS: [сетевой вызов MCP, дописывает источник]
+# END_CONTRACT: call_with_source
+async def call_with_source(
+    client: "MCPClient",
+    tool: str,
+    arguments: Mapping[str, Any],
+    sources: list[Mapping[str, Any]],
+) -> dict[str, Any]:
+    """Вызвать инструмент и записать источник: форма записи живёт в одном месте."""
+    result = await client.call_tool(tool, dict(arguments))
+    sources.append({"tool": result.tool, "at": result.at, "cached": result.cached})
+    return result.data
+
+
 class MCPClient:
     def __init__(
         self,

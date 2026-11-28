@@ -28,15 +28,22 @@ import asyncio
 import hashlib
 import json
 import os
-import uuid
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from decimal import Decimal
 from typing import Any, Mapping
 
 from pydantic import Field, model_validator
 
-from app.api.schemas import ContractModel, Direction, InstrumentRef, Money, OrderType, format_money
+from app.api.schemas import (
+    ContractModel,
+    Direction,
+    InstrumentRef,
+    Money,
+    OrderType,
+    format_money,
+    validate_price_for_order_type,
+)
 from app.execution.price import validate_limit_price
 from app.market.snapshot import parse_quotation
 from app.mcp.client import MCPError, MCPThrottled, MCPTimeout, MCPUnavailable
@@ -59,10 +66,7 @@ class OrderRequest(ContractModel):
 
     @model_validator(mode="after")
     def _price_matches_order_type(self) -> "OrderRequest":
-        if self.order_type == "limit" and self.price is None:
-            raise ValueError("price обязательна при orderType=limit")
-        if self.order_type != "limit" and self.price is not None:
-            raise ValueError("price запрещена при orderType=market и orderType=bestprice")
+        validate_price_for_order_type(self.order_type, self.price)
         return self
 
     def check_request(self) -> Any:

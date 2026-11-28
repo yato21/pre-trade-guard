@@ -38,7 +38,6 @@ from typing import Any, Mapping
 
 from httpx import ASGITransport, AsyncClient
 
-from app.api.schemas import CheckRequest
 from app.config import REPO_ROOT, Settings
 from app.main import create_app
 from app.mcp.client import MCPClient, ToolResult
