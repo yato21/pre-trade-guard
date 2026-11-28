@@ -324,8 +324,8 @@ def test_prompts_forbid_arithmetic_and_stale_windows() -> None:
     """Инструкции запрещают считать отношения и брать старые окна данных."""
     from app.llm.investigation import INVESTIGATION_PROMPT, WRITER_PROMPT
 
-    assert "Не сравнивай числа" in WRITER_PROMPT
-    assert "в N раз" in WRITER_PROMPT
+    assert "Не считай сам" in WRITER_PROMPT
+    assert "в 2 раза шире" in WRITER_PROMPT
     assert "Окно данных бери вокруг момента проверки" in INVESTIGATION_PROMPT
     assert "прошлые месяцы и годы" in INVESTIGATION_PROMPT
 
@@ -360,3 +360,35 @@ def test_facts_and_template_use_human_tool_names() -> None:
     ])
     assert "инвести" not in template.lower() and "invest_get_" not in template
     assert "новости: записей 2" in template and "свечи: свечей 1" in template
+
+
+def test_investigation_message_contains_derived_numbers() -> None:
+    """Готовые числа посчитаны кодом и переданы писателю: считать самому не нужно."""
+    import asyncio
+
+    from app.llm.investigation import collect_evidence
+
+    payload = {
+        "instrument": {"ticker": "SBER", "lotSize": 10},
+        "order": {"direction": "buy", "quantity": 100, "price": "300.15"},
+        "book": {"bestBid": "300.05", "bestAsk": "300.15", "mid": "300.10"},
+        "execution": {"is": {"feesBps": 1.5, "totalRub": "95.00"}},
+    }
+    llm = FakeLLM(responses=[evidence_response(call("invest_get_news", {"instrumentId": "SBER_TQBR"})),
+                             FakeLLMResponse(content="Текст.", ttft_ms=10.0)])
+
+    asyncio.get_event_loop_policy()
+    asyncio.run(collect_evidence(llm, Executor(), payload, ANOMALIES))
+
+    message = str(llm.recorded_calls()[0]["messages"])
+    assert "Готовые числа" in message and "orderValueRub" in message
+    assert "feesRub" in message
+
+
+def test_writer_prompt_forbids_computed_comparisons() -> None:
+    """Инструкция писателя запрещает вычисленные сравнения с примером."""
+    from app.llm.investigation import WRITER_PROMPT
+
+    assert "Не считай сам" in WRITER_PROMPT
+    assert "в 2 раза шире" in WRITER_PROMPT
+    assert "если такого" in WRITER_PROMPT

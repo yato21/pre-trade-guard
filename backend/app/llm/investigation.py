@@ -52,7 +52,13 @@ from app.llm.catalog import (
     investigation_declarations,
     validate_investigation_call,
 )
-from app.llm.orchestrator import ToolResult, numbers_in_payload, numbers_in_text, project_payload
+from app.llm.orchestrator import (
+    ToolResult,
+    derived_numbers,
+    numbers_in_payload,
+    numbers_in_text,
+    project_payload,
+)
 
 log = structlog.get_logger("llm.investigation")
 
@@ -84,9 +90,10 @@ INVESTIGATION_PROMPT = """Ты собираешь доказательства, 
 WRITER_PROMPT = """Ты объясняешь причину аномалии заявки, опираясь только на доказательства и расчёт.
 
 Правила:
-1. Используй только числа из расчёта и из ответов инструментов, копируя их точно.
-   Не сравнивай числа и не считай отношений: «в N раз», «на M процентов», «во сколько раз выше» —
-   это вычисление, его делать нельзя. Называй сами значения.
+1. Используй только числа из расчёта, из блока готовых чисел и из ответов инструментов, копируя
+   их точно. Не считай сам: ни процентов, ни рублей, ни разницы дней, ни отношений.
+   Запрещены формулировки вида «в 2 раза шире», «на 15% дешевле», «через 12 дней», если такого
+   числа нет в данных: назови сами значения («спред 21.13 б.п. при обычном ходе 7.1 б.п.»).
 2. Утверждай связь с другой бумагой только если её данные есть в доказательствах. Иначе пиши
    как возможную связь, а не как факт.
 3. Три—пять предложений. Только русский язык, тикеры из данных.
@@ -202,6 +209,11 @@ def _analysis_message(
     account_id: str | None = None,
 ) -> str:
     parts = ["Аномалии заявки (JSON):\n" + json.dumps(list(anomalies), ensure_ascii=False)]
+    # Человеческие числа считает код: издержки, комиссия, проскальзывание, сумма заявки. Модели
+    # незачем считать их самой, а значит и незачем отклоняться от данных.
+    derived = derived_numbers(payload)
+    if derived:
+        parts.append("Готовые числа (посчитаны кодом, можно цитировать):\n" + json.dumps(derived, ensure_ascii=False))
     if account_id:
         # Идентификатор счёта модели не показываем: код подставит его в аргументы инструментов.
         # Иначе модель цитирует цифры UUID, и текст справедливо отклоняется проверкой чисел.
@@ -453,7 +465,11 @@ async def run_investigation(
                 model_calls=model_calls, ttft_ms=total_ttft, elapsed_ms=elapsed, reason="empty",
             )
 
-        allowed = numbers_in_payload(payload) | _evidence_numbers(evidence)
+        allowed = (
+            numbers_in_payload(payload)
+            | numbers_in_payload({"derived": derived_numbers(payload)})
+            | _evidence_numbers(evidence)
+        )
         invented = sorted(numbers_in_text(text) - allowed)
         known = _known_tickers(payload, evidence)
         unknown = sorted(
