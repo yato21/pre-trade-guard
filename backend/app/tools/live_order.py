@@ -9,7 +9,6 @@
 #   TICKER - бумага живого прогона
 #   CLASS_CODE - класс бумаги
 #   DEFAULT_OUTPUT - путь артефакта по умолчанию
-#   BACKEND_ROOT - корень бэкенда для путей
 #   build_artifact - собрать артефакт живой заявки без секретов
 #   run - прогон через ASGI и запись результата
 #   main - CLI с ключом идемпотентности и путём артефакта
@@ -33,13 +32,12 @@ from typing import Any, Mapping
 
 from httpx import ASGITransport, AsyncClient
 
-from app.config import REPO_ROOT, Settings
+from app.config import BACKEND_ROOT, REPO_ROOT, Settings
 from app.main import create_app
 from app.mcp.client import MCPClient
 from app.orders.send import OrderSender
 from app.service.check_service import CheckService
 
-BACKEND_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUTPUT = BACKEND_ROOT / "artifacts" / "live-order-c002.json"
 TICKER = "RNFT"
 CLASS_CODE = "TQBR"

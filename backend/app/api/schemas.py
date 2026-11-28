@@ -30,6 +30,7 @@
 #   InvestigationFact - доказательство расследования с аргументами и описанием
 #   InvestigationResponse - ответ расследования: аномалии, факты, текст и деградация
 #   CheckResponse - полный ответ контракта
+#   validate_price_for_order_type - правило цены для проверки и отправки
 #   AnomalyRecord - аномалия заявки: вид, важность, значения и окно
 #   DividendRecord - ближайший дивиденд фактами: даты, сумма, доходность, дни
 #   JournalEventRequest - событие журнала от клиента
@@ -80,6 +81,21 @@ class ContractModel(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid", populate_by_name=True)
 
 
+# START_CONTRACT: validate_price_for_order_type
+#   PURPOSE: Одно правило цены для проверки и отправки: лимит требует цену, остальные запрещают.
+#   INPUTS: { order_type: str - тип заявки, price: str | None - цена }
+#   OUTPUTS: { None - правило соблюдено }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: validate_price_for_order_type
+def validate_price_for_order_type(order_type: str, price: str | None) -> None:
+    """Лимит требует цену, маркет и бестпрайс её запрещают: правило живёт в одном месте."""
+    if order_type == "limit":
+        if price is None:
+            raise ValueError("price обязательна при orderType=limit")
+    elif price is not None:
+        raise ValueError("price запрещена при orderType=market и orderType=bestprice")
+
+
 # START_CONTRACT: InstrumentRef
 #   PURPOSE: Описать инструмент ровно одним способом: пара ticker/classCode либо instrumentUid.
 #   INPUTS: { ticker: str | None, class_code: str | None, instrument_uid: str | None }
@@ -123,11 +139,7 @@ class CheckRequest(ContractModel):
 
     @model_validator(mode="after")
     def _price_matches_order_type(self) -> "CheckRequest":
-        if self.order_type == "limit":
-            if self.price is None:
-                raise ValueError("price обязательна при orderType=limit")
-        elif self.price is not None:
-            raise ValueError("price запрещена при orderType=market и orderType=bestprice")
+        validate_price_for_order_type(self.order_type, self.price)
         return self
 
 

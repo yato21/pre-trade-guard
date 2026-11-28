@@ -32,7 +32,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from typing import Any, Awaitable, Callable, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 from app.account.snapshot import (
     AccountError,
@@ -63,7 +63,6 @@ from app.api.schemas import (
 )
 from app.checks.anomalies import detect_anomalies
 from app.checks.flags import (
-    FlagData,
     build_flags,
     concentration_flag,
     costs_flag,
@@ -73,14 +72,14 @@ from app.checks.flags import (
 )
 from app.checks.thresholds import Thresholds
 from app.execution.alternatives import WARNING_UPPER_BOUND, Alternative, build_alternative
-from app.execution.book import ExecutionError, WalkResult, walk_the_book
+from app.execution.book import ExecutionError, walk_the_book
 from app.llm.investigation import (
     INVESTIGATION_TIMEOUT_SECONDS,
     InvestigationResult,
     run_investigation,
 )
 from app.llm.orchestrator import NarrativeResult, ToolResult, run_narrative
-from app.execution.is_cost import IsBreakdown, decompose_is
+from app.execution.is_cost import decompose_is
 from app.execution.price import validate_limit_price
 from app.market.snapshot import (
     MarketError,
@@ -89,10 +88,9 @@ from app.market.snapshot import (
     build_snapshot,
     load_instrument_static,
 )
-from app.mcp.client import MCPClient, MCPError, MCPTimeout, MCPUnavailable
+from app.mcp.client import MCPClient, MCPError, call_with_source, MCPTimeout, MCPUnavailable
 from app.service.errors import (
     AccountMissing,
-    InternalFailure,
     InstrumentMissing,
     McpDown,
     McpTimedOut,
@@ -302,9 +300,7 @@ class CheckService:
     async def _call(
         self, tool: str, arguments: Mapping[str, Any], sources: list[Mapping[str, Any]]
     ) -> dict[str, Any]:
-        result = await self.client.call_tool(tool, dict(arguments))
-        sources.append({"tool": result.tool, "at": result.at, "cached": result.cached})
-        return result.data
+        return await call_with_source(self.client, tool, arguments, sources)
 
 
 # START_CONTRACT: to_response

@@ -6,7 +6,6 @@
 # END_MODULE_CONTRACT
 #
 # START_MODULE_MAP
-#   BACKEND_ROOT - каталог backend
 #   DEFAULT_FIXTURES - каталог записанных ответов MCP
 #   DEFAULT_OUTPUT - артефакт прогона по умолчанию
 #   FixtureClient - клиент на записанных ответах
@@ -34,12 +33,11 @@ from typing import Any, Mapping
 
 from httpx import ASGITransport, AsyncClient
 
-from app.config import REPO_ROOT, Settings
+from app.config import BACKEND_ROOT, REPO_ROOT, Settings
 from app.main import create_app
 from app.mcp.client import MCPClient, ToolResult
 from app.service.check_service import CheckService
 
-BACKEND_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_FIXTURES = BACKEND_ROOT / "tests" / "fixtures"
 DEFAULT_OUTPUT = BACKEND_ROOT / "artifacts" / "live-sber-c001.json"
 

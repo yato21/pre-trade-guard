@@ -45,8 +45,8 @@ from decimal import Decimal
 from typing import Any, Iterable, Mapping, Sequence
 
 from app.checks.thresholds import DEFAULT_SECTOR_LOOKUP_LIMIT
-from app.market.snapshot import MarketError, UnsupportedInstrumentClass, parse_quotation
-from app.mcp.client import MCPError
+from app.market.snapshot import MarketError, parse_quotation
+from app.mcp.client import MCPError, call_with_source
 
 ZERO = Decimal(0)
 QUALIFIED_CATEGORIES = {
@@ -673,7 +673,7 @@ async def _call(
     required: bool = True,
 ) -> dict[str, Any]:
     try:
-        result = await client.call_tool(tool, dict(arguments))
+        return await call_with_source(client, tool, arguments, sources)
     except MCPError:
         if required:
             raise
@@ -684,8 +684,6 @@ async def _call(
         if required:
             raise AccountError(f"{tool}: {error}") from error
         return {}
-    sources.append({"tool": result.tool, "at": result.at, "cached": result.cached})
-    return result.data
 
 
 def _parse_date(value: Any) -> date | None:
