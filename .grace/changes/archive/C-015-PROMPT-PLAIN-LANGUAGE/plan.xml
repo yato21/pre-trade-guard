@@ -1,0 +1,187 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-015-PROMPT-PLAIN-LANGUAGE>
+    <IntentSummary>
+      Переписать инструкцию нарратива под читателя без биржевого словаря: простыми словами, затем
+      рубли, затем проценты; код отдаёт модели готовые человеческие числа; инструменты в нарративе
+      становятся opt-in и по умолчанию не передаются; один пример стиля; замер до и после на
+      двадцати записанных заявках, ADR-0018 и доказательство.
+    </IntentSummary>
+
+    <BaselineAssertions>
+      <MustExist>
+        <Value>.grace/changes/active/C-015-PROMPT-PLAIN-LANGUAGE/spec.xml</Value>
+        <Value>.grace/changes/active/C-015-PROMPT-PLAIN-LANGUAGE/design-context.xml</Value>
+        <Value>backend/app/llm/orchestrator.py</Value>
+        <Value>backend/app/llm/catalog.py</Value>
+        <Value>backend/tests/test_llm_orchestrator.py</Value>
+        <Value>backend/app/tools/bench_latency.py</Value>
+        <Value>docs/state.md</Value>
+      </MustExist>
+      <MustContain>
+        <File>backend/app/llm/orchestrator.py</File>
+        <Text>SYSTEM_PROMPT</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/llm/orchestrator.py</File>
+        <Text>project_payload</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/tests/test_llm_orchestrator.py</File>
+        <Text>run_narrative</Text>
+      </MustContain>
+    </BaselineAssertions>
+
+    <TargetAssertions>
+      <MustVerify>
+        <Module>M-LLM-ORCHESTRATOR</Module>
+      </MustVerify>
+      <MustExist>
+        <Value>backend/app/tools/prompt_bench.py</Value>
+        <Value>backend/artifacts/prompt-bench-c015.json</Value>
+        <Value>docs/decisions/0018-narrative-prompt.md</Value>
+        <Value>docs/evidence/C-015.md</Value>
+      </MustExist>
+      <MustContain>
+        <File>backend/app/llm/orchestrator.py</File>
+        <Text>spreadRub</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/llm/orchestrator.py</File>
+        <Text>простыми словами</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/llm/orchestrator.py</File>
+        <Text>derived</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/llm/orchestrator.py</File>
+        <Text>tools_enabled</Text>
+      </MustContain>
+      <MustNotContain>
+        <File>backend/app/llm/orchestrator.py</File>
+        <Text>Если нужных данных не хватает, вызови доступный инструмент</Text>
+      </MustNotContain>
+      <MustContain>
+        <File>docs/decisions/0018-narrative-prompt.md</File>
+        <Text>рубл</Text>
+      </MustContain>
+      <MustContain>
+        <File>docs/evidence/C-015.md</File>
+        <Text>замер</Text>
+      </MustContain>
+      <MustPassCommand>
+        <Command budgetSeconds="900">cd backend &amp;&amp; pytest -q</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="600">cd frontend &amp;&amp; npx vitest run</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+
+    <DurableScope>
+      <VerificationAnchors>
+        <V-M-LLM-ORCHESTRATOR />
+      </VerificationAnchors>
+    </DurableScope>
+
+    <ObservedWriteScope>
+      <File>backend/app/llm/orchestrator.py</File>
+      <File>backend/tests/test_llm_orchestrator.py</File>
+      <File>backend/app/tools/prompt_bench.py</File>
+      <File>backend/artifacts/prompt-bench-c015.json</File>
+      <File>docs/decisions/0018-narrative-prompt.md</File>
+      <File>docs/evidence/C-015.md</File>
+      <File>docs/state.md</File>
+      <File>docs/roadmap.md</File>
+      <File>docs/board.md</File>
+      <File>.grace/verification/main.xml</File>
+      <File>.grace/verification/index.xml</File>
+    </ObservedWriteScope>
+
+    <ImplementationPlan>
+      <T-001>
+        <Title>
+          Инструкция под читателя без словаря и производные человеческие числа: простыми словами,
+          рубли, проценты с расшифровкой, вырожденные значения, отсутствие данных, один пример стиля
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Инструкция содержит порядок «простыми словами → рубли → проценты», запрет латиницы вне
+            тикеров и внутренних идентификаторов, правило про вырожденные значения, правило про
+            отсутствие данных и один короткий пример стиля.
+          </Criterion>
+          <Criterion>
+            Блок производных чисел (разница цен в рублях, сумма заявки, доля издержек) считается
+            кодом в нарративном пути, попадает в сообщение модели и проходит проверку чисел.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_llm_orchestrator.py</Command>
+        </Verification>
+      </T-001>
+
+      <T-002>
+        <Title>
+          Инструменты в нарративе opt-in: по умолчанию объявления не передаются и правила про вызов
+          нет; при явном списке правило и объявления возвращаются, цикл остаётся покрытым тестами
+        </Title>
+        <DependsOn>T-001</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Без явного списка инструментов запрос к модели не содержит объявлений, а инструкция — не
+            содержит правила про вызов инструмента.
+          </Criterion>
+          <Criterion>
+            При явном списке объявления передаются, правило появляется, и прежние тесты цикла
+            вызовов проходят.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_llm_orchestrator.py</Command>
+        </Verification>
+      </T-002>
+
+      <T-003>
+        <Title>
+          Замер до и после на двадцати записанных заявках: инструмент считает язык, идентификаторы,
+          вырожденные значения, рублёвую сумму, выдуманные числа и длину, артефакт с двумя прогонами
+        </Title>
+        <DependsOn>T-001, T-002</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Инструмент детерминированно прогоняет двадцать заявок и пишет артефакт с метриками по
+            каждому тексту и сводкой.
+          </Criterion>
+          <Criterion>
+            В доказательстве зафиксированы числа до и после и вывод: тексты без латиницы вне тикеров
+            и без внутренних идентификаторов — не меньше девяноста процентов, выдуманных чисел нет.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_llm_orchestrator.py</Command>
+        </Verification>
+      </T-003>
+
+      <T-004>
+        <Title>
+          ADR-0018 о языке и режиме инструментов, доказательство C-015, запись верификации, состояние
+          и доска
+        </Title>
+        <DependsOn>T-003</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            ADR-0018 фиксирует: инструменты в нарративе opt-in, числа для человеческих формулировок
+            считает код, язык текста простой с рублями.
+          </Criterion>
+          <Criterion>
+            Запись верификации нарратива дополнена сценариями языка и режима инструментов;
+            доказательство и состояние отражают замер.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q</Command>
+        </Verification>
+      </T-004>
+    </ImplementationPlan>
+  </C-015-PROMPT-PLAIN-LANGUAGE>
+</GraceChangePlan>

@@ -14,7 +14,12 @@
 #   ToolExecutor - тип исполнителя инструмента, передаваемого в цикл
 #   MAX_MODEL_CALLS - предел обращений к модели за один текст
 #   MAX_TOOL_CALLS_PER_CALL - предел вызовов инструментов в одном ответе модели
-#   SYSTEM_PROMPT - системная инструкция оркестратора
+#   SYSTEM_PROMPT - системная инструкция оркестратора для читателя без словаря
+#   TOOLS_RULE - правило про вызов инструментов, добавляемое только при включённых инструментах
+#   STYLE_EXAMPLE - пример стиля, а не шаблон ответа
+#   BPS - базисный пункт как отношение для перевода издержек в рубли
+#   derived_numbers - человеческие числа от кода: разница цен, сумма заявки, издержки, комиссия, проскальзывание
+#   tools_enabled - инструменты в нарративе opt-in
 #   NUMBER_PATTERN - шаблон числа в тексте для сверки с расчётом
 #   META_KEYS - метаполя ответа, чьи цифры не считаются числами расчёта (включая имена инструментов)
 #   MODEL_PAYLOAD_DROP - служебные поля ответа, которые модели не нужны
@@ -36,6 +41,7 @@ from __future__ import annotations
 
 import json
 from copy import deepcopy
+from decimal import Decimal, InvalidOperation
 import re
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -56,15 +62,37 @@ MAX_MODEL_CALLS = 3
 MAX_TOOL_CALLS_PER_CALL = 8
 
 SYSTEM_PROMPT = (
-    "Ты объясняешь клиенту брокера последствия уже посчитанной заявки.\n"
+    "Ты — помощник брокерского приложения. Объясняешь клиенту последствия уже посчитанной заявки.\n"
     "Правила, которые нельзя нарушать:\n"
-    "1. Все числа уже посчитаны кодом и переданы тебе. Не считай ничего сам: ни проценты, ни рубли,\n"
-    "   ни базисные пункты, ни доли. Используй только те числа, которые есть в переданных данных.\n"
-    "2. Если нужных данных не хватает, вызови доступный инструмент из списка. Если инструмент вернул\n"
-    "   ошибку, не вызывай его повторно с теми же аргументами: объясни текстом то, что известно.\n"
-    "3. Пиши по-русски, три-четыре предложения, без советов и оценок: только последствия заявки.\n"
-    "4. Не предлагай купить, продать, подождать или изменить заявку.\n"
+    "1. Числа бери только из данных расчёта. Не считай сам ни проценты, ни рубли, ни базисные пункты,\n"
+    "   не округляй и не пересчитывай одну величину в другую.\n"
+    "2. Пиши простыми словами: сначала что произойдёт с заявкой, затем сумма в рублях, затем проценты.\n"
+    "   Денежные суммы бери только из блока derived (стоимость заявки, издержки, комиссия,\n"
+    "   проскальзывание, разница лучших цен); других сумм не называй вовсе. Если сумма помечена\n"
+    "   как оценка (маркет-заявка без цены), так и скажи. Базисные пункты — уточнение после рублей,\n"
+    "   с расшифровкой один раз (один базисный пункт — сотая доля процента).\n"
+    "3. Пиши по-русски. Латиницей — только тикеры бумаг. Не называй имена полей и внутренние\n"
+    "   идентификаторы: бумагу называй тикером, цену — «руб.» или «₽», издержки — «руб.» или «б.п.».\n"
+    "4. Если значение вырожденное (доля больше 100%, очередь в тысячи лотов при малой заявке),\n"
+    "   скажи прямо, что данные портфеля или песочницы не отражают типичную ситуацию.\n"
+    "5. Если данных для вывода не хватает, скажи, чего не хватает и что осталось не проверенным.\n"
+    "6. Три-четыре предложения, без списков, заголовков и разметки.\n"
+    "7. Никаких советов, прогнозов и оценок вероятности: только последствия заявки.\n"
+    "8. Упомяни, что это расчёт на момент проверки.\n"
     "Ответ — только текст, без разметки и без списка использованных чисел."
+)
+
+# Правило про инструменты добавляется только когда инструменты действительно переданы.
+TOOLS_RULE = (
+    "\n9. Если нужных данных не хватает и у тебя есть инструменты, вызови подходящий из списка.\n"
+    "   Если инструмент вернул ошибку, не вызывай его повторно с теми же аргументами.\n"
+)
+
+STYLE_EXAMPLE = (
+    "\nПример стиля (не шаблон, а образец тона):\n"
+    "«Заявка на покупку 10 лотов SBER по 286,00 ₽ встанет в очередь: перед вами 40 лотов. "
+    "Разница между лучшей ценой покупки и продажи — 1 копейка, поэтому исполнение по рынку "
+    "обойдётся примерно в 1 500 ₽ (0,5% суммы заявки). Это расчёт на момент проверки.»\n"
 )
 
 # Числа в тексте и в расчёте сравниваются в нормализованном виде: «1 234,50» и «1234.5» — одно число.
@@ -218,6 +246,90 @@ def project_payload(payload: Mapping[str, Any]) -> dict[str, Any]:
     return projected
 
 
+# Базисный пункт как отношение: издержки в б.п. переводятся в рубли кодом, а не моделью.
+BPS = Decimal(10000)
+
+
+def _decimal(value: Any) -> Decimal | None:
+    """Разобрать денежное значение из ответа проверки: строка с точкой или запятой."""
+    if value is None or value == "":
+        return None
+    try:
+        return Decimal(str(value).replace(",", ".").replace(" ", ""))
+    except (InvalidOperation, ValueError):
+        return None
+
+
+# START_CONTRACT: derived_numbers
+#   PURPOSE: Посчитать человеческие числа, которые модель только цитирует: разницу лучших цен в
+#     рублях, сумму заявки и долю издержек от суммы. Арифметику делает код, а не модель.
+#   INPUTS: { payload: Mapping - ответ проверки }
+#   OUTPUTS: { dict - производные числа в виде строк или процентов }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: derived_numbers
+def derived_numbers(payload: Mapping[str, Any]) -> dict[str, Any]:
+    book = payload.get("book") if isinstance(payload.get("book"), Mapping) else {}
+    order = payload.get("order") if isinstance(payload.get("order"), Mapping) else {}
+    instrument = payload.get("instrument") if isinstance(payload.get("instrument"), Mapping) else {}
+    execution = payload.get("execution") if isinstance(payload.get("execution"), Mapping) else {}
+    is_block = execution.get("is") if isinstance(execution.get("is"), Mapping) else {}
+    as_is = execution.get("asIs") if isinstance(execution.get("asIs"), Mapping) else {}
+
+    derived: dict[str, Any] = {}
+    best_bid = _decimal(book.get("bestBid"))
+    best_ask = _decimal(book.get("bestAsk"))
+    if best_bid is not None and best_ask is not None and best_ask > best_bid:
+        spread = best_ask - best_bid
+        derived["spreadRub"] = str(spread.quantize(Decimal("0.0001")).normalize())
+        if spread >= 1:
+            derived["spreadRubText"] = f"{spread.quantize(Decimal('0.01'))} ₽"
+        else:
+            derived["spreadRubText"] = f"{(spread * 100).quantize(Decimal('0.1'))} коп."
+
+    lot_size = _decimal(instrument.get("lotSize"))
+    # Цена заявки; для маркет-заявки цены нет — берём цену исполнения из расчёта, затем середину.
+    price = _decimal(order.get("price")) or _decimal(as_is.get("vwap")) or _decimal(book.get("mid"))
+    quantity = order.get("quantity")
+    order_value: Decimal | None = None
+    if lot_size is not None and price is not None and isinstance(quantity, int):
+        order_value = (Decimal(quantity) * lot_size * price).quantize(Decimal("0.01"))
+        derived["orderValueRub"] = str(order_value)
+        derived["orderValueRubText"] = f"{order_value} ₽"
+        if not order.get("price"):
+            # У маркет-заявки цены нет: сумма — оценка по цене исполнения.
+            derived["orderValueIsEstimate"] = True
+
+    total_rub = _decimal(is_block.get("totalRub"))
+    if total_rub is not None:
+        derived["costRub"] = str(total_rub.quantize(Decimal("0.01")))
+        derived["costRubText"] = f"{total_rub.quantize(Decimal('0.01'))} ₽"
+        if order_value and order_value > 0:
+            share = total_rub / order_value * Decimal(100)
+            derived["costSharePercent"] = str(share.quantize(Decimal("0.01")))
+    # Комиссия и проскальзывание отдельно: модель называет их чаще, чем общую сумму издержек.
+    fees_bps = _decimal(is_block.get("feesBps"))
+    if fees_bps is not None and order_value and order_value > 0:
+        fees = (fees_bps / BPS * order_value).quantize(Decimal("0.01"))
+        derived["feesRub"] = str(fees)
+        derived["feesRubText"] = f"{fees} ₽"
+    slippage_bps = _decimal(as_is.get("slippageBps"))
+    if slippage_bps is not None and order_value and order_value > 0:
+        slippage = (slippage_bps / BPS * order_value).quantize(Decimal("0.01"))
+        derived["slippageRub"] = str(slippage)
+        derived["slippageRubText"] = f"{slippage} ₽"
+    return derived
+
+
+# START_CONTRACT: tools_enabled
+#   PURPOSE: Инструменты в нарративе — opt-in: без явного списка они не передаются модели.
+#   INPUTS: { available_tools: Sequence[str] | None - имена разрешённых инструментов }
+#   OUTPUTS: { bool - переданы ли инструменты }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: tools_enabled
+def tools_enabled(available_tools: Sequence[str] | None) -> bool:
+    return bool(available_tools)
+
+
 def _order_message(payload: Mapping[str, Any]) -> dict[str, Any]:
     return {
         "role": "user",
@@ -258,16 +370,23 @@ async def run_narrative(
     allowed_numbers = numbers_in_payload(payload)
     # Модель видит проекцию без повторов; проверка чисел и шаблон работают по полному ответу.
     model_payload = project_payload(payload)
-    tools = catalog_declarations()
-    if available_tools is not None:
+    # Человеческие числа считает код: модель их цитирует, а не пересчитывает.
+    derived = derived_numbers(payload)
+    if derived:
+        model_payload["derived"] = derived
+        allowed_numbers = allowed_numbers | numbers_in_payload({"derived": derived})
+    tools: list[dict[str, Any]] = []
+    if tools_enabled(available_tools):
+        names = set(available_tools or ())
         tools = [
             declaration
-            for declaration in tools
-            if declaration["function"]["name"] in set(available_tools)
+            for declaration in catalog_declarations()
+            if declaration["function"]["name"] in names
         ]
+    system_prompt = SYSTEM_PROMPT + (TOOLS_RULE if tools else "") + STYLE_EXAMPLE
 
     messages: list[dict[str, Any]] = [
-        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "system", "content": system_prompt},
         _order_message(model_payload),
     ]
     executed: set[str] = set()
