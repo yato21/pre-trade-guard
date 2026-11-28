@@ -8,6 +8,7 @@
 # START_MODULE_MAP
 #   CSV_COLUMNS - колонки выгрузки по порядку
 #   JOURNAL_CSV_DELIMITER - разделитель CSV для русского Excel
+#   FORMULA_PREFIXES - начала ячейки, которые Excel считает формулой
 #   params_to_text - плоские параметры в одну ячейку
 #   guard_cell - обезвредить ячейку, которая начинается с формулы
 #   to_csv - выгрузить события таблицей
