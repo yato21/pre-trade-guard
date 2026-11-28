@@ -433,3 +433,13 @@ def test_investigation_catalog_matches_sandbox_schema() -> None:
             mismatches.append(f"{spec.name}: required расходится со схемой")
 
     assert not mismatches, "каталог расходится со схемой песочницы: " + "; ".join(mismatches)
+
+
+def test_summary_counts_records_instead_of_listing_fields() -> None:
+    """Список сделок описывается количеством, а не именами полей."""
+    from app.llm.investigation import _summary
+
+    summary = _summary("invest_get_last_trades", {"priceCurrency": "rub", "trades": [1, 2, 3]})
+
+    assert summary == "последние сделки: записей 3"
+    assert "поля" not in summary

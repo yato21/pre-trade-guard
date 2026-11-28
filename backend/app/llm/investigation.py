@@ -192,6 +192,11 @@ def _summary(tool: str, data: Any) -> str:
             bids = len(data.get("bids") or [])
             asks = len(data.get("asks") or [])
             return f"{label}: уровней покупки {bids}, продажи {asks}"
+        # Если в ответе есть список записей (сделки, события, бумаги) — называем их количество,
+        # а не имена полей: клиенту важно, сколько данных пришло, а не как они названы.
+        for key, value in data.items():
+            if isinstance(value, list) and value:
+                return f"{label}: записей {len(value)}"
         keys = sorted(data)[:4]
         return f"{label}: поля {', '.join(keys)}"
     if isinstance(data, list):
