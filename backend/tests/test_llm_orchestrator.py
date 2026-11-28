@@ -396,13 +396,13 @@ def test_thousands_grouping_is_not_read_as_decimal() -> None:
 
 def test_parse_timeout_survives_garbage() -> None:
     """Опечатка в LLM_TIMEOUT не должна ронять запрос: значение по умолчанию."""
-    from app.llm.client import DEFAULT_TIMEOUT_SECONDS, parse_timeout
+    from app.llm.client import DEFAULT_LLM_TIMEOUT_SECONDS, parse_timeout
 
     assert parse_timeout("7.5") == 7.5
-    assert parse_timeout("пять") == DEFAULT_TIMEOUT_SECONDS
-    assert parse_timeout("") == DEFAULT_TIMEOUT_SECONDS
-    assert parse_timeout(None) == DEFAULT_TIMEOUT_SECONDS
-    assert parse_timeout("-1") == DEFAULT_TIMEOUT_SECONDS
+    assert parse_timeout("пять") == DEFAULT_LLM_TIMEOUT_SECONDS
+    assert parse_timeout("") == DEFAULT_LLM_TIMEOUT_SECONDS
+    assert parse_timeout(None) == DEFAULT_LLM_TIMEOUT_SECONDS
+    assert parse_timeout("-1") == DEFAULT_LLM_TIMEOUT_SECONDS
 
 
 # ── Проекция payload для модели: без повторов, без потери чисел, без внутренних имён ──

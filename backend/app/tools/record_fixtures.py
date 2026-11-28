@@ -7,7 +7,6 @@
 # END_MODULE_CONTRACT
 #
 # START_MODULE_MAP
-#   BACKEND_ROOT - каталог backend
 #   DEFAULT_FIXTURES - каталог записанных ответов MCP
 #   RecordingClient - клиент, запоминающий ответы по имени инструмента
 #   record - записать ответы для набора заявок
@@ -29,11 +28,10 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from app.api.schemas import CheckRequest
-from app.config import REPO_ROOT, Settings
+from app.config import BACKEND_ROOT, REPO_ROOT, Settings
 from app.mcp.client import MCPClient, ToolResult
 from app.service.check_service import CheckService
 
-BACKEND_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_FIXTURES = BACKEND_ROOT / "tests" / "fixtures"
 
 

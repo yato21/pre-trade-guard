@@ -424,7 +424,7 @@ async def test_narrative_survives_broken_timeout_setting(app_with, monkeypatch) 
     (иначе привязка логгера ломает тесты перехвата логов в соседнем файле).
     """
     from app.api import routes
-    from app.llm.client import DEFAULT_TIMEOUT_SECONDS
+    from app.llm.client import DEFAULT_LLM_TIMEOUT_SECONDS
 
     seen: dict[str, Any] = {}
 
@@ -443,7 +443,7 @@ async def test_narrative_survives_broken_timeout_setting(app_with, monkeypatch) 
 
     assert response.status_code == 200, response.text
     assert response.json()["degraded"] is True
-    assert seen["timeout_seconds"] == DEFAULT_TIMEOUT_SECONDS, "опечатка даёт значение по умолчанию"
+    assert seen["timeout_seconds"] == DEFAULT_LLM_TIMEOUT_SECONDS, "опечатка даёт значение по умолчанию"
 
 
 # ── C-014 T-006: расследование аномалии ──

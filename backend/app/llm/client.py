@@ -24,7 +24,7 @@
 #   REASONING_OFF - просьба «без рассуждений» в виде OpenRouter
 #   DEEPSEEK_THINKING_OFF - та же просьба в виде родного API DeepSeek
 #   provider_reasoning_off - подобрать параметр отключения рассуждений по адресу
-#   DEFAULT_TIMEOUT_SECONDS - таймаут вызова по умолчанию
+#   DEFAULT_LLM_TIMEOUT_SECONDS - таймаут вызова модели по умолчанию
 #   LLMClient - асинхронный клиент chat/completions с поддержкой инструментов
 #   create_llm_client - клиент с явными параметрами или из окружения
 #   log - логгер адаптера: создание клиента и каждый отказ
@@ -54,7 +54,7 @@ import structlog
 
 log = structlog.get_logger("llm")
 
-DEFAULT_TIMEOUT_SECONDS = 5.0
+DEFAULT_LLM_TIMEOUT_SECONDS = 5.0
 
 # Ключи запроса, которые вызывающий не вправе переопределять через options:
 # иначе можно подменить модель, историю или отключить разбор ответа.
@@ -158,12 +158,12 @@ def parse_timeout(value: str | None) -> float:
     превращать отказ модели в 500, потому что по спеке любой сбой даёт шаблон.
     """
     if not value:
-        return DEFAULT_TIMEOUT_SECONDS
+        return DEFAULT_LLM_TIMEOUT_SECONDS
     try:
         timeout = float(value)
     except ValueError:
-        return DEFAULT_TIMEOUT_SECONDS
-    return timeout if timeout > 0 else DEFAULT_TIMEOUT_SECONDS
+        return DEFAULT_LLM_TIMEOUT_SECONDS
+    return timeout if timeout > 0 else DEFAULT_LLM_TIMEOUT_SECONDS
 
 
 def _config_from_env() -> tuple[str | None, str | None, float, str | None]:
@@ -190,7 +190,7 @@ class LLMClient:
         self,
         base_url: str,
         model: str,
-        timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+        timeout_seconds: float = DEFAULT_LLM_TIMEOUT_SECONDS,
         api_key: str | None = None,
     ) -> None:
         if not base_url:
