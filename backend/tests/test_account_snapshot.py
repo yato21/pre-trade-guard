@@ -9,7 +9,6 @@ from typing import Any, Mapping
 import pytest
 
 from app.account.snapshot import (
-    share_positions,
     AccountError,
     build_account_snapshot,
     days_until,
@@ -259,9 +258,9 @@ async def test_build_account_snapshot_collects_everything() -> None:
     assert snapshot.profile.qual_status == "QUAL_STATUS_QUALIFIED"
     assert snapshot.warnings == ()
     # Сектор позиции собран справочной цепочкой, а денежная позиция в бумажные не попала.
-    assert snapshot.position_sectors.get("uid-1") == "financial"
+    # 10 бумаг по цене позиции 300.10 — итог по сектору financial.
+    assert snapshot.sector_totals.get("financial") == Decimal("3001.0")
     assert snapshot.sectors_complete is True
-    assert "uid-cash" not in snapshot.position_sectors
 
 
 async def test_missing_risk_category_produces_warning() -> None:
@@ -363,14 +362,14 @@ async def test_no_new_mcp_calls_for_dividends() -> None:
 
 def test_money_position_is_not_a_share() -> None:
     """Денежная позиция не считается бумажной: брокер тип инструмента не отдаёт."""
-    from app.account.snapshot import is_money_position
+    from app.account.snapshot import _is_money_position, _share_positions
 
     portfolio = parse_portfolio(portfolio_payload(), account_id="acc-1")
-    shares = share_positions(portfolio)
+    shares = _share_positions(portfolio)
 
-    assert is_money_position("RUB000UTSTOM", "CETS") is True
-    assert is_money_position("RUB", "CURRENCY") is True
-    assert is_money_position("SBER", "TQBR") is False
+    assert _is_money_position("RUB000UTSTOM", "CETS") is True
+    assert _is_money_position("RUB", "CURRENCY") is True
+    assert _is_money_position("SBER", "TQBR") is False
     assert [position.instrument_uid for position in shares] == ["uid-1"]
 
 
@@ -380,7 +379,7 @@ async def test_sector_limit_stops_lookups() -> None:
 
     snapshot = await build(client, sector_lookup_limit=0)
 
-    assert snapshot.position_sectors == {}
+    assert snapshot.sector_totals == {}
     assert snapshot.sectors_complete is False
     assert not any(name == "invest_get_share" for name, _ in client.calls)
 
@@ -393,5 +392,5 @@ async def test_sector_lookup_marks_incomplete_when_position_sector_missing() -> 
 
     snapshot = await build(client)
 
-    assert snapshot.position_sectors == {}
+    assert snapshot.sector_totals == {}
     assert snapshot.sectors_complete is False

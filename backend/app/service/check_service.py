@@ -42,7 +42,6 @@ from app.account.snapshot import (
     days_until,
     nearest_dividend,
     parse_profile,
-    share_positions,
 )
 from app.api.schemas import (
     Alternative as AlternativeModel,
@@ -402,8 +401,8 @@ def to_response(
     else:
         all_warnings.append(WARNING_UPPER_BOUND)
     share_before, share_after, sector_after = _concentration(quantity, market, account)
-    if sector_after is None and share_positions(account.portfolio):
-        # Предупреждаем только когда есть что суммировать: без бумажных позиций сектор не при чём.
+    if sector_after is None and not account.sectors_complete:
+        # Предупреждаем, только когда суммировать было что: пустой портфель — не ошибка.
         all_warnings.append("Доля сектора не рассчитана: секторы бумажных позиций не получены.")
     margin_rub, sufficiency, margin_reason = _margin(quantity, market, account, side)
     event_days = days_until(
@@ -549,10 +548,8 @@ def _sector_share(
     """Доля сектора: бумажные позиции того же сектора плюс стоимость заявки."""
     if not account.sector or not account.sectors_complete:
         return None
-    same_sector = Decimal(0)
-    for position in share_positions(account.portfolio):
-        if account.position_sectors.get(position.instrument_uid) == account.sector:
-            same_sector += position.value
+    # Суммы по секторам считает снимок счёта; здесь только арифметика доли.
+    same_sector = account.sector_totals.get(account.sector, Decimal(0))
     return (same_sector + trade_value) / liquid * Decimal(100)
 
 
