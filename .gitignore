@@ -36,3 +36,7 @@ backend/artifacts/orders-idempotency.json
 
 # локальные артефакты Chromium
 .tmp-ui/
+
+# рантайм-журнал действий: git хранилищем не является (ADR-0013)
+backend/artifacts/journal.jsonl
+backend/artifacts/journal.jsonl.*

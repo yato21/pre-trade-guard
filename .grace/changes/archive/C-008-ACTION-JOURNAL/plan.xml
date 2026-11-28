@@ -1,0 +1,272 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-008-ACTION-JOURNAL>
+    <IntentSummary>
+      Append-only журнал действий в JSONL: сессия, шаг, параметры до и после, время, действие.
+      Сервер пишет проверку и отправку заявки, интерфейс — выбор альтернативы и просмотр статуса.
+      Экспорт в CSV открывается таблицей, сводка показывает направление по изменению решения.
+      Персональных данных нет.
+    </IntentSummary>
+
+    <BaselineAssertions>
+      <MustExist>
+        <Value>.grace/changes/active/C-008-ACTION-JOURNAL/spec.xml</Value>
+        <Value>.grace/changes/active/C-008-ACTION-JOURNAL/design-context.xml</Value>
+        <Value>backend/app/api/routes.py</Value>
+        <Value>backend/app/config.py</Value>
+        <Value>backend/app/api/schemas.py</Value>
+        <Value>backend/tests/test_api.py</Value>
+        <Value>frontend/src/api/client.ts</Value>
+        <Value>frontend/src/hooks/useCheckFlow.ts</Value>
+        <Value>docs/decisions/0006-session-log-minimal.md</Value>
+      </MustExist>
+      <MustContain>
+        <File>docs/decisions/0006-session-log-minimal.md</File>
+        <Text>append-only</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/api/routes.py</File>
+        <Text>create_order</Text>
+      </MustContain>
+    </BaselineAssertions>
+
+    <TargetAssertions>
+      <MustVerify>
+        <Module>M-ACTION-JOURNAL</Module>
+        <Module>M-CHECK-API</Module>
+        <Module>M-CHECK-UI</Module>
+      </MustVerify>
+      <MustExist>
+        <Value>backend/app/journal/store.py</Value>
+        <Value>backend/app/journal/report.py</Value>
+        <Value>backend/tests/test_journal.py</Value>
+        <Value>backend/artifacts/journal-c008.jsonl</Value>
+        <Value>backend/artifacts/journal-c008.csv</Value>
+        <Value>docs/decisions/0021-journal-steps.md</Value>
+        <Value>docs/evidence/C-008.md</Value>
+      </MustExist>
+      <MustContain>
+        <File>backend/app/journal/store.py</File>
+        <Text>append</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/journal/store.py</File>
+        <Text>eventVersion</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/journal/store.py</File>
+        <Text>chain</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/journal/report.py</File>
+        <Text>utf-8-sig</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/journal/report.py</File>
+        <Text>verify</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/journal/report.py</File>
+        <Text>csv</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/api/routes.py</File>
+        <Text>/journal/events</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/config.py</File>
+        <Text>journal_path</Text>
+      </MustContain>
+      <MustContain>
+        <File>frontend/src/api/client.ts</File>
+        <Text>X-Session-Id</Text>
+      </MustContain>
+      <MustContain>
+        <File>docs/decisions/0021-journal-steps.md</File>
+        <Text>персональных данных</Text>
+      </MustContain>
+      <MustContain>
+        <File>docs/evidence/C-008.md</File>
+        <Text>пяти шагов</Text>
+      </MustContain>
+      <MustPassCommand>
+        <Command budgetSeconds="900">cd backend &amp;&amp; pytest -q</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="600">cd frontend &amp;&amp; npx vitest run</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="600">cd frontend &amp;&amp; npx tsc -p tsconfig.json</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+
+    <DurableScope>
+      <VerificationAnchors>
+        <V-M-ACTION-JOURNAL />
+        <V-M-CHECK-API />
+        <V-M-CHECK-UI />
+      </VerificationAnchors>
+    </DurableScope>
+
+    <ObservedWriteScope>
+      <File>backend/app/journal/__init__.py</File>
+      <File>backend/app/journal/store.py</File>
+      <File>backend/app/journal/report.py</File>
+      <File>backend/app/api/routes.py</File>
+      <File>backend/app/api/schemas.py</File>
+      <File>backend/app/config.py</File>
+      <File>backend/app/main.py</File>
+      <File>backend/tests/test_journal.py</File>
+      <File>backend/tests/test_api.py</File>
+      <File>backend/tests/test_config.py</File>
+      <File>backend/artifacts/journal-c008.jsonl</File>
+      <File>backend/artifacts/journal-c008.csv</File>
+      <File>frontend/src/api/client.ts</File>
+      <File>frontend/src/api/types.ts</File>
+      <File>frontend/src/hooks/useCheckFlow.ts</File>
+      <File>frontend/src/hooks/useCheckFlow.test.ts</File>
+      <File>docs/decisions/0021-journal-steps.md</File>
+      <File>docs/evidence/C-008.md</File>
+      <File>docs/state.md</File>
+      <File>docs/roadmap.md</File>
+      <File>docs/board.md</File>
+      <File>docs/ops.md</File>
+      <File>.grace/graph/main.xml</File>
+      <File>.grace/verification/main.xml</File>
+    </ObservedWriteScope>
+
+    <ImplementationPlan>
+      <T-001>
+        <Title>
+          Модуль журнала: событие, append-only запись в JSONL, чтение для разбора, сбой не ломает
+          проверку
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Событие содержит конверт (версия схемы, порядковый номер в сессии, идентификаторы
+            корреляции и идемпотентности, время в UTC), сессию, шаг, действие и плоские параметры
+            до и после; запись только добавляется, повторная запись не переписывает прежние строки.
+          </Criterion>
+          <Criterion>
+            Значения очищаются от переводов строк и ограничены по длине; событие с уже известным
+            идентификатором идемпотентности не пишется второй раз.
+          </Criterion>
+          <Criterion>
+            Цепочка хешей связывает события: проверка подтверждает целостность, а правка или удаление
+            строки её ломает.
+          </Criterion>
+          <Criterion>
+            Файл журнала ограничен по размеру с сохранением прежних файлов, права — только владельцу,
+            и файл лежит вне путей, которые отдаёт сервис.
+          </Criterion>
+          <Criterion>
+            Ошибка записи не меняет результат проверки: сервис отвечает как обычно, а причина
+            попадает в предупреждения.
+          </Criterion>
+          <Criterion>
+            В журнал не попадают токен и идентификатор счёта: тест ищет их в файле.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_journal.py</Command>
+        </Verification>
+      </T-001>
+
+      <T-002>
+        <Title>
+          Маршруты журнала и серверные события: проверка и отправка заявки пишутся сами, клиентское
+          событие принимается отдельным маршрутом с идентификатором сессии из заголовка
+        </Title>
+        <DependsOn>T-001</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Проверка и отправка заявки оставляют по событию в журнале; повторная проверка в той же
+            сессии даёт второе событие проверки.
+          </Criterion>
+          <Criterion>
+            Клиентское событие с заголовком сессии попадает в ту же сессию; без заголовка — в свою
+            собственную, не склеиваясь с чужими шагами.
+          </Criterion>
+          <Criterion>
+            Маршрут события отвечает по контракту и не требует обязательных полей, которых у клиента нет.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_api.py tests/test_journal.py</Command>
+        </Verification>
+      </T-002>
+
+      <T-003>
+        <Title>
+          Экспорт в CSV и сводка по журналу: одна строка на событие, доля сессий с изменением
+          решения и оговорка про малую выборку
+        </Title>
+        <DependsOn>T-001</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            CSV открывается таблицей: UTF-8 с меткой порядка байтов, разделитель точка с запятой,
+            кавычки по RFC 4180, одинаковое число колонок в каждой строке, значения с переводами
+            строк не разрывают строку; проверено разбором файла и просмотром заголовка.
+          </Criterion>
+          <Criterion>
+            Сводка считает число сессий и долю изменивших решение, помечая это как направление на
+            малой выборке.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_journal.py</Command>
+        </Verification>
+      </T-003>
+
+      <T-004>
+        <Title>
+          Интерфейс: идентификатор сессии, отправка события о применённой альтернативе и о
+          просмотренном статусе
+        </Title>
+        <DependsOn>T-002</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Клиент присылает идентификатор сессии в заголовке для проверки, расследования и отправки
+            заявки.
+          </Criterion>
+          <Criterion>
+            Применение альтернативы и просмотр статуса отправляют события с параметрами до и после и
+            идентификатором идемпотентности, чтобы повторная отправка не создала дубль; сбой отправки
+            события видим в интерфейсе, но не ломает сценарий.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd frontend &amp;&amp; npx vitest run</Command>
+        </Verification>
+      </T-004>
+
+      <T-005>
+        <Title>
+          Живой прогон сессии из пяти шагов, артефакты журнала и CSV, ADR-0021, доказательство,
+          графы и документы
+        </Title>
+        <DependsOn>T-003, T-004</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Сессия из пяти шагов (проверка, выбор альтернативы, повторная проверка, отправка, статус)
+            записана живьём и воспроизводится по журналу; артефакты JSONL и CSV приложены.
+          </Criterion>
+          <Criterion>
+            В CSV пять строк одной сессии в правильном порядке, файл открывается таблицей в русском
+            Excel, а токена и счёта в журнале нет.
+          </Criterion>
+          <Criterion>
+            Проверка цепочки хешей на живом журнале проходит, а подмена строки её ломает.
+          </Criterion>
+          <Criterion>
+            Доказательство, состояние, дорожная карта, доска и сценарии верификации отражают
+            результат; время ответа проверки не выросло.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q</Command>
+        </Verification>
+      </T-005>
+    </ImplementationPlan>
+  </C-008-ACTION-JOURNAL>
+</GraceChangePlan>

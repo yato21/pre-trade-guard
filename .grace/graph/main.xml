@@ -84,6 +84,10 @@
       <M-MCP-CLIENT />
       <M-PRICE-VALIDATION />
     </M-CHECK-SERVICE>
+    <M-ACTION-JOURNAL>
+      <Summary>Журнал действий: append-only JSONL с конвертом события, цепочкой хешей, идемпотентностью и ограничением размера</Summary>
+      <Path>backend/app/journal/store.py</Path>
+    </M-ACTION-JOURNAL>
     <M-CHECK-API>
       <Summary>HTTP-слой POST /check, GET /accounts и POST /orders: модели, коды ошибок, проверка схем</Summary>
       <Path>backend/app/api/routes.py</Path>

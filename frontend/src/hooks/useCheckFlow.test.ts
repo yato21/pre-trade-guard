@@ -318,3 +318,46 @@ describe("useCheckFlow: отказ расследования", () => {
     expect(result.current.check).not.toBeNull();
   });
 });
+
+describe("useCheckFlow: журнал сессии", () => {
+  it("отмечает применение альтернативы событием журнала", async () => {
+    const calls: string[] = [];
+    const fetchMock = vi.fn(async (path: string, _init?: RequestInit) => {
+      calls.push(String(path));
+      return new Response(JSON.stringify({ recorded: true, sessionId: "s-1", seq: 2 }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const client = api();
+
+    const { result } = renderHook(() => useCheckFlow(client));
+    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+
+    await act(() => result.current.applyAlternative("87.6"));
+
+    expect(calls).toContain("/v1/journal/events");
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body ?? "{}"));
+    expect(body.step).toBe("alternative_applied");
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("useCheckFlow: сбой журнала виден", () => {
+  it("показывает ошибку, когда событие журнала не записалось", async () => {
+    const fetchMock = vi.fn(async () => {
+      throw new Error("нет сети");
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const client = api();
+
+    const { result } = renderHook(() => useCheckFlow(client));
+    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+
+    await act(() => result.current.applyAlternative("87.6"));
+
+    await waitFor(() => expect(result.current.journalError).toContain("Журнал действий"));
+    vi.unstubAllGlobals();
+  });
+});
