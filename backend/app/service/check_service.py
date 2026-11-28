@@ -63,7 +63,6 @@ from app.api.schemas import (
 )
 from app.checks.anomalies import detect_anomalies
 from app.checks.flags import (
-    FlagData,
     build_flags,
     concentration_flag,
     costs_flag,
@@ -92,7 +91,6 @@ from app.market.snapshot import (
 from app.mcp.client import MCPClient, MCPError, call_with_source, MCPTimeout, MCPUnavailable
 from app.service.errors import (
     AccountMissing,
-    InternalFailure,
     InstrumentMissing,
     McpDown,
     McpTimedOut,
