@@ -277,7 +277,11 @@ class InstrumentStatic:
 
 
 BOND_CLASS_PREFIXES = ("TQOB", "TQCB", "TQOD")
-SHARE_VIEW = {"responseView": ["IDENTIFIERS", "STATIC_DATA", "TRADING_FLAGS"]}
+# MARKET_DATA обязателен: без него брокер не отдаёт minPriceIncrement, и шаг цены
+# подставляется как 0.01 (у LKOH он 0.5, у AFKS 0.001 — замер в docs/evidence/C-029.md).
+# Шаг участвует в защите лимита и уходит клиенту полем tickSize, поэтому набор полей
+# сокращать нельзя.
+SHARE_VIEW = {"responseView": ["IDENTIFIERS", "STATIC_DATA", "TRADING_FLAGS", "MARKET_DATA"]}
 BOND_VIEW = {"responseView": ["FULL"]}
 
 

@@ -1,0 +1,130 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-029-TICK-STEP>
+    <IntentSummary>
+      Запросить рыночные данные в статике акции, чтобы брокер отдавал `minPriceIncrement`, и закрыть
+      это регрессионным тестом, который падает без такой правки; остаточную подстановку `0.01` назвать
+      в ограничениях `docs/state.md`.
+    </IntentSummary>
+
+    <BaselineAssertions>
+      <MustExist>
+        <Value>.grace/changes/active/C-029-TICK-STEP/spec.xml</Value>
+        <Value>backend/app/market/snapshot.py</Value>
+        <Value>backend/tests/test_market_snapshot.py</Value>
+        <Value>docs/state.md</Value>
+      </MustExist>
+      <MustNotExist>
+        <Value>docs/evidence/C-029.md</Value>
+      </MustNotExist>
+      <MustContain>
+        <File>backend/app/market/snapshot.py</File>
+        <Text>SHARE_VIEW</Text>
+      </MustContain>
+      <MustNotContain>
+        <File>backend/app/market/snapshot.py</File>
+        <Text>MARKET_DATA</Text>
+      </MustNotContain>
+    </BaselineAssertions>
+
+    <TargetAssertions>
+      <MustVerify>
+        <Module>M-MARKET-SNAPSHOT</Module>
+      </MustVerify>
+      <MustExist>
+        <Value>docs/evidence/C-029.md</Value>
+      </MustExist>
+      <MustContain>
+        <File>backend/app/market/snapshot.py</File>
+        <Text>"MARKET_DATA"</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/tests/test_market_snapshot.py</File>
+        <Text>minPriceIncrement</Text>
+      </MustContain>
+      <MustNotContain>
+        <File>docs/state.md</File>
+        <Text>молча берётся как 0.01</Text>
+      </MustNotContain>
+      <MustPassCommand>
+        <Command budgetSeconds="600">cd backend &amp;&amp; pytest -q tests/test_market_snapshot.py tests/test_service.py</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="1800">cd backend &amp;&amp; pytest -q</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="60">python3 scripts/check_no_advice.py</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+
+    <DurableScope>
+      <GraphAnchors>
+        <M-MARKET-SNAPSHOT />
+      </GraphAnchors>
+      <VerificationAnchors>
+        <V-M-MARKET-SNAPSHOT />
+      </VerificationAnchors>
+      <ContextArtifact>technology.xml</ContextArtifact>
+    </DurableScope>
+
+    <ObservedWriteScope>
+      <File>.grace/changes/active/C-029-TICK-STEP/spec.xml</File>
+      <File>.grace/changes/active/C-029-TICK-STEP/plan.xml</File>
+      <File>.grace/changes/active/C-029-TICK-STEP/design-context.xml</File>
+      <File>backend/app/market/snapshot.py</File>
+      <File>backend/tests/test_market_snapshot.py</File>
+      <File>docs/evidence/C-029.md</File>
+      <File>docs/state.md</File>
+      <File>docs/board.md</File>
+    </ObservedWriteScope>
+
+    <ImplementationPlan>
+      <T-001>
+        <Title>
+          `SHARE_VIEW` получает `MARKET_DATA` с пояснением в коде и регрессионный тест с заглушкой,
+          которая отдаёт шаг цены только по запросу
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Запрос статики акции содержит `MARKET_DATA`; рядом с константой написано, почему набор полей
+            нельзя сокращать.
+          </Criterion>
+          <Criterion>
+            Новый тест: заглушка MCP кладёт `minPriceIncrement` в ответ только когда `MARKET_DATA`
+            запрошен, и утверждение про шаг `0.5` (бумага вроде LKOH) проходит; при возврате прежнего
+            набора полей тест падает.
+          </Criterion>
+          <Criterion>
+            Прежние тесты статики (лот, шаг из фикстуры, облигации, запасной инструмент) проходят без
+            правки ожиданий.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_market_snapshot.py tests/test_service.py</Command>
+        </Verification>
+      </T-001>
+
+      <T-002>
+        <Title>
+          Документы: строка про дефект в `docs/state.md` заменяется на строку про остаточный риск,
+          доказательство `docs/evidence/C-029.md` с замером и живым ответом
+        </Title>
+        <DependsOn>T-001</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            В ограничениях `docs/state.md` нет утверждения, что шаг «молча берётся как 0.01»; вместо него
+            сказано, что шаг приходит от брокера, а подстановка остаётся только запасным путём, и
+            названо, от чего это зависит.
+          </Criterion>
+          <Criterion>
+            Доказательство содержит замер по акциям, живой ответ MCP после правки и указание, где шаг
+            используется (защита лимита, поле `tickSize`).
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>grace lint --path . --failOnErrors</Command>
+        </Verification>
+      </T-002>
+    </ImplementationPlan>
+  </C-029-TICK-STEP>
+</GraceChangePlan>

@@ -401,3 +401,55 @@ async def test_provider_failure_is_not_reported_as_missing_instrument() -> None:
         )
 
     assert "Instrument" in str(error.value) or "MCP" in type(error.value).__name__
+
+class _ViewAwareMCP:
+    """Заглушка, которая кладёт шаг цены в ответ только если он запрошен.
+
+    Так ведёт себя настоящий сервер: без `MARKET_DATA` в `responseView` поля
+    `minPriceIncrement` в ответе нет, и раньше код молча брал 0.01 (C-029).
+    """
+
+    def __init__(self, tick_value: str = "0.5") -> None:
+        self.tick_value = tick_value
+        self.arguments: list[Mapping[str, Any]] = []
+
+    async def call_tool(
+        self,
+        name: str,
+        arguments: Mapping[str, Any] | None = None,
+        ttl_seconds: float | None = None,
+    ) -> ToolResult:
+        payload = dict(arguments or {})
+        self.arguments.append(payload)
+        view = payload.get("responseView") or []
+        instrument: dict[str, Any] = {
+            "ticker": "LKOH",
+            "classCode": "TQBR",
+            "uid": "uid-lkoh",
+            "lot": 1,
+        }
+        if "MARKET_DATA" in view:
+            instrument["minPriceIncrement"] = {"value": self.tick_value}
+        return ToolResult(
+            tool=name, data={"instrument": instrument}, cached=False, at="2026-11-17T09:30:00+00:00"
+        )
+
+
+async def test_share_static_asks_for_market_data_and_reads_real_tick() -> None:
+    """Шаг цены приходит от брокера, а не из подстановки 0.01.
+
+    Тест падает, если из набора полей убрать `MARKET_DATA`: заглушка перестаёт отдавать
+    `minPriceIncrement`, и вместо 0.5 получается 0.01.
+    """
+    from app.market.snapshot import load_instrument_static
+
+    client = _ViewAwareMCP(tick_value="0.5")
+    sources: list[Mapping[str, Any]] = []
+
+    instrument = await load_instrument_static(
+        client, {"instrumentId": "LKOH_TQBR", "idType": "INSTRUMENT_ID_TYPE_TICKER"}, "TQBR", sources
+    )
+
+    assert instrument is not None
+    assert "MARKET_DATA" in client.arguments[0]["responseView"], "акция обязана запрашивать рыночные данные"
+    assert instrument.tick_size == Decimal("0.5"), "шаг цены берётся из ответа брокера"
