@@ -14,25 +14,25 @@ export default function IsSection({ execution, priceUnit }: IsSectionProps): Rea
   const titleId = useId();
 
   return (
-    <section className="hint-card__section" aria-labelledby={titleId}>
-      <h3 className="hint-card__section-title" id={titleId}>
+    <section className="check-card__section" aria-labelledby={titleId}>
+      <h3 className="check-card__section-title" id={titleId}>
         Разложение IS
       </h3>
-      <dl className="hint-card__list">
+      <dl className="check-card__list">
         <MetricRow label="Задержка" value={formatNumber(execution.delayBps)} unit="б.п." />
         <MetricRow label="Влияние" value={formatNumber(execution.impactBps)} unit="б.п." />
         <MetricRow label="Неисполненная часть" value={formatNumber(execution.opportunityBps)} unit="б.п." />
         <MetricRow label="Комиссии" value={formatNumber(execution.feesBps)} unit="б.п." />
-        <div className="hint-card__row hint-card__row--total">
+        <div className="check-card__row check-card__row--total">
           <dt>Итог</dt>
-          <dd className="hint-card__total">
+          <dd className="check-card__total">
             <span>
-              <span className="hint-card__value num">{formatNumber(execution.totalBps)}</span>{" "}
-              <span className="hint-card__unit">б.п.</span>
+              <span className="check-card__value num">{formatNumber(execution.totalBps)}</span>{" "}
+              <span className="check-card__unit">б.п.</span>
             </span>
             <span>
-              <span className="hint-card__value num">{execution.totalRub}</span>{" "}
-              <span className="hint-card__unit">{priceUnit}</span>
+              <span className="check-card__value num">{execution.totalRub}</span>{" "}
+              <span className="check-card__unit">{priceUnit}</span>
             </span>
           </dd>
         </div>

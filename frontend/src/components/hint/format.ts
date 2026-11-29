@@ -28,13 +28,8 @@ export function formatLots(quantity: number): string {
   return `${quantity} лотов`;
 }
 
-const PERCENT = new Intl.NumberFormat("ru-RU", {
-  minimumFractionDigits: 1,
-  maximumFractionDigits: 1,
-});
-
 export function formatCoverage(coverage: number): string {
-  return `${PERCENT.format(coverage * 100)} %`;
+  return `${(coverage * 100).toFixed(1)}%`;
 }
 
 const PERCENT_INT = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
@@ -49,7 +44,10 @@ export function formatCoverageShort(coverage: number): string {
 
 /** Проценты, которые уже пришли в процентах: 18.4 → «18,4 %». */
 export function formatPercentValue(value: number): string {
-  return `${PERCENT.format(value)} %`;
+  return `${new Intl.NumberFormat("ru-RU", {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  }).format(value)} %`;
 }
 
 export function formatNumber(value: number): string {

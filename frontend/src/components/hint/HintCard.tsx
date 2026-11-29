@@ -51,12 +51,12 @@ export default function HintCard({
 
   if (blocked !== null) {
     return (
-      <section className="hint-card" aria-labelledby={titleId}>
-        <h2 className="hint-card__title" id={titleId}>
+      <section className="check-card" aria-labelledby={titleId}>
+        <h2 className="check-card__title" id={titleId}>
           {blocked.title}
         </h2>
-        <p className="hint-card__blocked-text">{blocked.message}</p>
-        <button type="button" className="hint-card__blocked-action" onClick={blocked.onRetry}>
+        <p className="check-card__blocked-text">{blocked.message}</p>
+        <button type="button" className="check-card__blocked-action" onClick={blocked.onRetry}>
           {blocked.actionLabel}
         </button>
       </section>
@@ -74,7 +74,7 @@ export default function HintCard({
   );
 
   return (
-    <section className="hint-card" aria-labelledby={titleId}>
+    <section className="check-card" aria-labelledby={titleId}>
       <Header check={check} titleId={titleId} estimated={estimated} />
       <ExecutionSection execution={check.execution.asIs} priceUnit={priceUnit} />
       <IsSection execution={check.execution.is} priceUnit={priceUnit} />
@@ -92,7 +92,7 @@ export default function HintCard({
         investigation={investigation}
         loading={investigationLoading}
       />
-      {journalError ? <p className="hint-card__note">{journalError}</p> : null}
+      {journalError ? <p className="check-card__note">{journalError}</p> : null}
       <WarningsSection warnings={check.warnings} />
     </section>
   );

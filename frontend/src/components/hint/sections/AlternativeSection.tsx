@@ -22,13 +22,13 @@ export default function AlternativeSection({
   const titleId = useId();
 
   return (
-    <section className="hint-card__section" aria-labelledby={titleId}>
-      <h3 className="hint-card__section-title" id={titleId}>
+    <section className="check-card__section" aria-labelledby={titleId}>
+      <h3 className="check-card__section-title" id={titleId}>
         Альтернатива
       </h3>
       {alternative ? (
-        <div className="hint-card__alternative">
-          <dl className="hint-card__list">
+        <div className="check-card__alternative">
+          <dl className="check-card__list">
             <MetricRow label="Цена" value={alternative.price} unit={priceUnit} />
             <MetricRow label="Ожидаемая стоимость" value={formatNumber(alternative.expectedCostBps)} unit="б.п." />
             <MetricRow
@@ -42,7 +42,7 @@ export default function AlternativeSection({
             />
             <MetricRow label="До цены рынку пройти" value={formatLots(alternative.volumeToPriceLots)} />
           </dl>
-          <p className="hint-card__note">
+          <p className="check-card__note">
             Объёмы — из стакана на момент проверки: это снимок, а не обещание исполнения.
             {alternative.depthTruncated
               ? " Видны не все уровни: объём на пути может быть больше."
@@ -53,7 +53,7 @@ export default function AlternativeSection({
           </Button>
         </div>
       ) : (
-        <p className="hint-card__empty">Альтернатива не построена</p>
+        <p className="check-card__empty">Альтернатива не построена</p>
       )}
     </section>
   );

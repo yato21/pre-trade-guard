@@ -16,21 +16,21 @@ export default function ExecutionSection({ execution, priceUnit }: ExecutionSect
   const partial = !noFill && execution.coverage < 1;
 
   return (
-    <section className="hint-card__section" aria-labelledby={titleId}>
-      <h3 className="hint-card__section-title" id={titleId}>
+    <section className="check-card__section" aria-labelledby={titleId}>
+      <h3 className="check-card__section-title" id={titleId}>
         Исполнение
       </h3>
       {noFill ? (
-        <p className="hint-card__execution-note" role="status">
+        <p className="check-card__execution-note" role="status">
           Сейчас не исполнится: в стакане нет уровней в пределах лимита. Заявка может остаться в очереди.
         </p>
       ) : null}
       {partial ? (
-        <p className="hint-card__execution-note" role="status">
+        <p className="check-card__execution-note" role="status">
           Исполнение частичное: остаток заявки не входит в покрытие стакана.
         </p>
       ) : null}
-      <dl className="hint-card__list">
+      <dl className="check-card__list">
         {!noFill ? <MetricRow label="VWAP" value={execution.vwap} unit={priceUnit} /> : null}
         {!noFill ? (
           <MetricRow label="Проскальзывание" value={formatNumber(execution.slippageBps)} unit="б.п." />
