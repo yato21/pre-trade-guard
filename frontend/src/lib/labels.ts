@@ -1,4 +1,4 @@
-import { type Direction, type OrderType } from "@/api/types";
+import { type Direction, type InstrumentKind, type OrderType } from "@/api/types";
 
 /**
  * Подписи и варианты выбора для интерфейса — в одном месте (ADR-0029).
@@ -37,3 +37,25 @@ export const ORDER_STATUS_LABELS: Record<string, string> = {
   EXECUTION_REPORT_STATUS_REJECTED: "отклонена",
   EXECUTION_REPORT_STATUS_CANCELLED: "отменена",
 };
+
+/** Тексты выбора бумаги: подписи живут в одном словаре, а не внутри компонента (ADR-0029). */
+export const PICKER_PLACEHOLDER = "Выбрать бумагу";
+export const PICKER_EMPTY_HINT = "Начните вводить тикер или название";
+export const PICKER_LOADING = "Ищем бумагу...";
+export const PICKER_UNAVAILABLE = "Каталог недоступен";
+export const PICKER_TOO_OFTEN = "Слишком часто: повторите позже";
+
+/** Отказ по бюджету с известным ожиданием: клиенту нужно понять, сколько ждать. */
+export function pickerTooOftenWait(seconds: number): string {
+  return `Слишком часто: подождите ${seconds} с`;
+}
+
+/** Классы каталога в человеческом виде: «акция», а не `share`. */
+export const INSTRUMENT_KIND_LABELS: Record<InstrumentKind, string> = {
+  share: "акция",
+  etf: "фонд",
+  bond: "облигация",
+};
+
+export const PICKER_QUAL_MARK = "только для квала";
+export const PICKER_WEEKEND_MARK = "выходные";

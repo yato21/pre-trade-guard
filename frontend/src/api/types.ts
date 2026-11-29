@@ -215,3 +215,48 @@ export interface Account {
   type: string;
   status: string;
 }
+
+/** Классы каталога C-024: акции, фонды, облигации (опционы, фьючерсы и валюты не берём). */
+export type InstrumentKind = "share" | "etf" | "bond";
+
+/**
+ * Строка поиска бумаги. `lotSize` и `currency` приходят из карточки, поэтому у только что
+ * найденной бумаги они могут быть null — экран дотягивает их вызовом карточки при выборе.
+ */
+export interface InstrumentSummary {
+  ticker: string;
+  classCode: string;
+  instrumentUid: string;
+  name: string;
+  kind: InstrumentKind;
+  lotSize: number | null;
+  currency: string | null;
+  forQualInvestor: boolean;
+  weekend: boolean;
+}
+
+/** Карточка инструмента: то, что нужно экрану до первой проверки — лот, шаг цены, валюта, статус. */
+export interface InstrumentCard {
+  ticker: string;
+  classCode: string;
+  instrumentUid: string;
+  name: string;
+  kind: InstrumentKind;
+  lotSize: number;
+  tickSize: string | null;
+  currency: string;
+  tradingStatus: string | null;
+  apiTradeAvailable: boolean;
+  forQualInvestor: boolean;
+  weekend: boolean;
+}
+
+export interface InstrumentsResponse {
+  contractVersion: number;
+  items: InstrumentSummary[];
+}
+
+export interface InstrumentCardResponse {
+  contractVersion: number;
+  instrument: InstrumentCard;
+}

@@ -1,0 +1,11 @@
+{
+  "tradingStatuses": [
+    {
+      "instrumentUid": "uid-sber",
+      "tradingStatus": "SECURITY_TRADING_STATUS_NORMAL_TRADING",
+      "limitOrderAvailableFlag": true,
+      "marketOrderAvailableFlag": true,
+      "bestpriceOrderAvailableFlag": true
+    }
+  ]
+}

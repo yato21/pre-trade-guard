@@ -56,6 +56,27 @@ DEFAULT_JOURNAL_KEEP_FILES = 5
 # (переменная CHECKS_SECTOR_LOOKUP_LIMIT). Дублировать его здесь не нужно: один порог — один владелец.
 DEFAULT_CA_BUNDLE = REPO_ROOT / "certs" / "ca-bundle.pem"
 
+# Бюджет сервиса инструментов живёт рядом с клиентом MCP: значения по умолчанию — там же,
+# в config их только читаем, чтобы не было двух источников истины.
+from app.mcp.budget import (  # noqa: E402  (импорт после констант осознанный: без цикла)
+    DEFAULT_INSTRUMENTS_PER_MINUTE,
+    DEFAULT_SEARCH_PER_MINUTE,
+)
+
+
+def _positive_int(source: Mapping[str, str], name: str, default: int) -> int:
+    """Прочитать целое положительное значение из окружения или вернуть значение по умолчанию."""
+    raw = (source.get(name) or "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError as error:
+        raise ConfigError(f"{name} должен быть целым числом, получено {raw!r}") from error
+    if value < 1:
+        raise ConfigError(f"{name} должен быть больше нуля, получено {value}")
+    return value
+
 
 class ConfigError(RuntimeError):
     """Обязательная настройка отсутствует или задана неверно."""
@@ -163,6 +184,9 @@ class Settings:
     journal_max_bytes: int = DEFAULT_JOURNAL_MAX_BYTES
     journal_keep_files: int = DEFAULT_JOURNAL_KEEP_FILES
     journal_export_enabled: bool = False
+    # Бюджет сервиса инструментов: см. app/mcp/budget.py и ADR-0030.
+    instruments_per_minute: int = DEFAULT_INSTRUMENTS_PER_MINUTE
+    instruments_search_per_minute: int = DEFAULT_SEARCH_PER_MINUTE
 
 
 
@@ -194,6 +218,15 @@ class Settings:
             raise ConfigError(f"TINVEST_MCP_TIMEOUT должен быть числом, получено {raw_timeout!r}") from error
 
         journal = journal_settings_from_env(source)
+        per_minute = _positive_int(source, "TINVEST_INSTRUMENTS_PER_MINUTE", DEFAULT_INSTRUMENTS_PER_MINUTE)
+        search_per_minute = _positive_int(
+            source, "TINVEST_INSTRUMENTS_SEARCH_PER_MINUTE", DEFAULT_SEARCH_PER_MINUTE
+        )
+        if search_per_minute > per_minute:
+            raise ConfigError(
+                "TINVEST_INSTRUMENTS_SEARCH_PER_MINUTE не может быть больше TINVEST_INSTRUMENTS_PER_MINUTE: "
+                "поиск бумаги не должен занимать бюджет проверки целиком"
+            )
         return cls(
             token=token,
             base_url=(source.get("TINVEST_MCP_URL") or DEFAULT_SANDBOX_URL).strip(),
@@ -205,6 +238,8 @@ class Settings:
             journal_max_bytes=journal.max_bytes,
             journal_keep_files=journal.keep_files,
             journal_export_enabled=journal.export_enabled,
+            instruments_per_minute=per_minute,
+            instruments_search_per_minute=search_per_minute,
         )
 
     # START_CONTRACT: Settings.require_ca_bundle

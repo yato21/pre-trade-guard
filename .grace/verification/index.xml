@@ -20,6 +20,7 @@
         <V-M-PRETRADE-CHECKS />
         <V-M-CHECK-SERVICE />
         <V-M-CHECK-API />
+        <V-M-INSTRUMENT-CATALOG />
         <V-M-ACTION-JOURNAL />
         <V-M-ORDER-SEND />
         <V-M-ORDER-SCREEN />

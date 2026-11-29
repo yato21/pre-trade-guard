@@ -1,4 +1,4 @@
-import { type InvestigationResponse, type NarrativeResponse, type Account, type CheckRequest, type CheckResponse, type OrderRequest, type OrderResponse } from "./types";
+import { type InstrumentCardResponse, type InstrumentKind, type InstrumentsResponse, type InvestigationResponse, type NarrativeResponse, type Account, type CheckRequest, type CheckResponse, type OrderRequest, type OrderResponse } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -6,6 +6,8 @@ export class ApiError extends Error {
     message: string,
     readonly status: number,
     readonly details?: Record<string, unknown> | null,
+    /** Секунды из заголовка Retry-After: 429 каталога говорит, когда пробовать снова. */
+    readonly retryAfter?: number,
   ) {
     super(message);
     this.name = "ApiError";
@@ -57,11 +59,13 @@ async function request<T>(path: string, init: RequestInit, options: RequestOptio
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
     const envelope = (payload as { error?: { code?: string; message?: string; details?: Record<string, unknown> } } | null)?.error;
+    const retryAfterRaw = Number(response.headers.get("Retry-After"));
     throw new ApiError(
       envelope?.code ?? "INTERNAL",
       envelope?.message ?? `Сервер ответил ${response.status}.`,
       response.status,
       envelope?.details ?? null,
+      Number.isFinite(retryAfterRaw) && retryAfterRaw > 0 ? Math.ceil(retryAfterRaw) : undefined,
     );
   }
   return payload as T;
@@ -83,6 +87,48 @@ export function fetchNarrative(body: CheckRequest, options: RequestOptions = {})
   return request<NarrativeResponse>(
     "/check/narrative",
     { method: "POST", body: JSON.stringify(body) },
+    options,
+  );
+}
+
+/** Параметры поиска бумаги: пустой запрос означает «показать избранное клиента». */
+export interface InstrumentQuery {
+  query?: string;
+  kinds?: InstrumentKind[];
+  limit?: number;
+}
+
+/**
+ * Поиск бумаг в каталоге. Пустой `query` возвращает избранное клиента — им экран открывается
+ * до ввода (ADR-0030). Ошибка исчерпанного бюджета приходит кодом `INSTRUMENTS_BUDGET_EXHAUSTED`.
+ */
+export function listInstruments(
+  params: InstrumentQuery = {},
+  options: RequestOptions = {},
+): Promise<InstrumentsResponse> {
+  const search = new URLSearchParams();
+  const query = params.query?.trim();
+  if (query) {
+    search.set("query", query);
+  }
+  for (const kind of params.kinds ?? []) {
+    search.append("kinds", kind);
+  }
+  if (params.limit) {
+    search.set("limit", String(params.limit));
+  }
+  const suffix = search.toString() ? `?${search}` : "";
+  return request<InstrumentsResponse>(`/instruments${suffix}`, { method: "GET" }, options);
+}
+
+/** Карточка инструмента: лотность и шаг цены нужны экрану до первой проверки. */
+export function fetchInstrument(
+  instrumentUid: string,
+  options: RequestOptions = {},
+): Promise<InstrumentCardResponse> {
+  return request<InstrumentCardResponse>(
+    `/instruments/${encodeURIComponent(instrumentUid)}`,
+    { method: "GET" },
     options,
   );
 }

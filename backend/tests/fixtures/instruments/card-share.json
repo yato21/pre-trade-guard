@@ -1,0 +1,13 @@
+{
+  "uid": "uid-sber",
+  "ticker": "SBER",
+  "classCode": "TQBR",
+  "name": "Сбербанк",
+  "instrumentKind": "INSTRUMENT_TYPE_SHARE",
+  "lot": 10,
+  "minPriceIncrement": { "units": "0", "nano": 10000000 },
+  "currency": "rub",
+  "apiTradeAvailableFlag": true,
+  "forQualInvestorFlag": false,
+  "weekendFlag": false
+}

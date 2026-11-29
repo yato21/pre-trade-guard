@@ -1,0 +1,13 @@
+{
+  "uid": "uid-ofz",
+  "ticker": "SU26238RMFS4",
+  "classCode": "TQOB",
+  "name": "ОФЗ 26238",
+  "instrumentKind": "INSTRUMENT_TYPE_BOND",
+  "lot": 1,
+  "minPriceIncrement": { "units": "0", "nano": 1000000 },
+  "currency": "rub",
+  "apiTradeAvailableFlag": true,
+  "forQualInvestorFlag": false,
+  "weekendFlag": false
+}

@@ -14,7 +14,7 @@ describe("account labels", () => {
 
 describe("form validation", () => {
   const base = {
-    ticker: "RNFT",
+    ticker: "SBER",
     classCode: "TQBR",
     accountId: "acc-1",
     direction: "buy" as const,
@@ -35,8 +35,13 @@ describe("form validation", () => {
     expect(validateForm({ ...base, orderType: "bestprice", price: "" }).price).toBeUndefined();
   });
 
-  it("builds a contract request with classCode from the ticker", () => {
-    const request = buildCheckRequest({ ...base, ticker: "sber", classCode: "" });
+  it("requires a paper: the screen doesn't choose one for the client", () => {
+    expect(validateForm({ ...base, ticker: "" }).ticker).toBeTruthy();
+    expect(validateForm({ ...base, ticker: "SBER" }).ticker).toBeUndefined();
+  });
+
+  it("builds a contract request with the class of the chosen paper", () => {
+    const request = buildCheckRequest({ ...base, ticker: "sber", classCode: "tqbr" });
 
     expect(request.instrument).toEqual({ ticker: "SBER", classCode: "TQBR" });
     expect(request.quantity).toBe(1);

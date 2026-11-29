@@ -1,0 +1,321 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-024-INSTRUMENT-PICKER>
+    <IntentSummary>
+      Заменить заглушку из трёх тикеров выбором бумаги по каталогу: серверный поиск через
+      `invest_find_instrument` (только торгуемые через API, без заблокированных) и карточка инструмента
+      через `invest_get_share`/`invest_get_bond`/`invest_get_etf` (лотность, шаг цены, валюта, торговый
+      статус); на пустой строке — избранное клиента. Бюджет запросов сервиса инструментов становится
+      явным: приоритет у проверки, поиск ест остаток. Экран заявки берёт имя и лот из карточки до первой
+      проверки, цвет и аватар бумаги выводятся из тикера, рукописная карта и заглушка удаляются.
+      Квалификация показывается меткой, отказ остаётся за гейтом C-022.
+    </IntentSummary>
+
+    <BaselineAssertions>
+      <MustExist>
+        <Value>.grace/changes/active/C-024-INSTRUMENT-PICKER/spec.xml</Value>
+        <Value>backend/app/mcp/client.py</Value>
+        <Value>backend/app/api/routes.py</Value>
+        <Value>backend/contract/check.schema.json</Value>
+        <Value>backend/tests/test_mcp_client.py</Value>
+        <Value>frontend/src/api/instruments.ts</Value>
+        <Value>frontend/src/lib/brand.ts</Value>
+        <Value>docs/research/instrument-catalog.md</Value>
+      </MustExist>
+      <MustNotExist>
+        <Value>backend/app/instruments/service.py</Value>
+        <Value>backend/contract/instruments.schema.json</Value>
+        <Value>backend/tests/test_instrument_catalog.py</Value>
+        <Value>backend/tests/test_instruments_api.py</Value>
+        <Value>backend/tests/test_mcp_budget.py</Value>
+      </MustNotExist>
+      <MustContain>
+        <File>frontend/src/api/instruments.ts</File>
+        <Text>TICKERS</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/mcp/client.py</File>
+        <Text>TTL_BY_TOOL</Text>
+      </MustContain>
+      <MustNotContain>
+        <File>backend/app/mcp/client.py</File>
+        <Text>budget</Text>
+      </MustNotContain>
+    </BaselineAssertions>
+
+    <TargetAssertions>
+      <MustVerify>
+        <Module>M-INSTRUMENT-CATALOG</Module>
+      </MustVerify>
+      <MustVerify>
+        <Module>M-CHECK-API</Module>
+      </MustVerify>
+      <MustVerify>
+        <Module>M-MCP-CLIENT</Module>
+      </MustVerify>
+      <MustVerify>
+        <Module>M-ORDER-SCREEN</Module>
+      </MustVerify>
+      <MustVerify>
+        <Module>M-FE-FORMAT</Module>
+      </MustVerify>
+      <MustExist>
+        <Value>backend/app/instruments/service.py</Value>
+        <Value>backend/app/mcp/budget.py</Value>
+        <Value>backend/contract/instruments.schema.json</Value>
+        <Value>backend/tests/test_instrument_catalog.py</Value>
+        <Value>backend/tests/test_instruments_api.py</Value>
+        <Value>backend/tests/test_mcp_budget.py</Value>
+        <Value>docs/decisions/0030-instrument-catalog.md</Value>
+        <Value>docs/evidence/C-024.md</Value>
+      </MustExist>
+      <MustNotExist>
+        <Value>frontend/src/api/instruments.ts</Value>
+      </MustNotExist>
+      <MustContain>
+        <File>backend/app/api/routes.py</File>
+        <Text>/v1/instruments</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/mcp/budget.py</File>
+        <Text>search</Text>
+      </MustContain>
+      <MustNotContain>
+        <File>frontend/src/lib/brand.ts</File>
+        <Text>SBER</Text>
+      </MustNotContain>
+      <MustContain>
+        <File>frontend/src/lib/brand.ts</File>
+        <Text>ticker</Text>
+      </MustContain>
+      <MustPassCommand>
+        <Command budgetSeconds="1800">cd backend &amp;&amp; pytest -q</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="600">cd frontend &amp;&amp; npx vitest run</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="180">cd frontend &amp;&amp; npx tsc -p tsconfig.json</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="300">cd frontend &amp;&amp; npm run build</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="60">python3 scripts/check_no_advice.py</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="60">python3 scripts/check_frontend_structure.py --self-test</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+
+    <DurableScope>
+      <GraphAnchors>
+        <M-INSTRUMENT-CATALOG />
+        <M-CHECK-API />
+        <M-MCP-CLIENT />
+        <M-ORDER-SCREEN />
+        <M-FE-FORMAT />
+      </GraphAnchors>
+      <VerificationAnchors>
+        <V-M-INSTRUMENT-CATALOG />
+        <V-M-CHECK-API />
+        <V-M-MCP-CLIENT />
+        <V-M-ORDER-SCREEN />
+        <V-M-FE-FORMAT />
+      </VerificationAnchors>
+      <ContextArtifact>technology.xml</ContextArtifact>
+    </DurableScope>
+
+    <ObservedWriteScope>
+      <File>.grace/changes/active/C-024-INSTRUMENT-PICKER/spec.xml</File>
+      <File>.grace/changes/active/C-024-INSTRUMENT-PICKER/plan.xml</File>
+      <File>.grace/changes/active/C-024-INSTRUMENT-PICKER/design-context.xml</File>
+      <File>.grace/graph/index.xml</File>
+      <File>.grace/graph/main.xml</File>
+      <File>.grace/verification/index.xml</File>
+      <File>.grace/verification/main.xml</File>
+      <File>backend/app/mcp/client.py</File>
+      <File>backend/app/mcp/budget.py</File>
+      <File>backend/app/instruments/service.py</File>
+      <File>backend/app/api/routes.py</File>
+      <File>backend/app/config.py</File>
+      <File>backend/contract/instruments.schema.json</File>
+      <File>backend/tests/test_mcp_budget.py</File>
+      <File>backend/tests/test_mcp_client.py</File>
+      <File>backend/tests/test_instrument_catalog.py</File>
+      <File>backend/tests/test_instruments_api.py</File>
+      <File>backend/tests/test_contract.py</File>
+      <File>frontend/src/api/client.ts</File>
+      <File>frontend/src/api/types.ts</File>
+      <File>frontend/src/api/instruments.ts</File>
+      <File>frontend/src/components/order/OrderScreen.tsx</File>
+      <File>frontend/src/components/order/OrderHeader.tsx</File>
+      <File>frontend/src/components/order/InstrumentPicker.tsx</File>
+      <File>frontend/src/components/order/instrument.ts</File>
+      <File>frontend/src/lib/brand.ts</File>
+      <File>frontend/src/components/order/OrderScreen.test.tsx</File>
+      <File>frontend/src/api/client.test.ts</File>
+      <File>frontend/src/lib/brand.test.ts</File>
+      <File>docs/decisions/0030-instrument-catalog.md</File>
+      <File>docs/evidence/C-024.md</File>
+      <File>docs/state.md</File>
+      <File>docs/board.md</File>
+    </ObservedWriteScope>
+
+    <ImplementationPlan>
+      <T-001>
+        <Title>
+          Бюджет сервиса инструментов: счётчик в минуту с приоритетом проверки, поиск получает остаток и
+          наш 429 с Retry-After; значение из конфигурации
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Бюджет считает все вызовы сервиса инструментов (карточки, статусы, бренды, поиск, списки) и
+            живёт в клиенте, а не в ручках: превышение лимита не доходит до брокера.
+          </Criterion>
+          <Criterion>
+            Запрос проверки не отклоняется бюджетом никогда — он забирает свою долю первым; поиск
+            отклоняется нашим доменным исключением, которое ручка превращает в `429` с `Retry-After`.
+          </Criterion>
+          <Criterion>
+            Лимит и доля поиска берутся из конфигурации с паспортными значениями по умолчанию ниже
+            брокерских (менее 100 REST-запросов в минуту суммарно), тест проверяет и исчерпание, и
+            восстановление окна.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_mcp_budget.py tests/test_mcp_client.py</Command>
+        </Verification>
+      </T-001>
+
+      <T-002>
+        <Title>
+          Модуль `M-INSTRUMENT-CATALOG`: поиск (`invest_find_instrument`), карточка (`invest_get_share` /
+          `invest_get_bond` / `invest_get_etf`), избранное (`invest_get_favorite_instruments`), фильтры
+          доступности и метки
+        </Title>
+        <DependsOn>T-001</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Поиск отдаёт тикер, имя, класс, лотность, валюту и метки; из выдачи исключены инструменты с
+            `api_trade_available_flag = false` и `blocked_tca_flag = true`; классы ограничены акциями,
+            фондами и облигациями (опционы, фьючерсы и валюты не возвращаются даже при запросе).
+          </Criterion>
+          <Criterion>
+            Карточка отдаёт лотность, шаг цены, валюту и торговый статус; неизвестный `uid` — понятная
+            доменная ошибка, недоступный через API инструмент — отдельная ошибка с причиной.
+          </Criterion>
+          <Criterion>
+            Избранное читается из API клиента и проходит те же фильтры; наш код его не меняет.
+          </Criterion>
+          <Criterion>
+            Кэш: повторный одинаковый поиск и повторная карточка не тратят бюджет брокера; тест это
+            проверяет счётчиком вызовов фиктивного MCP.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_instrument_catalog.py</Command>
+        </Verification>
+      </T-002>
+
+      <T-003>
+        <Title>
+          Контракт новых ручек: схема запроса и ответа поиска, ответа карточки и тела ошибок рядом с
+          контрактом проверки; валидация в тестах
+        </Title>
+        <DependsOn>T-002</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Схема описывает оба ответа полностью: поля, обязательность, перечисления классов, коды
+            ошибок; схема валидирует реальные ответы в тесте, а не лежит мёртвым файлом.
+          </Criterion>
+          <Criterion>
+            Версия контура не меняется: ручки живут под `/v1`, прежние адреса отвечают как раньше.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_contract.py</Command>
+        </Verification>
+      </T-003>
+
+      <T-004>
+        <Title>
+          Ручки `GET /v1/instruments` и `GET /v1/instruments/{uid}`: сборка ответа, коды 404/409/429 с
+          нашим телом и `Retry-After`
+        </Title>
+        <DependsOn>T-003</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Поиск принимает `query`, повторяемые `kinds` и `limit`; пустой запрос отдаёт избранное; ответ
+            соответствует схеме.
+          </Criterion>
+          <Criterion>
+            Неизвестный `uid` — `404`, недоступный через API — `409`, исчерпанный бюджет — `429` с
+            `Retry-After`; все три случая покрыты тестами ручки, а не только сервиса.
+          </Criterion>
+          <Criterion>
+            Поведение существующих ручек не изменилось: их тесты проходят без правок ожиданий.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_instruments_api.py tests/test_api.py tests/test_health.py</Command>
+        </Verification>
+      </T-004>
+
+      <T-005>
+        <Title>
+          Клиент: выбор бумаги в экране заявки — поиск с дебаунсом, избранное на пустой строке, метки
+          квалификации и выходных, карточка даёт имя и лот; заглушка и рукописная карта цветов удалены
+        </Title>
+        <DependsOn>T-004</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Заглушка `frontend/src/api/instruments.ts` удалена; ввод в поле количества работает в лотах
+            сразу после выбора бумаги, сумма заявки считается до первой проверки.
+          </Criterion>
+          <Criterion>
+            Шапка показывает имя бумаги из карточки, а не тикер; метка «только для квалифицированных»
+            видна в списке, а отказ по квалификации объясняет живая строка и лист (гейт C-022).
+          </Criterion>
+          <Criterion>
+            Цвет и аватар бумаги выводятся из тикера детерминированно, тест проверяет устойчивость и
+            различие разных тикеров; рукописной карты цветов в коде нет.
+          </Criterion>
+          <Criterion>
+            Прежние тесты экрана заявки зелёные без правки ожиданий, новые тесты покрывают поиск,
+            избранное, метку и карточку.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd frontend &amp;&amp; npx vitest run src/components/order src/api src/lib</Command>
+        </Verification>
+      </T-005>
+
+      <T-006>
+        <Title>
+          Документы и durable: ADR-0030 (каталог и бюджет вместо заглушки), модуль и verification в
+          графе, `state.md`, доказательство C-024, строка на доске
+        </Title>
+        <DependsOn>T-004, T-005</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            ADR-0030 объясняет выбор каталога, схему двух вызовов и бюджет, со ссылкой на исследование;
+            альтернативы (фиксированный список, выгрузка каталога, синхронизация в базу) записаны как
+            отклонённые.
+          </Criterion>
+          <Criterion>
+            В графе есть `M-INSTRUMENT-CATALOG` со своим путём и `V-M-INSTRUMENT-CATALOG` с командой,
+            которая прогоняет его тесты; `docs/state.md` отражает новые ручки и числа.
+          </Criterion>
+          <Criterion>
+            Доказательство `docs/evidence/C-024.md` содержит живые ответы ручек, замер расхода бюджета
+            (сколько запросов тратит проверка и сколько поиск) и прогон тестов.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>grace lint --path . --failOn errors</Command>
+        </Verification>
+      </T-006>
+    </ImplementationPlan>
+  </C-024-INSTRUMENT-PICKER>
+</GraceChangePlan>

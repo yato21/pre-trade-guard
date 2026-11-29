@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { type JournalEvent, ApiError, fetchInvestigation, fetchNarrative, listAccounts, postCheck, postOrder, postJournalEvent } from "@/api/client";
-import { classCodeFor } from "@/api/instruments";
 import { type Account, type CheckRequest, type CheckResponse, type InvestigationResponse, type NarrativeResponse, type OrderRequest, type OrderResponse } from "@/api/types";
 import { accountLabel } from "@/domain/account";
 import { type OrderFormValue, DEFAULT_FORM, buildCheckRequest, validateForm } from "@/domain/order";
@@ -128,13 +127,8 @@ export function useCheckFlow(
     sendKeyRef.current = null;
     failedActionRef.current = null;
     setForm((previous) => {
+      // Класс бумаги приходит вместе с тикером из карточки: правка формы его не выводит.
       const next = { ...previous, ...patch };
-      if (patch.ticker !== undefined) {
-        const classCode = classCodeFor(patch.ticker);
-        if (classCode) {
-          next.classCode = classCode;
-        }
-      }
       formRef.current = next;
       return next;
     });
