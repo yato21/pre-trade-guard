@@ -1,0 +1,94 @@
+<GraceChangeSpec graceVersion="4.0" status="applied">
+  <C-029-TICK-STEP>
+    <Summary>
+      Шаг цены акции берётся из ответа брокера, а не из молчаливой подстановки `0.01`: запрос статики
+      акции получает рыночные данные, без которых брокер не отдаёт `minPriceIncrement`, и появляется
+      регрессионный тест, который ловил бы это раньше.
+    </Summary>
+    <Problem>
+      `backend/app/market/snapshot.py` читает шаг цены из `minPriceIncrement`, но запрашивает карточку
+      акции набором полей `SHARE_VIEW` без `MARKET_DATA`, поэтому брокер это поле не отдаёт и код
+      молча берёт `Decimal("0.01")`. Замер 30.11.2026 (живой MCP песочницы): у 7 из 11 проверенных
+      акций шаг другой — LKOH 0.5, MTSS 0.05, AFKS 0.001, PLZL 0.2, NVTK 0.1, VTBR 0.005, T 0.02.
+      Шаг участвует в защите лимита (`walk_the_book(..., tick=tick, ...)` в `check_service.py`) и
+      уходит наружу в обязательном поле `tickSize` ответа проверки — то есть клиент видит неверный шаг,
+      а коридор лимитной цены проверяется по чужой сетке. Тесты этого не ловили, потому что фикстуры
+      содержат `minPriceIncrement` всегда, а запрос набора полей не проверял никто.
+    </Problem>
+    <Goals>
+      <Goal>
+        Запрос статики акции включает `MARKET_DATA`; облигации уже запрашиваются набором `FULL`, их
+        поведение не меняется.
+      </Goal>
+      <Goal>
+        Регрессионный тест проверяет именно запрос: заглушка MCP отдаёт `minPriceIncrement` только
+        тогда, когда он запрошен, поэтому без `MARKET_DATA` тест падает на проверке значения шага.
+      </Goal>
+      <Goal>
+        Остаточный риск назван: если брокер не отдал шаг вовсе, прежняя подстановка `0.01` сохраняется,
+        но теперь это не единственный путь получения значения, а запасной — и он записан в ограничениях
+        `docs/state.md`.
+      </Goal>
+    </Goals>
+    <Constraints>
+      <Constraint>
+        Контракт не меняется: `tickSize` уже обязателен в ответе проверки, мы начинаем класть в него
+        настоящее значение.
+      </Constraint>
+      <Constraint>
+        Семантика деградации C-021 не пересматривается: отсутствие шага не валит проверку целиком, как
+        и раньше.
+      </Constraint>
+      <Constraint>
+        Каталог инструментов C-024 не трогаем: его карточка уже запрашивает `MARKET_DATA`.
+      </Constraint>
+    </Constraints>
+    <NonGoals>
+      <NonGoal>
+        Перевод отсутствующего шага в состояние «не проверено» — это решение о деградации, отдельная
+        работа.
+      </NonGoal>
+      <NonGoal>
+        Прочие поля статики: лот, валюта, доступность торговли, класс — их источники не меняются.
+      </NonGoal>
+    </NonGoals>
+    <AcceptanceCriteria>
+      <Criterion>
+        `SHARE_VIEW` содержит `MARKET_DATA`, и рядом комментарий, объясняющий, почему этот набор полей
+        нельзя сокращать: без него шаг цены приходит пустым.
+      </Criterion>
+      <Criterion>
+        Тест с заглушкой, отдающей `minPriceIncrement` только при запрошенном `MARKET_DATA`, получает
+        шаг `0.5` для бумаги вроде LKOH; без правки этот тест падает.
+      </Criterion>
+      <Criterion>
+        Живая проверка: `invest_get_share` с новым набором полей отдаёт `minPriceIncrement` (LKOH 0.5,
+        MTSS 0.05, AFKS 0.001), а не пусто.
+      </Criterion>
+      <Criterion>
+        `cd backend &amp;&amp; pytest -q` зелёный, `grace lint --path . --failOnErrors` — 0 ошибок,
+        `docs/state.md` и `docs/evidence/C-029.md` отражают результат, строка про дефект в
+        ограничениях заменена на строку про остаточный риск.
+      </Criterion>
+    </AcceptanceCriteria>
+    <AffectedAreas>
+      <M-MARKET-SNAPSHOT />
+    </AffectedAreas>
+    <VerificationIntent>
+      <ExpectedCommand>cd backend &amp;&amp; pytest -q tests/test_market_snapshot.py tests/test_service.py</ExpectedCommand>
+      <ExpectedEvidence>
+        `docs/evidence/C-029.md`: вывод теста до правки и после, живой ответ MCP по LKOH с новым набором
+        полей, место, где шаг используется (защита лимита и поле `tickSize`).
+      </ExpectedEvidence>
+    </VerificationIntent>
+    <Assumptions>
+      <Assumption>
+        Дефект найден при C-024 и вынесен отдельно, потому что меняет ответ действующей ручки `/check`.
+      </Assumption>
+      <Assumption>
+        Замеры шага сделаны на песочнице 30.11.2026; значения совпадают с боевым контуром, потому что
+        инструменты общие.
+      </Assumption>
+    </Assumptions>
+  </C-029-TICK-STEP>
+</GraceChangeSpec>
