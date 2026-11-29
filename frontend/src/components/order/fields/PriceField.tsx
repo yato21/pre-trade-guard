@@ -25,8 +25,8 @@ export default function PriceField({
   return (
     <div className="mt-3">
       <label
-        className={`flex h-field flex-col justify-center rounded-field bg-field px-3${
-          error ? " ring-1 ring-negative" : ""
+        className={`flex h-field flex-col justify-center rounded-field bg-field px-3 ${
+          error ? "ring-1 ring-negative" : ""
         }`}
       >
         <span className="text-label text-text-2">{label}</span>

@@ -22,8 +22,8 @@ export default function QuantityField({
     <div className="mt-3">
       <div className="flex items-center gap-2">
         <div
-          className={`flex h-field min-w-0 flex-1 items-center rounded-field bg-field pl-3 pr-1.5${
-            error ? " ring-1 ring-negative" : ""
+          className={`flex h-field min-w-0 flex-1 items-center rounded-field bg-field pl-3 pr-1.5 ${
+            error ? "ring-1 ring-negative" : ""
           }`}
         >
           <input

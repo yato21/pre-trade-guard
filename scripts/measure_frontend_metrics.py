@@ -14,6 +14,7 @@ DOM, поэтому числа можно перепроверить из кло
   python3 scripts/measure_frontend_metrics.py                  # 980 px, отчёт
   python3 scripts/measure_frontend_metrics.py --width 390
   python3 scripts/measure_frontend_metrics.py --width 1024 --open-sheet
+  python3 scripts/measure_frontend_metrics.py --limit           # лимитная заявка: поле цены 12 от края
   python3 scripts/measure_frontend_metrics.py --check          # падать при расхождении
 
 Ожидания взяты из спеки C-023 и дампа их страницы (`.backups/order-screen-dom`, локальный):
@@ -58,6 +59,18 @@ PROBE = """
     }
     await wait(500);
   }
+  // pick выбирает значение в открытом списке: так проверяется поле цены у лимитной заявки.
+  const pick = params.get("pick");
+  if (pick) {
+    for (let i = 0; i < 60; i += 1) {
+      const option = [...document.querySelectorAll('[role="option"]')].find(
+        (node) => node.textContent.trim().startsWith(pick),
+      );
+      if (option) { option.click(); break; }
+      await wait(100);
+    }
+    await wait(500);
+  }
   const box = (selector) => {
     const node = typeof selector === "string" ? document.querySelector(selector) : selector;
     if (!node) return null;
@@ -70,6 +83,8 @@ PROBE = """
   };
   const sheet = document.querySelector("main");
   const quantity = document.querySelector('[aria-label="Количество"]');
+  const fieldBox = quantity ? quantity.parentElement : null;
+  const plus = document.querySelector('[aria-label="Больше"]');
   const metrics = {
     header: box("header"),
     sheet: box(sheet),
@@ -82,6 +97,16 @@ PROBE = """
     unit: box('[data-testid="quantity-unit"]'),
     pill: box('[data-testid="notional-pill"]'),
     live: box('[data-testid="live-hint"]'),
+    quantityFieldPadRight: fieldBox ? Math.round(parseFloat(getComputedStyle(fieldBox).paddingRight)) : null,
+    stepperGapRight:
+      fieldBox && plus
+        ? Math.round(fieldBox.getBoundingClientRect().right - plus.getBoundingClientRect().right)
+        : null,
+    priceFieldPadLeft: (() => {
+      const price = document.querySelector('[aria-label="Купить не дороже"]');
+      if (!price || !price.parentElement) return null;
+      return Math.round(parseFloat(getComputedStyle(price.parentElement).paddingLeft));
+    })(),
     cta: box('[data-testid="order-cta"]'),
     sheetPanel: box('[role="dialog"]'),
     listbox: box('[role="listbox"]'),
@@ -122,16 +147,25 @@ def expected(width: int) -> dict:
         "typeChip.h": (36, 1),
         "direction.h": (36, 1),
         "account.h": (48, 1),
+        # Отступ поля и зазор до степпера: если класс теряется при сборке, они становятся нулём.
+        "quantityFieldPadRight": (6, 0),
+        "stepperGapRight": (6, 0),
+        "priceFieldPadLeft": (12, 0),
     }
 
 
-def measure(url: str, width: int, height: int, open_list: str | None) -> dict:
+def measure(url: str, width: int, height: int, open_list: str | None, pick: str | None = None) -> dict:
     backup = INDEX.with_suffix(".html.metrics-backup")
     shutil.copy(INDEX, backup)
     try:
         html = INDEX.read_text(encoding="utf-8")
         INDEX.write_text(html.replace("</body>", PROBE + "</body>", 1), encoding="utf-8")
-        hash_part = f"#open={open_list}" if open_list else ""
+        parts = []
+        if open_list:
+            parts.append(f"open={open_list}")
+        if pick:
+            parts.append(f"pick={pick}")
+        hash_part = f"#{'&'.join(parts)}" if parts else ""
         profile = Path(tempfile.mkdtemp(prefix="metrics-"))
         result = subprocess.run(
             [
@@ -150,17 +184,27 @@ def measure(url: str, width: int, height: int, open_list: str | None) -> dict:
         shutil.move(backup, INDEX)
 
 
-def report(metrics: dict, width: int, check: bool) -> int:
+# Поля нет у рыночной и лучшей цены: там проверять нечего.
+OPTIONAL = {"priceFieldPadLeft"}
+
+
+def report(metrics: dict, width: int, check: bool, limit: bool = False) -> int:
     viewport = metrics.get("viewport") or {"w": width, "h": 0}
     width = int(viewport["w"])
     plan = expected(width)
+    optional = OPTIONAL - {"priceFieldPadLeft"} if limit else OPTIONAL
     print(f"\nЭкран заявки: окно {viewport['w']}×{viewport['h']} px. Метрика: факт (ожидание ± допуск)\n")
     failures = 0
     for key, (wanted, tolerance) in plan.items():
-        name, prop = key.split(".")
-        node = metrics.get(name) or {}
-        value = node.get(prop)
+        if "." not in key:
+            value = metrics.get(key)
+        else:
+            name, prop = key.split(".")
+            value = (metrics.get(name) or {}).get(prop)
         if value is None:
+            if key in optional:
+                print(f"  {key:26} —  (поля нет: не лимитная заявка)")
+                continue
             print(f"  {key:26} —  (нет узла)")
             failures += 1
             continue
@@ -205,13 +249,15 @@ def main() -> int:
     parser.add_argument("--height", type=int, default=1000)
     parser.add_argument("--open-sheet", action="store_true", help="открыть лист и померить панель")
     parser.add_argument("--open-type", action="store_true", help="открыть список типа заявки")
+    parser.add_argument("--limit", action="store_true", help="выбрать лимитную заявку и померить поле цены")
     parser.add_argument("--check", action="store_true", help="вернуть 1 при расхождении")
     args = parser.parse_args()
 
     # «Проверка» открывает лист: у кнопки нет роли списка, ищем по подписи.
-    open_list = "Тип заявки" if args.open_type else ("Проверка" if args.open_sheet else None)
-    metrics = measure(args.url, args.width, args.height, open_list)
-    return report(metrics, args.width, args.check)
+    open_list = "Тип заявки" if (args.open_type or args.limit) else ("Проверка" if args.open_sheet else None)
+    pick = "Лимитная заявка" if args.limit else None
+    metrics = measure(args.url, args.width, args.height, open_list, pick)
+    return report(metrics, args.width, args.check, limit=args.limit)
 
 
 if __name__ == "__main__":
