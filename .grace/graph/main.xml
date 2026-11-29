@@ -101,11 +101,17 @@
       <M-MCP-CLIENT />
       <M-PRICE-VALIDATION />
     </M-ORDER-SEND>
-    <M-CHECK-UI>
-      <Summary>Экран проверки: форма заявки, карточка пяти флагов и двухшаговый поток проверка → отправка</Summary>
+    <M-ORDER-SCREEN>
+      <Summary>Экран заявки в их интерфейсе: шапка бумаги, лист полей, живая строка последствий и нижняя кнопка отправки</Summary>
       <Path>frontend/src</Path>
       <M-CHECK-API />
       <M-ORDER-SEND />
-    </M-CHECK-UI>
+      <M-HINT-SHEET />
+    </M-ORDER-SCREEN>
+    <M-HINT-SHEET>
+      <Summary>Лист деталей: карточка чисел из проверки, отказ без чисел, текст модели и расследование по требованию</Summary>
+      <Path>frontend/src/components/hint</Path>
+      <M-CHECK-API />
+    </M-HINT-SHEET>
   </GD-MAIN>
 </GraceGraphDocument>

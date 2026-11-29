@@ -22,7 +22,8 @@
         <V-M-CHECK-API />
         <V-M-ACTION-JOURNAL />
         <V-M-ORDER-SEND />
-        <V-M-CHECK-UI />
+        <V-M-ORDER-SCREEN />
+        <V-M-HINT-SHEET />
       </Owns>
     </VD-MAIN>
   </VerificationDocuments>

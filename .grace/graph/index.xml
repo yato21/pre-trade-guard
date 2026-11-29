@@ -22,7 +22,8 @@
         <M-CHECK-API />
         <M-ACTION-JOURNAL />
         <M-ORDER-SEND />
-        <M-CHECK-UI />
+        <M-ORDER-SCREEN />
+        <M-HINT-SHEET />
       </Owns>
     </GD-MAIN>
   </GraphDocuments>

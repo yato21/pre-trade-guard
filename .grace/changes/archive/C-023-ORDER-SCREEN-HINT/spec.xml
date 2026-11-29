@@ -1,4 +1,4 @@
-<GraceChangeSpec graceVersion="4.0" status="approved">
+<GraceChangeSpec graceVersion="4.0" status="applied">
   <C-023-ORDER-SCREEN-HINT>
     <Summary>
       Экран заявки приводится к интерфейсу клиента T-Invest: шапка с бумагой и двумя точками входа,

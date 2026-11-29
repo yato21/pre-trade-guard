@@ -1,7 +1,8 @@
 <GraceTechnology graceVersion="4.0">
   <Language>Python 3.13 (backend), TypeScript (frontend)</Language>
   <Runtime>CPython 3.13, Node.js 24</Runtime>
-  <Framework>FastAPI, React + Vite</Framework>
+  <Framework>FastAPI, React 19 + Vite 6</Framework>
+  <Styling>Tailwind CSS 4 через @tailwindcss/vite: CSS-first @theme, без конфигурационного файла; токены их дизайн-системы в frontend/src/styles/theme.css</Styling>
   <TestingStack>pytest, pytest-asyncio, httpx; vitest, Testing Library</TestingStack>
   <Observability>structlog JSON-логи; журнал действий — SQLite или JSONL, без OpenTelemetry на MVP</Observability>
   <OperationalConstraints>
@@ -11,5 +12,6 @@
     <Constraint>LLM не блокирует ответ: при недоступности или превышении бюджета карточка собирается фиксированным набором вызовов и шаблонным текстом</Constraint>
     <Constraint>Секреты только из окружения, .env вне git</Constraint>
     <Constraint>Клиент MCP обязан передавать путь к бандлу сертификатов из certs/</Constraint>
+    <Constraint>Утилиты Tailwind пишутся токенами @theme; произвольное значение допускается, только если токена ещё нет, и в том же коммите добавляется токен</Constraint>
   </OperationalConstraints>
 </GraceTechnology>
