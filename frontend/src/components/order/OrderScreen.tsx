@@ -178,9 +178,7 @@ export default function OrderScreen({ api, liveApi }: OrderScreenProps): ReactEl
             editable
             onChange={(value) => flow.setField({ price: value })}
           />
-        ) : (
-          <PriceField label="Цена" value="" editable={false} onChange={() => undefined} />
-        )}
+        ) : null}
 
         <QuantityField
           value={String(form.quantity)}

@@ -107,11 +107,15 @@ describe("экран заявки: состояния подсказки", () =>
     expect(screen.getByLabelText("Купить не дороже")).toBeInTheDocument();
   });
 
-  it("рыночная заявка цены не просит", async () => {
+  it("рыночная и лучшая цена блок цены не показывают — как в оригинале", async () => {
     const api = setup(vi.fn().mockResolvedValue(checkFixture));
     await waitFor(() => expect(api.listAccounts).toHaveBeenCalled());
 
     expect(screen.queryByLabelText("Купить не дороже")).toBeNull();
-    expect(screen.getByText("По рынку")).toBeInTheDocument();
+    expect(screen.queryByText("По рынку")).toBeNull();
+
+    await userEvent.selectOptions(screen.getByLabelText("Тип заявки"), "bestprice");
+    expect(screen.queryByLabelText("Купить не дороже")).toBeNull();
+    expect(screen.queryByText("По рынку")).toBeNull();
   });
 });

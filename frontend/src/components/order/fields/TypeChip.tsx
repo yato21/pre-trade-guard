@@ -6,7 +6,7 @@ import { ORDER_TYPE_OPTIONS } from "../../../domain/order";
 const CHIP_LABELS: Record<OrderType, string> = {
   limit: "Лимитная заявка",
   market: "Рыночная заявка",
-  bestprice: "По лучшей цене",
+  bestprice: "Лучшая цена",
 };
 
 export interface TypeChipProps {
@@ -17,7 +17,7 @@ export interface TypeChipProps {
 /** Тип заявки: пилюля 36 в высоту, как у них; выбор — системный список. */
 export default function TypeChip({ value, onChange }: TypeChipProps): ReactElement {
   return (
-    <div className="relative inline-flex">
+    <div className="relative inline-flex w-fit self-start">
       <select
         aria-label="Тип заявки"
         value={value}

@@ -1,12 +1,11 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import Badge from "./Badge";
 import Button from "./Button";
 import Dropdown from "./Dropdown";
-import SegmentedControl from "./SegmentedControl";
 
 const TICKERS = [
   { value: "RNFT", label: "RNFT", hint: "TQBR" },
@@ -77,25 +76,6 @@ describe("ui primitives", () => {
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 
-  it("segmented control сообщает выбранное значение", async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(
-      <SegmentedControl
-        label="Направление"
-        value="buy"
-        options={[
-          { value: "buy", label: "Купить" },
-          { value: "sell", label: "Продать" },
-        ]}
-        onChange={onChange}
-      />,
-    );
-
-    expect(screen.getByRole("button", { name: "Купить" })).toHaveAttribute("aria-pressed", "true");
-    await user.click(screen.getByRole("button", { name: "Продать" }));
-    expect(onChange).toHaveBeenCalledWith("sell");
-  });
 
   it("button и badge используют общие классы", () => {
     render(
