@@ -243,6 +243,7 @@
       <TestFiles>
         <File>frontend/src/App.test.tsx</File>
         <File>frontend/src/components/order/OrderScreen.test.tsx</File>
+        <File>frontend/src/components/order/LiveHintLine.test.tsx</File>
         <File>frontend/src/hooks/useLiveHint.test.ts</File>
         <File>frontend/src/hooks/useCheckFlow.test.ts</File>
         <File>frontend/src/components/overlay/Sheet.test.tsx</File>
