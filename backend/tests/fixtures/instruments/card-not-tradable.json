@@ -1,0 +1,13 @@
+{
+  "uid": "uid-off",
+  "ticker": "OFF",
+  "classCode": "TQBR",
+  "name": "Вне торговли через API",
+  "instrumentKind": "INSTRUMENT_TYPE_SHARE",
+  "lot": 1,
+  "minPriceIncrement": { "units": "0", "nano": 10000000 },
+  "currency": "rub",
+  "apiTradeAvailableFlag": false,
+  "forQualInvestorFlag": false,
+  "weekendFlag": false
+}

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, listAccounts, postCheck, postOrder } from "./client";
+import { ApiError, fetchInstrument, listAccounts, listInstruments, postCheck, postOrder } from "./client";
 
 const checkResponse = { contractVersion: 1, requestId: "r", flags: [] };
 
@@ -158,5 +158,68 @@ describe("api client: сессия журнала", () => {
     expect(path).toBe("/v1/journal/events");
     expect(JSON.parse(init.body as string).step).toBe("alternative_applied");
     expect(result.recorded).toBe(true);
+  });
+});
+
+describe("каталог инструментов", () => {
+  it("поиск собирает запрос со строкой, классами и пределом", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ contractVersion: 1, items: [] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await listInstruments({ query: " сбер ", kinds: ["share", "bond"], limit: 5 });
+
+    const [path] = fetchMock.mock.calls[0];
+    expect(path).toBe("/v1/instruments?query=%D1%81%D0%B1%D0%B5%D1%80&kinds=share&kinds=bond&limit=5");
+  });
+
+  it("пустой запрос — это избранное: параметров нет", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ contractVersion: 1, items: [] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await listInstruments();
+
+    expect(fetchMock.mock.calls[0][0]).toBe("/v1/instruments");
+  });
+
+  it("карточка запрашивается по uid, uid кодируется", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ contractVersion: 1, instrument: {} }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await fetchInstrument("uid/с пробелом");
+
+    expect(fetchMock.mock.calls[0][0]).toBe("/v1/instruments/uid%2F%D1%81%20%D0%BF%D1%80%D0%BE%D0%B1%D0%B5%D0%BB%D0%BE%D0%BC");
+  });
+
+  it("429 каталога несёт код и секунды из Retry-After", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({ error: { code: "INSTRUMENTS_BUDGET_EXHAUSTED", message: "Бюджет исчерпан." } }),
+          { status: 429, headers: { "Content-Type": "application/json", "Retry-After": "12" } },
+        ),
+      ),
+    );
+
+    const error = await listInstruments({ query: "sber" }).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).code).toBe("INSTRUMENTS_BUDGET_EXHAUSTED");
+    expect((error as ApiError).retryAfter).toBe(12);
   });
 });

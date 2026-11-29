@@ -1,0 +1,15 @@
+{
+  "data": [
+    {
+      "uid": "uid-ofz",
+      "ticker": "SU26238RMFS4",
+      "classCode": "TQOB",
+      "name": "ОФЗ 26238",
+      "instrumentKind": "INSTRUMENT_TYPE_BOND",
+      "apiTradeAvailableFlag": true,
+      "blockedTcaFlag": false,
+      "forQualInvestorFlag": false,
+      "weekendFlag": false
+    }
+  ]
+}

@@ -73,3 +73,20 @@ def test_parse_cors_origins_handles_empty_and_spaces() -> None:
     assert parse_cors_origins(None) == ()
     assert parse_cors_origins("") == ()
     assert parse_cors_origins(" http://a , ,http://b ") == ("http://a", "http://b")
+
+
+def test_instruments_budget_needs_a_search_reserve() -> None:
+    """Доля поиска строго меньше общего окна: иначе конфиг оставит проверку без резерва."""
+    settings = Settings.from_env({
+        "SANDBOX_TOKEN": "t",
+        "TINVEST_INSTRUMENTS_PER_MINUTE": "10",
+        "TINVEST_INSTRUMENTS_SEARCH_PER_MINUTE": "4",
+    })
+    assert (settings.instruments_per_minute, settings.instruments_search_per_minute) == (10, 4)
+
+    with pytest.raises(ConfigError):
+        Settings.from_env({
+            "SANDBOX_TOKEN": "t",
+            "TINVEST_INSTRUMENTS_PER_MINUTE": "10",
+            "TINVEST_INSTRUMENTS_SEARCH_PER_MINUTE": "10",
+        })

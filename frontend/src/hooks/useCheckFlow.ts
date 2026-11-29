@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { type JournalEvent, ApiError, fetchInvestigation, fetchNarrative, listAccounts, postCheck, postOrder, postJournalEvent } from "@/api/client";
-import { classCodeFor } from "@/api/instruments";
 import { type Account, type CheckRequest, type CheckResponse, type InvestigationResponse, type NarrativeResponse, type OrderRequest, type OrderResponse } from "@/api/types";
 import { accountLabel } from "@/domain/account";
 import { type OrderFormValue, DEFAULT_FORM, buildCheckRequest, validateForm } from "@/domain/order";
@@ -39,6 +38,11 @@ export interface UseCheckFlowResult {
   setField: (patch: Partial<OrderFormValue>) => void;
   /** Принять результат живой проверки: числа уже пришли, текст — по требованию. */
   adopt: (check: CheckResponse, request: CheckRequest) => void;
+  /**
+   * Забыть текущий ответ проверки: смена бумаги не оставляет ни чисел, ни текста
+   * прежней. Ответ в полёте тоже отбрасывается — иначе он «доживёт» до новой бумаги.
+   */
+  reset: () => void;
   /** Загрузить текст и расследование для последнего ответа (лист открыт). */
   loadDetails: () => void;
   runCheck: () => Promise<void>;
@@ -128,13 +132,8 @@ export function useCheckFlow(
     sendKeyRef.current = null;
     failedActionRef.current = null;
     setForm((previous) => {
+      // Класс бумаги приходит вместе с тикером из карточки: правка формы его не выводит.
       const next = { ...previous, ...patch };
-      if (patch.ticker !== undefined) {
-        const classCode = classCodeFor(patch.ticker);
-        if (classCode) {
-          next.classCode = classCode;
-        }
-      }
       formRef.current = next;
       return next;
     });
@@ -229,6 +228,29 @@ export function useCheckFlow(
     setNarrativeLoading(false);
     setInvestigation(null);
     setInvestigationLoading(false);
+  }, []);
+
+  /**
+   * Сброс текущего ответа. Вызывается при смене бумаги: иначе ответ прежней бумаги
+   * продолжает питать лист числами и текстом, пока не придёт новый (C-024, B1).
+   * Сброс инвалидирует ответ в полёте и забывает запрос, с которым связан текст.
+   * Идущую отправку он не трогает: заявка уже ушла, менять её состояние нельзя.
+   */
+  const reset = useCallback(() => {
+    checkTokenRef.current += 1;
+    checkRef.current = null;
+    lastRequestRef.current = null;
+    detailsTokenRef.current = null;
+    failedActionRef.current = null;
+    sendKeyRef.current = null;
+    setCheck(null);
+    setNarrative(null);
+    setNarrativeLoading(false);
+    setInvestigation(null);
+    setInvestigationLoading(false);
+    setError(null);
+    // Статус «sending»/«sent» — про уже отправленную заявку, а не про ответ проверки.
+    setStatus((previous) => (previous === "sending" || previous === "sent" ? previous : "idle"));
   }, []);
 
   const loadDetails = useCallback(() => {
@@ -385,6 +407,7 @@ export function useCheckFlow(
     error,
     setField,
     adopt,
+    reset,
     loadDetails,
     runCheck,
     send,

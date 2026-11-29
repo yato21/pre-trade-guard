@@ -1,11 +1,10 @@
-import { classCodeFor, DEFAULT_TICKER } from "@/api/instruments";
 import { type CheckRequest, type Direction, type OrderType } from "@/api/types";
 
 /**
  * Домен заявки: типы формы и чистые правила — валидация, разбор количества,
  * сборка запроса. Никаких подписей для экрана (они в `@/lib/labels`) и никаких
- * зашитых списков бумаг (они в `@/api/instruments`): файл отвечает за одну роль
- * (ADR-0029).
+ * зашитых списков бумаг: бумагу и её класс клиент выбирает в каталоге C-024, а
+ * форма лишь несёт результат выбора (ADR-0029, ADR-0030).
  */
 
 export interface OrderFormValue {
@@ -19,8 +18,9 @@ export interface OrderFormValue {
 }
 
 export const DEFAULT_FORM: OrderFormValue = {
-  ticker: DEFAULT_TICKER,
-  classCode: "TQBR",
+  // Бумага не выбрана за клиента: её выбирают в каталоге, до тех пор формы нет.
+  ticker: "",
+  classCode: "",
   accountId: "",
   direction: "buy",
   orderType: "market",
@@ -40,7 +40,7 @@ export function parseQuantity(raw: string): number | "" {
 export function validateForm(form: OrderFormValue): Partial<Record<keyof OrderFormValue, string>> {
   const errors: Partial<Record<keyof OrderFormValue, string>> = {};
   if (!form.ticker.trim()) {
-    errors.ticker = "Укажите тикер.";
+    errors.ticker = "Выберите бумагу.";
   }
   if (!form.accountId) {
     errors.accountId = "Выберите счёт.";
@@ -63,7 +63,8 @@ export function buildCheckRequest(form: OrderFormValue): CheckRequest {
   const ticker = form.ticker.trim().toUpperCase();
   const request: CheckRequest = {
     accountId: form.accountId,
-    instrument: { ticker, classCode: classCodeFor(ticker) ?? form.classCode.trim().toUpperCase() },
+    // Класс бумаги — из карточки выбранной бумаги: угадывать его по тикеру больше нечем.
+    instrument: { ticker, classCode: form.classCode.trim().toUpperCase() },
     direction: form.direction,
     quantity: Number(form.quantity),
     orderType: form.orderType,

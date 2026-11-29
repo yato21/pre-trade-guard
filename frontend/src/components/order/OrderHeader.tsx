@@ -1,10 +1,11 @@
 import { type ReactElement } from "react";
 
-import { type Account } from "@/api/types";
-import { brandColors, logoText } from "@/lib/brand";
+import { type Account, type InstrumentCard } from "@/api/types";
+import { brandColors } from "@/lib/brand";
 import { price } from "@/lib/format";
 import { type InstrumentView } from "@/components/order/instrument";
 import Dropdown from "@/components/ui/Dropdown";
+import InstrumentPicker from "./InstrumentPicker";
 
 export interface OrderHeaderProps {
   title: string;
@@ -12,6 +13,8 @@ export interface OrderHeaderProps {
   accounts: Account[];
   accountId: string;
   onAccountChange: (accountId: string) => void;
+  /** Бумагу выбирают в шапке: карточка выбранной бумаги приходит из каталога (C-024). */
+  onSelectInstrument: (card: InstrumentCard) => void;
   onBack: () => void;
   onBook: () => void;
   onCheck: () => void;
@@ -20,8 +23,8 @@ export interface OrderHeaderProps {
 }
 
 /**
- * Шапка их экрана заявки: фирменный цвет бумаги, название и цена, две точки
- * входа («Стакан» и «Проверка») и строка счёта. Высота до листа — 230 CSS px.
+ * Шапка их экрана заявки: выбор бумаги, её цена, две точки входа («Стакан» и
+ * «Проверка») и строка счёта. Высота до листа — 230 CSS px.
  */
 export default function OrderHeader({
   title,
@@ -29,11 +32,13 @@ export default function OrderHeader({
   accounts,
   accountId,
   onAccountChange,
+  onSelectInstrument,
   onBack,
   onBook,
   onCheck,
   attention,
 }: OrderHeaderProps): ReactElement {
+  // Цвет шапки выводится из тикера детерминированно: брендовых цветов API не отдаёт.
   const [from, to] = brandColors(instrument.ticker);
 
   return (
@@ -55,16 +60,7 @@ export default function OrderHeader({
 
       <div className="mt-4.5 flex items-center gap-3">
         <div className="min-w-0">
-          <div className="flex items-center gap-2.5 whitespace-nowrap">
-            <span
-              className="grid size-7 flex-none place-items-center rounded-full bg-white text-logo font-bold"
-              style={{ color: from }}
-              aria-hidden="true"
-            >
-              {logoText(instrument.ticker)}
-            </span>
-            <span className="text-body">{instrument.name}</span>
-          </div>
+          <InstrumentPicker value={instrument} onSelect={onSelectInstrument} />
           <div className="mt-1 whitespace-nowrap font-numbers text-price-sm font-bold tabular-nums tracking-tight xs:text-price">
             {instrument.price ? `${price(instrument.price)} ₽` : "—"}
           </div>

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 from decimal import Decimal
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 from pydantic import ValidationError
@@ -261,8 +261,7 @@ def test_error_codes_match_schema_enum() -> None:
     from app.api.schemas import ErrorCode
     from app.service.errors import STATUS_BY_CODE
 
-    from typing import get_args
-
+    
     declared = set(get_args(ErrorCode))
     in_schema = set(load("check.schema.json")["$defs"]["ErrorCode"]["enum"])
 
@@ -273,3 +272,104 @@ def test_error_codes_match_schema_enum() -> None:
 def test_error_envelope_example_matches_schema() -> None:
     """Пример конверта ошибки валиден по схеме."""
     assert_valid(load("examples/error-envelope.json"), load("check.schema.json"))
+
+
+# ── C-024: контракт каталога инструментов ──
+
+
+def instruments_item() -> dict[str, Any]:
+    return {
+        "ticker": "SBER",
+        "classCode": "TQBR",
+        "instrumentUid": "uid-sber",
+        "name": "Сбербанк",
+        "kind": "share",
+        "lotSize": 10,
+        "currency": "rub",
+        "forQualInvestor": False,
+        "weekend": False,
+    }
+
+
+def test_instruments_schema_stays_within_supported_keywords() -> None:
+    """Схема каталога укладывается в то же поддерживаемое подмножество ключевых слов."""
+    used = _keywords(load("instruments.schema.json"))
+
+    assert used <= SUPPORTED_KEYWORDS, f"схема использует неподдержанные ключевые слова: {used - SUPPORTED_KEYWORDS}"
+
+
+async def test_instruments_responses_from_service_match_schema() -> None:
+    """Схема проверяет реальные ответы сервиса, собранные из записанных ответов MCP."""
+    from app.api.routes import instrument_card_payload, instrument_summary_payload
+    from app.instruments.service import InstrumentCatalog
+    from app.mcp.budget import InstrumentsBudget
+    from test_instrument_catalog import FakeCaller, catalog_handlers
+
+    service = InstrumentCatalog(call=FakeCaller(catalog_handlers()))
+    schema = load("instruments.schema.json")
+
+    search = await service.search("SBER")
+    favorites = await service.favorites()
+    card = await service.card("uid-sber")
+
+    assert_valid(
+        {"contractVersion": 1, "items": [instrument_summary_payload(item) for item in search]}, schema
+    )
+    assert_valid(
+        {"contractVersion": 1, "items": [instrument_summary_payload(item) for item in favorites]}, schema
+    )
+    assert_valid({"contractVersion": 1, "instrument": instrument_card_payload(card)}, schema)
+
+
+def test_instruments_schema_rejects_broken_payloads() -> None:
+    """Схема ловит расхождение: неполная строка и чужой класс не проходят."""
+    schema = load("instruments.schema.json")
+    item = instruments_item()
+
+    assert not validate({"contractVersion": 1, "items": [item]}, schema), "целая строка проходит схему"
+
+    incomplete = {key: value for key, value in item.items() if key != "lotSize"}
+    assert validate({"contractVersion": 1, "items": [incomplete]}, schema), "lotSize обязателен"
+
+    foreign = dict(item, kind="future")
+    assert validate({"contractVersion": 1, "items": [foreign]}, schema), "класс вне enum не проходит"
+
+
+def test_instruments_error_codes_are_in_schema() -> None:
+    """Коды ошибок, которые ручки каталога отдают, объявлены в схеме каталога."""
+    from app.service.errors import InstrumentNotTradableError, InstrumentsBudgetExhaustedError
+
+    codes = set(load("instruments.schema.json")["$defs"]["ErrorCode"]["enum"])
+    own = {InstrumentNotTradableError.code, InstrumentsBudgetExhaustedError.code}
+    shared = {"INSTRUMENT_NOT_FOUND", "INVALID_REQUEST", "MCP_TIMEOUT", "MCP_UNAVAILABLE", "INTERNAL"}
+
+    assert own <= codes, f"в схеме каталога нет кодов: {sorted(own - codes)}"
+    assert shared <= codes, f"в схеме каталога нет общих кодов: {sorted(shared - codes)}"
+
+def test_instruments_examples_match_schema() -> None:
+    """Примеры ответов каталога проходят схему каталога — как принято для остальных контрактов."""
+    schema = load("instruments.schema.json")
+
+    assert_valid(load("examples/instruments-response.json"), schema)
+    assert_valid(load("examples/instrument-card-response.json"), schema)
+
+
+def test_error_codes_agree_everywhere() -> None:
+    """Коды ошибок совпадают в трёх местах: контракт проверки, контракт каталога и модель API.
+
+    Иначе клиент, собранный по одному контракту, не разберёт ошибку другого: одинаковый конверт
+    описан дважды, и расхождение между ними не ловил ни один тест.
+    """
+    from app.api.schemas import ErrorCode
+
+    check_codes = set(load("check.schema.json")["$defs"]["ErrorCode"]["enum"])
+    instruments_codes = set(load("instruments.schema.json")["$defs"]["ErrorCode"]["enum"])
+    model_codes = set(get_args(ErrorCode))
+
+    assert instruments_codes <= check_codes, (
+        f"в контракте проверки нет кодов каталога: {sorted(instruments_codes - check_codes)}"
+    )
+    assert model_codes == check_codes, (
+        f"модель и контракт расходятся: модель {sorted(model_codes - check_codes)}, "
+        f"контракт {sorted(check_codes - model_codes)}"
+    )

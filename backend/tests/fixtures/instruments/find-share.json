@@ -1,0 +1,64 @@
+{
+  "instruments": [
+    {
+      "uid": "uid-sber",
+      "ticker": "SBER",
+      "classCode": "TQBR",
+      "name": "Сбербанк",
+      "instrumentKind": "INSTRUMENT_TYPE_SHARE",
+      "apiTradeAvailableFlag": true,
+      "blockedTcaFlag": false,
+      "forQualInvestorFlag": false,
+      "weekendFlag": false
+    },
+    {
+      "uid": "uid-blocked",
+      "ticker": "BLK",
+      "classCode": "TQBR",
+      "name": "Заблокированная бумага",
+      "instrumentKind": "INSTRUMENT_TYPE_SHARE",
+      "apiTradeAvailableFlag": true,
+      "blockedTcaFlag": true,
+      "forQualInvestorFlag": false,
+      "weekendFlag": false
+    },
+    {
+      "uid": "uid-offline",
+      "ticker": "OFF",
+      "classCode": "TQBR",
+      "name": "Вне торговли через API",
+      "instrumentKind": "INSTRUMENT_TYPE_SHARE",
+      "apiTradeAvailableFlag": false,
+      "blockedTcaFlag": false,
+      "forQualInvestorFlag": false,
+      "weekendFlag": false
+    },
+    {
+      "uid": "uid-qual",
+      "ticker": "QUAL",
+      "classCode": "TQBR",
+      "name": "Только для квалифицированных",
+      "instrumentKind": "INSTRUMENT_TYPE_SHARE",
+      "apiTradeAvailableFlag": true,
+      "blockedTcaFlag": false,
+      "forQualInvestorFlag": true,
+      "weekendFlag": true
+    },
+    {
+      "uid": "uid-nofields",
+      "ticker": "NFL",
+      "classCode": "TQBR",
+      "name": "Без флагов доступности",
+      "instrumentKind": "INSTRUMENT_TYPE_SHARE"
+    },
+    {
+      "uid": "uid-usd",
+      "ticker": "USD000UTSTOM",
+      "classCode": "CETS",
+      "name": "Доллар США",
+      "instrumentKind": "INSTRUMENT_TYPE_CURRENCY",
+      "apiTradeAvailableFlag": true,
+      "blockedTcaFlag": false
+    }
+  ]
+}

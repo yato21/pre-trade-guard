@@ -1,25 +1,64 @@
-import { type CheckResponse } from "@/api/types";
+import { type CheckResponse, type InstrumentCard } from "@/api/types";
 
 /**
- * View-модель шапки заявки: собирает тикер, цену и размер лота из ответа проверки.
- * Живёт в фиче `order`, потому что нужна только её шапке (ADR-0029); данные о самом
- * инструменте придут из `/v1/instruments` в C-024.
+ * View-модель бумаги на экране заявки: имя, тикер для аватара, цена, валюта и
+ * размер лота. Живёт в фиче `order`, потому что нужна только ей (ADR-0029).
  */
 export interface InstrumentView {
   ticker: string;
-  /** Имя бумаги: контракт его не отдаёт, до C-024 показываем тикер. */
+  /** Имя бумаги: приходит из карточки каталога, а не из тикера (ADR-0030). */
   name: string;
   price: string | null;
   currency: string;
   lotSize: number | null;
 }
 
-export function instrumentView(ticker: string, check: CheckResponse | null): InstrumentView {
+/**
+ * Ответ проверки относится к выбранной бумаге?
+ *
+ * После смены бумаги в состоянии экрана ещё живёт ответ по прежней: живая проверка
+ * приходит через 400 мс. Пока это так, цену середины брать нельзя — иначе шапка и
+ * сумма заявки показывают цифры чужой бумаги (SBER за 300 ₽ вместо GAZP за 130 ₽),
+ * а гвард существует ровно для честных чисел.
+ *
+ * Правило одно на всю фичу: его применяет и `instrumentView` для шапки, и
+ * `OrderScreen` перед передачей ответа в лист — чтобы чужие числа и текст не могли
+ * просочиться ни через один путь отрисовки (C-024).
+ */
+export function checkBelongsToCard(check: CheckResponse | null, card: InstrumentCard | null): boolean {
+  if (!check || !card) {
+    return false;
+  }
+  const uid = check.instrument.instrumentUid;
+  if (uid && card.instrumentUid) {
+    return uid === card.instrumentUid;
+  }
+  return (
+    check.instrument.ticker.trim().toUpperCase() === card.ticker.trim().toUpperCase() &&
+    check.instrument.classCode.trim().toUpperCase() === card.classCode.trim().toUpperCase()
+  );
+}
+
+/**
+ * Собрать вид бумаги из карточки выбранной бумаги и ответа проверки.
+ *
+ * Имя, тикер, лот и валюта даёт карточка каталога — она же закрывает долг C-023:
+ * экран знает лот до первой проверки, поэтому ввод в лотах и сумма заявки работают
+ * без `/check`. Цена приходит только из проверки и только если проверка про эту
+ * бумагу; иначе цены нет, и это честнее, чем показать чужую.
+ */
+export function instrumentView(
+  card: InstrumentCard | null,
+  check: CheckResponse | null,
+): InstrumentView {
+  const current = checkBelongsToCard(check, card);
   return {
-    ticker: check?.instrument.ticker ?? ticker,
-    name: check?.instrument.ticker ?? ticker,
-    price: check?.book.mid ?? null,
-    currency: check?.instrument.priceCurrency ?? "rub",
-    lotSize: check?.instrument.lotSize ?? null,
+    ticker: card?.ticker ?? check?.instrument.ticker ?? "",
+    name: card?.name ?? "",
+    price: current ? (check?.book.mid ?? null) : null,
+    // Лот и валюта — из карточки выбранной бумаги: она одна знает их до первой
+    // проверки, а ответ проверки остаётся запасным источником.
+    currency: card?.currency ?? check?.instrument.priceCurrency ?? "rub",
+    lotSize: card?.lotSize ?? check?.instrument.lotSize ?? null,
   };
 }

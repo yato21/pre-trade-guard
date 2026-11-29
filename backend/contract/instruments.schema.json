@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://t-invest.local/contract/instruments.schema.json",
+  "title": "GET /v1/instruments: список бумаг, карточка инструмента и конверт ошибок",
+  "oneOf": [
+    { "$ref": "#/$defs/InstrumentsResponse" },
+    { "$ref": "#/$defs/InstrumentCardResponse" },
+    { "$ref": "#/$defs/ErrorEnvelope" }
+  ],
+  "$defs": {
+    "InstrumentKind": {
+      "type": "string",
+      "enum": ["share", "etf", "bond"],
+      "description": "Классы каталога C-024: акции, фонды, облигации"
+    },
+    "InstrumentSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ticker",
+        "classCode",
+        "instrumentUid",
+        "name",
+        "kind",
+        "lotSize",
+        "currency",
+        "forQualInvestor",
+        "weekend"
+      ],
+      "properties": {
+        "ticker": { "type": "string" },
+        "classCode": { "type": "string" },
+        "instrumentUid": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "kind": { "$ref": "#/$defs/InstrumentKind" },
+        "lotSize": {
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "description": "Лотность из карточки; null, если карточка ещё не получена"
+        },
+        "currency": {
+          "type": ["string", "null"],
+          "description": "Валюта расчётов; null, если известна только из карточки"
+        },
+        "forQualInvestor": { "type": "boolean" },
+        "weekend": { "type": "boolean" }
+      }
+    },
+    "InstrumentCard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ticker",
+        "classCode",
+        "instrumentUid",
+        "name",
+        "kind",
+        "lotSize",
+        "tickSize",
+        "currency",
+        "tradingStatus",
+        "apiTradeAvailable",
+        "forQualInvestor",
+        "weekend"
+      ],
+      "properties": {
+        "ticker": { "type": "string" },
+        "classCode": { "type": "string" },
+        "instrumentUid": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "kind": { "$ref": "#/$defs/InstrumentKind" },
+        "lotSize": { "type": "integer", "minimum": 1 },
+        "tickSize": {
+          "type": ["string", "null"],
+          "description": "Шаг цены строкой, как приходит из MCP; без пересчёта в Decimal"
+        },
+        "currency": { "type": "string", "minLength": 1 },
+        "tradingStatus": {
+          "type": ["string", "null"],
+          "description": "Код торгового статуса SecurityTradingStatus; null, если не получен"
+        },
+        "apiTradeAvailable": { "type": "boolean" },
+        "forQualInvestor": { "type": "boolean" },
+        "weekend": { "type": "boolean" }
+      }
+    },
+    "InstrumentsResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contractVersion", "items"],
+      "properties": {
+        "contractVersion": { "const": 1 },
+        "items": {
+          "type": "array",
+          "maxItems": 50,
+          "items": { "$ref": "#/$defs/InstrumentSummary" }
+        }
+      }
+    },
+    "InstrumentCardResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contractVersion", "instrument"],
+      "properties": {
+        "contractVersion": { "const": 1 },
+        "instrument": { "$ref": "#/$defs/InstrumentCard" }
+      }
+    },
+    "ErrorCode": {
+      "type": "string",
+      "enum": [
+        "INSTRUMENT_NOT_FOUND",
+        "INSTRUMENT_NOT_TRADABLE",
+        "INSTRUMENTS_BUDGET_EXHAUSTED",
+        "INVALID_REQUEST",
+        "MCP_TIMEOUT",
+        "MCP_UNAVAILABLE",
+        "INTERNAL"
+      ]
+    },
+    "ErrorEnvelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["error"],
+      "properties": {
+        "error": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["code", "message"],
+          "properties": {
+            "code": { "$ref": "#/$defs/ErrorCode" },
+            "message": { "type": "string", "minLength": 1 },
+            "details": { "type": ["object", "null"] }
+          }
+        }
+      }
+    }
+  }
+}

@@ -61,6 +61,19 @@
         <File>backend/tests/test_investigation.py</File>
       </TestFiles>
     </V-M-INVESTIGATION>
+    <V-M-MCP-BUDGET>
+      <Priority>high</Priority>
+      <Command>cd backend &amp;&amp; pytest -q tests/test_mcp_budget.py tests/test_mcp_client.py</Command>
+      <Scenario>Бюджет считает все вызовы сервиса инструментов, включая проверку, а не только поиск</Scenario>
+      <Scenario>У поиска своя доля окна, поэтому проверке всегда остаётся per_minute минус доля поиска</Scenario>
+      <Scenario>Исчерпание доли поиска даёт InstrumentsBudgetExhausted с retry_after и scope search; проверка при этом проходит</Scenario>
+      <Scenario>Окно скользящее: по истечении минуты бюджет снова доступен</Scenario>
+      <Scenario>Один владелец бюджета: клиент MCP и каталог используют переданный экземпляр, безучётный режим возможен только без бюджета</Scenario>
+      <TestFiles>
+        <File>backend/tests/test_mcp_budget.py</File>
+        <File>backend/tests/test_mcp_client.py</File>
+      </TestFiles>
+    </V-M-MCP-BUDGET>
     <V-M-MCP-CLIENT>
       <Priority>critical</Priority>
       <Command>cd backend &amp;&amp; pytest -q tests/test_mcp_client.py</Command>
@@ -195,6 +208,24 @@
         <File>backend/tests/test_journal.py</File>
       </TestFiles>
     </V-M-ACTION-JOURNAL>
+    <V-M-INSTRUMENT-CATALOG>
+      <Priority>high</Priority>
+      <Command>cd backend &amp;&amp; pytest -q tests/test_instrument_catalog.py tests/test_instruments_api.py tests/test_contract.py tests/test_mcp_budget.py</Command>
+      <Scenario>Поиск отдаёт тикер, имя, класс, лотность и валюту; бумаги с запретом торговли через API и заблокированные не попадают в выдачу</Scenario>
+      <Scenario>Классы ограничены акциями, фондами и облигациями: чужой класс не возвращается даже если его вернул брокер</Scenario>
+      <Scenario>Пустой запрос отдаёт избранное клиента, отфильтрованное теми же правилами; наш код избранное не меняет</Scenario>
+      <Scenario>Карточка отдаёт лотность, шаг цены строкой без пересчёта, валюту и торговый статус; неизвестный uid — 404, недоступный через API — 409</Scenario>
+      <Scenario>Повторный поиск и повторная карточка не тратят бюджет брокера: работает кэш, счётчик вызовов фиктивного MCP это подтверждает</Scenario>
+      <Scenario>Приоритет бюджета: проверка не отклоняется, поиск при исчерпании доли получает 429 с Retry-After, а не ошибку брокера</Scenario>
+      <Scenario>Пропуск responseView в поиске привёл бы к ответу из имени и uid: тесты фиксируют запрос полного набора полей</Scenario>
+      <Scenario>Ответы обеих ручек проверяются схемой контракта каталога, а поведение прежних ручек не изменилось</Scenario>
+      <TestFiles>
+        <File>backend/tests/test_instrument_catalog.py</File>
+        <File>backend/tests/test_instruments_api.py</File>
+        <File>backend/tests/test_contract.py</File>
+        <File>backend/tests/test_mcp_budget.py</File>
+      </TestFiles>
+    </V-M-INSTRUMENT-CATALOG>
     <V-M-CHECK-API>
       <Priority>critical</Priority>
       <Command>cd backend &amp;&amp; pytest -q tests/test_api.py</Command>
@@ -238,6 +269,7 @@
       <Scenario>Направление сделки переключается: продажа уходит в проверку с direction sell, кнопка и заголовок говорят «Продать»</Scenario>
       <Scenario>«Проверка» и «Стакан» открывают лист деталей; на ширине 1024 и больше это панель 400 px справа с крестиком</Scenario>
       <Scenario>Лист открыт до первого ответа — текст и расследование догружаются, когда ответ пришёл; пока лист закрыт, модель не вызывается</Scenario>
+      <Scenario>Смена бумаги сбрасывает прежний ответ: лист не показывает ни числа, ни текст прежней бумаги, шапка показывает новую без чисел, а после новой проверки появляются новые</Scenario>
       <Scenario>Отправка после проверки показывает номер и статус; во время отправки кнопка заблокирована</Scenario>
       <Scenario>Геометрию полей (поле 56, степпер 44, единица 60×56, кнопка 56 радиус 16) проверяет не эта команда, а замер `scripts/measure_frontend_metrics.py` на запущенном приложении (нужны dev-сервер и chromium)</Scenario>
       <TestFiles>
@@ -299,10 +331,9 @@
       <Scenario>Ошибка контракта приходит своим кодом: 422-envelope и отказ брокера различаются, сетевой сбой не раскрывает внутренности</Scenario>
       <Scenario>Отмена запроса отличается от сетевой ошибки, сигнал отмены доходит до fetch</Scenario>
       <Scenario>Повторное событие журнала уходит на свой маршрут, запрос несёт идентификатор сессии</Scenario>
-      <Scenario>Класс бумаги находится по тикеру без учёта регистра; неизвестная бумага класса не даёт, бумага по умолчанию есть в списке</Scenario>
+      <Scenario>Поиск бумаг собирает запрос с строкой и классами, карточка запрашивается по uid; пустой запрос отдаёт избранное, ошибка контракта приходит кодом каталога</Scenario>
       <TestFiles>
         <File>frontend/src/api/client.test.ts</File>
-        <File>frontend/src/api/instruments.test.ts</File>
       </TestFiles>
     </V-M-FE-CLIENT>
     <V-M-FE-DOMAIN>

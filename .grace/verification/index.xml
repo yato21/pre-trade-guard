@@ -9,6 +9,7 @@
         <V-M-ANOMALY-DETECTOR />
         <V-M-INVESTIGATION />
         <V-M-MCP-CLIENT />
+        <V-M-MCP-BUDGET />
         <V-M-ORDERBOOK-STORE />
         <V-M-ORDERBOOK-COLLECTOR />
         <V-M-PRICE-VALIDATION />
@@ -20,6 +21,7 @@
         <V-M-PRETRADE-CHECKS />
         <V-M-CHECK-SERVICE />
         <V-M-CHECK-API />
+        <V-M-INSTRUMENT-CATALOG />
         <V-M-ACTION-JOURNAL />
         <V-M-ORDER-SEND />
         <V-M-ORDER-SCREEN />

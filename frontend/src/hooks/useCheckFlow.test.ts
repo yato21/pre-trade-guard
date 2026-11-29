@@ -3,7 +3,11 @@ import { describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/api/client";
 import { type CheckResponse } from "@/api/types";
+import { DEFAULT_FORM } from "@/domain/order";
 import { useCheckFlow } from "./useCheckFlow";
+
+/** Форма с выбранной бумагой: выбор приходит в хук снаружи, а не из заглушки. */
+const SELECTED = { ...DEFAULT_FORM, ticker: "SBER", classCode: "TQBR" };
 
 const check = { contractVersion: 1, requestId: "r", flags: [], warnings: [], anomalies: [] } as unknown as CheckResponse;
 
@@ -39,12 +43,14 @@ describe("useCheckFlow", () => {
 
     await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
     expect(result.current.accounts).toHaveLength(1);
-    expect(result.current.form.ticker).toBe("RNFT");
+    // Бумага не выбирается за клиента: до выбора каталога её в форме нет.
+    expect(result.current.form.ticker).toBe("");
+    expect(result.current.form.classCode).toBe("");
   });
 
   it("runs a check and moves to checked", async () => {
     const client = api();
-    const { result } = renderHook(() => useCheckFlow(client));
+    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
     await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
 
     await act(() => result.current.runCheck());
@@ -57,7 +63,7 @@ describe("useCheckFlow", () => {
   it("after a field change the previous check cannot be sent", async () => {
     const postOrder = vi.fn().mockResolvedValue({ orderId: "ord-1", status: "NEW" });
     const client = api({ postOrder });
-    const { result } = renderHook(() => useCheckFlow(client));
+    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
     await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
     await act(() => result.current.runCheck());
 
@@ -70,7 +76,7 @@ describe("useCheckFlow", () => {
 
   it("applies an alternative price and re-checks without sending", async () => {
     const client = api();
-    const { result } = renderHook(() => useCheckFlow(client));
+    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
     await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
 
     await act(() => result.current.applyAlternative("87.6"));
@@ -84,7 +90,7 @@ describe("useCheckFlow", () => {
 
   it("sends only in checked state and stores the order", async () => {
     const client = api();
-    const { result } = renderHook(() => useCheckFlow(client));
+    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
     await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
 
     await act(() => result.current.send());
@@ -102,7 +108,7 @@ describe("useCheckFlow", () => {
     const client = api({
       postOrder: vi.fn().mockRejectedValue(new ApiError("ORDER_REJECTED", "Брокер отклонил заявку.", 409)),
     });
-    const { result } = renderHook(() => useCheckFlow(client));
+    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
     await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
     await act(() => result.current.runCheck());
 
@@ -116,7 +122,7 @@ describe("useCheckFlow", () => {
   it("reports a network failure and allows retry", async () => {
     const failing = vi.fn().mockRejectedValue(new ApiError("NETWORK", "Сервер проверки недоступен.", 0));
     const client = api({ postCheck: failing });
-    const { result } = renderHook(() => useCheckFlow(client));
+    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
     await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
 
     await act(() => result.current.runCheck());
@@ -135,7 +141,7 @@ describe("useCheckFlow", () => {
       .mockRejectedValueOnce(new ApiError("ORDER_REJECTED", "Брокер отклонил заявку.", 409))
       .mockResolvedValueOnce({ orderId: "ord-2", status: "NEW" });
     const client = api({ postOrder });
-    const { result } = renderHook(() => useCheckFlow(client));
+    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
     await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
     await act(() => result.current.runCheck());
     await act(() => result.current.send());
@@ -157,7 +163,7 @@ describe("useCheckFlow", () => {
       .mockResolvedValueOnce(check);
     const postOrder = vi.fn().mockResolvedValue({ orderId: "ord-3", status: "NEW" });
     const client = api({ postCheck, postOrder });
-    const { result } = renderHook(() => useCheckFlow(client));
+    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
     await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
     await act(() => result.current.runCheck());
     await act(() => result.current.retry());
@@ -173,7 +179,7 @@ describe("useCheckFlow", () => {
       resolveCheck = resolve;
     }));
     const client = api({ postCheck });
-    const { result } = renderHook(() => useCheckFlow(client));
+    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
     await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
 
     let pending: Promise<void>;
@@ -196,7 +202,7 @@ describe("useCheckFlow", () => {
       resolveCheck = resolve;
     }));
     const client = api({ postCheck });
-    const { result } = renderHook(() => useCheckFlow(client));
+    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
     await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
 
     let pending: Promise<void>;
@@ -215,7 +221,7 @@ describe("useCheckFlow", () => {
 describe("useCheckFlow: текст карточки", () => {
   it("запрашивает текст после чисел и отдаёт его карточке", async () => {
     const client = api();
-    const { result } = renderHook(() => useCheckFlow(client));
+    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
     await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
 
     await act(async () => {
@@ -231,7 +237,7 @@ describe("useCheckFlow: текст карточки", () => {
     const client = api({
       fetchNarrative: vi.fn().mockRejectedValue(new ApiError("INTERNAL", "нет текста", 500)),
     });
-    const { result } = renderHook(() => useCheckFlow(client));
+    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
     await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
 
     await act(async () => {
@@ -257,7 +263,7 @@ describe("useCheckFlow: расследование аномалии", () => {
 
   it("не запускает расследование на спокойной заявке", async () => {
     const client = api();
-    const { result } = renderHook(() => useCheckFlow(client));
+    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
     await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
 
     await act(async () => {
@@ -281,7 +287,7 @@ describe("useCheckFlow: расследование аномалии", () => {
         sources: [],
       }),
     });
-    const { result } = renderHook(() => useCheckFlow(client));
+    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
     await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
 
     await act(async () => {
@@ -309,7 +315,7 @@ describe("useCheckFlow: отказ расследования", () => {
       postCheck: vi.fn().mockResolvedValue({ ...check, anomalies: [anomaly] }),
       fetchInvestigation: vi.fn().mockRejectedValue(new ApiError("INTERNAL", "нет сети", 0)),
     });
-    const { result } = renderHook(() => useCheckFlow(client));
+    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
     await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
 
     await act(async () => {
@@ -335,7 +341,7 @@ describe("useCheckFlow: журнал сессии", () => {
     vi.stubGlobal("fetch", fetchMock);
     const client = api();
 
-    const { result } = renderHook(() => useCheckFlow(client));
+    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
     await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
 
     await act(() => result.current.applyAlternative("87.6"));
@@ -355,7 +361,7 @@ describe("useCheckFlow: сбой журнала виден", () => {
     vi.stubGlobal("fetch", fetchMock);
     const client = api();
 
-    const { result } = renderHook(() => useCheckFlow(client));
+    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
     await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
 
     await act(() => result.current.applyAlternative("87.6"));
@@ -372,7 +378,7 @@ describe("useCheckFlow: старая карточка не остаётся", ()
       .mockResolvedValueOnce(check)
       .mockRejectedValueOnce(new ApiError("MCP_TIMEOUT", "Таймаут", 504));
 
-    const { result } = renderHook(() => useCheckFlow(client));
+    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
     await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
     await act(() => result.current.runCheck());
     await waitFor(() => expect(result.current.check).not.toBeNull());
@@ -381,5 +387,80 @@ describe("useCheckFlow: старая карточка не остаётся", ()
 
     expect(result.current.status).toBe("error");
     expect(result.current.check).toBeNull();
+  });
+});
+
+describe("useCheckFlow: сброс при смене бумаги", () => {
+  it("забывает числа и текст и отбрасывает ответ в полёте", async () => {
+    let resolveCheck: ((value: CheckResponse) => void) | undefined;
+    const postCheck = vi.fn().mockReturnValue(new Promise<CheckResponse>((resolve) => {
+      resolveCheck = resolve;
+    }));
+    const client = api({ postCheck });
+    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
+    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+
+    let pending: Promise<void>;
+    await act(() => {
+      pending = result.current.runCheck();
+    });
+    expect(result.current.status).toBe("checking");
+
+    act(() => result.current.reset());
+
+    expect(result.current.check).toBeNull();
+    expect(result.current.narrative).toBeNull();
+    expect(result.current.status).toBe("idle");
+
+    // Ответ прежней бумаги приходит после смены — он не принимается.
+    await act(async () => {
+      resolveCheck?.(check);
+      await pending;
+    });
+
+    expect(result.current.check).toBeNull();
+    expect(result.current.status).toBe("idle");
+  });
+
+  it("после сброса новая проверка и повтор после её сбоя работают", async () => {
+    const postCheck = vi
+      .fn()
+      .mockResolvedValueOnce(check)
+      .mockRejectedValueOnce(new ApiError("MCP_TIMEOUT", "Таймаут.", 504))
+      .mockResolvedValueOnce(check);
+    const client = api({ postCheck });
+    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
+    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+
+    await act(() => result.current.runCheck());
+    expect(result.current.status).toBe("checked");
+
+    act(() => result.current.reset());
+
+    await act(() => result.current.runCheck());
+    expect(result.current.status).toBe("error");
+
+    // Повтор по-прежнему повторяет проверку, а не отправляет заявку.
+    await act(() => result.current.retry());
+    expect(client.postOrder).not.toHaveBeenCalled();
+    expect(result.current.status).toBe("checked");
+    expect(result.current.check).toBe(check);
+  });
+
+  it("не отменяет уже отправленную заявку", async () => {
+    const client = api();
+    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
+    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+    await act(() => result.current.runCheck());
+    await act(() => result.current.send());
+    expect(result.current.status).toBe("sent");
+
+    act(() => result.current.reset());
+
+    // Заявка уже ушла: сброс ответа проверки её не отменяет и не «разрешает» отправку.
+    expect(result.current.status).toBe("sent");
+    expect(result.current.order?.orderId).toBe("ord-1");
+    await act(() => result.current.send());
+    expect(client.postOrder).toHaveBeenCalledTimes(1);
   });
 });

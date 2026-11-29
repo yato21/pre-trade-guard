@@ -1,0 +1,17 @@
+{
+  "contractVersion": 1,
+  "instrument": {
+    "ticker": "LKOH",
+    "classCode": "TQBR",
+    "instrumentUid": "0a4f1a2c-8a1b-4e2f-9b7d-1c2d3e4f5a6b",
+    "name": "Лукойл",
+    "kind": "share",
+    "lotSize": 1,
+    "tickSize": "0.5",
+    "currency": "rub",
+    "tradingStatus": "SECURITY_TRADING_STATUS_NORMAL_TRADING",
+    "apiTradeAvailable": true,
+    "forQualInvestor": false,
+    "weekend": false
+  }
+}

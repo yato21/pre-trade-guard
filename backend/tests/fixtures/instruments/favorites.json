@@ -1,0 +1,43 @@
+{
+  "favoriteInstruments": [
+    {
+      "instrumentUid": "uid-sber",
+      "ticker": "SBER",
+      "classCode": "TQBR",
+      "name": "Сбербанк",
+      "instrumentKind": "INSTRUMENT_TYPE_SHARE",
+      "apiTradeAvailableFlag": true,
+      "forQualInvestorFlag": false
+    },
+    {
+      "figi": "BBG004730N88",
+      "ticker": "GAZP",
+      "classCode": "TQBR",
+      "instrumentType": "share",
+      "apiTradeAvailableFlag": true
+    },
+    {
+      "instrumentUid": "uid-usd",
+      "ticker": "USD000UTSTOM",
+      "classCode": "CETS",
+      "name": "Доллар США",
+      "instrumentKind": "INSTRUMENT_TYPE_CURRENCY",
+      "apiTradeAvailableFlag": true
+    },
+    {
+      "instrumentUid": "uid-off2",
+      "ticker": "OFF2",
+      "classCode": "TQBR",
+      "instrumentType": "share",
+      "apiTradeAvailableFlag": false
+    },
+    {
+      "instrumentUid": "uid-blk2",
+      "ticker": "BLK2",
+      "classCode": "TQBR",
+      "instrumentType": "share",
+      "apiTradeAvailableFlag": true,
+      "blockedTcaFlag": true
+    }
+  ]
+}

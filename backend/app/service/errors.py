@@ -10,6 +10,8 @@
 #   ValidationFailed - INVALID_REQUEST 422
 #   UnsupportedClass - UNSUPPORTED_INSTRUMENT_CLASS 422
 #   InstrumentMissing - INSTRUMENT_NOT_FOUND 404
+#   InstrumentNotTradableError - INSTRUMENT_NOT_TRADABLE 409
+#   InstrumentsBudgetExhaustedError - INSTRUMENTS_BUDGET_EXHAUSTED 429 с Retry-After
 #   AccountMissing - ACCOUNT_NOT_FOUND 404
 #   QualificationRestricted - QUALIFICATION_RESTRICTED 403 без чисел по бумаге
 #   McpTimedOut - MCP_TIMEOUT 504
@@ -37,6 +39,8 @@ STATUS_BY_CODE = {
     "QUALIFICATION_RESTRICTED": 403,
     "PRICE_OUT_OF_BOUNDS": 422,
     "ORDER_REJECTED": 409,
+    "INSTRUMENT_NOT_TRADABLE": 409,
+    "INSTRUMENTS_BUDGET_EXHAUSTED": 429,
     "MCP_TIMEOUT": 504,
     "MCP_UNAVAILABLE": 503,
     "INTERNAL": 500,
@@ -54,6 +58,11 @@ class ApiError(Exception):
     @property
     def status(self) -> int:
         return STATUS_BY_CODE[self.code]
+
+    @property
+    def headers(self) -> dict[str, str] | None:
+        """Заголовки ответа: по умолчанию никаких, Retry-After добавляет только 429 каталога."""
+        return None
 
     def envelope(self) -> dict[str, Any]:
         return {"error": {"code": self.code, "message": self.message, "details": self.details}}
@@ -73,6 +82,28 @@ class InstrumentMissing(ApiError):
 
 class AccountMissing(ApiError):
     code = "ACCOUNT_NOT_FOUND"
+
+
+class InstrumentNotTradableError(ApiError):
+    """409: инструмент найден, но торги через API по нему недоступны."""
+
+    code = "INSTRUMENT_NOT_TRADABLE"
+
+
+class InstrumentsBudgetExhaustedError(ApiError):
+    """429: доля бюджета сервиса инструментов исчерпана, клиенту нужен Retry-After."""
+
+    code = "INSTRUMENTS_BUDGET_EXHAUSTED"
+
+    def __init__(self, retry_after: int) -> None:
+        super().__init__(
+            f"Бюджет запросов к сервису инструментов исчерпан: повторите через {max(1, int(retry_after))} с."
+        )
+        self.retry_after = max(1, int(retry_after))
+
+    @property
+    def headers(self) -> dict[str, str] | None:
+        return {"Retry-After": str(self.retry_after)}
 
 
 class QualificationRestricted(ApiError):

@@ -1,0 +1,15 @@
+{
+  "instruments": [
+    {
+      "uid": "uid-tmos",
+      "ticker": "TMOS",
+      "classCode": "TQTF",
+      "name": "Т-Капитал Индекс МосБиржи",
+      "instrumentKind": "INSTRUMENT_TYPE_ETF",
+      "apiTradeAvailableFlag": true,
+      "blockedTcaFlag": false,
+      "forQualInvestorFlag": false,
+      "weekendFlag": false
+    }
+  ]
+}

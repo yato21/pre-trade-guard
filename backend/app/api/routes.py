@@ -1,8 +1,9 @@
 # START_MODULE_CONTRACT
-#   PURPOSE: HTTP-слой: POST /check и POST /orders, разбор моделей, маппинг ошибок, проверка ответов схемой.
-#   SCOPE: Роуты, обработчики исключений, проверка схем перед отправкой. Расчёты — M-CHECK-SERVICE, отправка — M-ORDER-SEND.
-#   DEPENDS: M-CHECK-SERVICE, M-ORDER-SEND, M-CHECK-API
-#   LINKS: M-CHECK-API, M-ORDER-SEND, V-M-CHECK-API, V-M-ORDER-SEND
+#   PURPOSE: HTTP-слой: POST /check и POST /orders, каталог инструментов, маппинг ошибок, проверка ответов схемой.
+#   SCOPE: Роуты, обработчики исключений, проверка схем перед отправкой. Расчёты — M-CHECK-SERVICE,
+#           отправка — M-ORDER-SEND, каталог — M-INSTRUMENT-CATALOG.
+#   DEPENDS: M-CHECK-SERVICE, M-ORDER-SEND, M-CHECK-API, M-INSTRUMENT-CATALOG
+#   LINKS: M-CHECK-API, M-ORDER-SEND, M-INSTRUMENT-CATALOG, V-M-CHECK-API, V-M-ORDER-SEND
 # END_MODULE_CONTRACT
 #
 # START_MODULE_MAP
@@ -22,6 +23,19 @@
 #   journal_event - POST /journal/events: событие от клиента
 #   journal_export - GET /journal/export.csv: журнал таблицей
 #   journal_report - GET /journal/summary: сводка и целостность цепочки
+#   INSTRUMENTS_SCHEMA - файл схемы контракта каталога инструментов
+#   INSTRUMENT_KINDS - классы каталога, которые принимает ручка
+#   DEFAULT_INSTRUMENTS_LIMIT - предел выдачи списка по умолчанию
+#   MAX_INSTRUMENTS_LIMIT - максимальный предел выдачи списка
+#   MAX_INSTRUMENTS_QUERY_LENGTH - предел длины строки поиска: длиннее — 422 INVALID_REQUEST
+#   validate_instruments_response - проверить ответ каталога схемой
+#   instrument_summary_payload - строка каталога в JSON контракта
+#   instrument_card_payload - карточка инструмента в JSON контракта
+#   instruments_budget - бюджет сервиса инструментов на процесс из настроек
+#   instrument_catalog - каталог инструментов на процесс поверх клиента MCP
+#   instruments_error - доменная ошибка каталога в код контракта
+#   list_instruments - GET /v1/instruments: поиск по запросу или избранное клиента
+#   instrument_card - GET /v1/instruments/{uid}: карточка инструмента
 #   api_error_handler - ApiError в конверт ошибки с кодом и статусом
 #   validation_error_handler - ValidationError в INVALID_REQUEST 422
 #   unexpected_error_handler - непредвиденная ошибка в конверт INTERNAL 500
@@ -34,9 +48,9 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal, Mapping
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 import os
@@ -45,6 +59,13 @@ import uuid
 import structlog
 
 from app.api.contract_schema import ContractViolation, load_schema, validate_or_raise
+from app.instruments.service import (
+    InstrumentCard,
+    InstrumentCatalog,
+    InstrumentNotFound,
+    InstrumentNotTradable,
+    InstrumentSummary,
+)
 from app.journal.report import summary as journal_summary, to_csv, verify_file
 from app.journal.store import JournalStore, safe_session
 from app.api.schemas import (
@@ -57,12 +78,21 @@ from app.api.schemas import (
     NarrativeResponse,
     NarrativeSource,
 )
+from app.mcp.budget import InstrumentsBudget, InstrumentsBudgetExhausted
 from app.orders.send import ORDER_SCHEMA, OrderRequest, OrderResponse, OrderSender
 from app.service.check_service import CheckService
 from app.llm.client import create_llm_client, parse_timeout
 from app.config import REPO_ROOT, journal_settings_from_env, load_env_file
 from app.mcp.client import MCPError, MCPTimeout, MCPUnavailable
-from app.service.errors import ApiError, InternalFailure, McpDown, McpTimedOut
+from app.service.errors import (
+    ApiError,
+    InstrumentMissing,
+    InstrumentNotTradableError,
+    InstrumentsBudgetExhaustedError,
+    InternalFailure,
+    McpDown,
+    McpTimedOut,
+)
 
 router = APIRouter()
 
@@ -440,6 +470,177 @@ async def list_accounts(http_request: Request) -> list[dict[str, str]]:
     ]
 
 
+# Схема каталога: ответы новых ручек проверяются так же, как ответы проверки и отправки.
+INSTRUMENTS_SCHEMA = "instruments.schema.json"
+INSTRUMENT_KINDS = ("share", "etf", "bond")
+DEFAULT_INSTRUMENTS_LIMIT = 20
+MAX_INSTRUMENTS_LIMIT = 50
+# Строка поиска — это ещё и ключ кэша каталога (`_searches`), поэтому её длина ограничена:
+# тикер или имя бумаги много короче 64 символов, а неограниченный ключ даёт неограниченный рост
+# памяти на публичном адресе. Всё длиннее — 422 INVALID_REQUEST нашим конвертом ошибок.
+MAX_INSTRUMENTS_QUERY_LENGTH = 64
+
+
+# START_CONTRACT: validate_instruments_response
+#   PURPOSE: Проверить ответ каталога схемой: расхождение контракта падает у нас, а не у клиента.
+#   INPUTS: { payload: Mapping - ответ ручки каталога }
+#   OUTPUTS: { None - ответ соответствует схеме }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: validate_instruments_response
+def validate_instruments_response(payload: Mapping[str, Any]) -> None:
+    try:
+        validate_or_raise(dict(payload), load_schema(INSTRUMENTS_SCHEMA))
+    except ContractViolation as error:
+        raise InternalFailure(f"Ответ каталога не соответствует схеме контракта: {error}") from error
+
+
+# START_CONTRACT: instrument_summary_payload
+#   PURPOSE: Переложить строку каталога в поля JSON-контракта каталога.
+#   INPUTS: { summary: InstrumentSummary - строка каталога }
+#   OUTPUTS: { dict - поля ответа списка }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: instrument_summary_payload
+def instrument_summary_payload(summary: InstrumentSummary) -> dict[str, Any]:
+    return {
+        "ticker": summary.ticker,
+        "classCode": summary.class_code,
+        "instrumentUid": summary.instrument_uid,
+        "name": summary.name,
+        "kind": summary.kind,
+        "lotSize": summary.lot_size,
+        "currency": summary.currency,
+        "forQualInvestor": summary.for_qual_investor,
+        "weekend": summary.weekend,
+    }
+
+
+# START_CONTRACT: instrument_card_payload
+#   PURPOSE: Переложить карточку инструмента в поля JSON-контракта каталога.
+#   INPUTS: { card: InstrumentCard - карточка инструмента }
+#   OUTPUTS: { dict - поля ответа карточки }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: instrument_card_payload
+def instrument_card_payload(card: InstrumentCard) -> dict[str, Any]:
+    return {
+        "ticker": card.ticker,
+        "classCode": card.class_code,
+        "instrumentUid": card.instrument_uid,
+        "name": card.name,
+        "kind": card.kind,
+        "lotSize": card.lot_size,
+        "tickSize": card.tick_size,
+        "currency": card.currency,
+        "tradingStatus": card.trading_status,
+        "apiTradeAvailable": card.api_trade_available,
+        "forQualInvestor": card.for_qual_investor,
+        "weekend": card.weekend,
+    }
+
+
+# START_CONTRACT: instruments_budget
+#   PURPOSE: Дать бюджет сервиса инструментов на процесс: значения приходят из настроек,
+#     а не из кода ручки.
+#   INPUTS: { app: Any - приложение с app.state }
+#   OUTPUTS: { InstrumentsBudget - счётчик на процесс }
+#   SIDE_EFFECTS: [запоминает бюджет в app.state]
+# END_CONTRACT: instruments_budget
+def instruments_budget(app: Any) -> InstrumentsBudget:
+    cached = getattr(app.state, "instruments_budget", None)
+    if cached is not None:
+        return cached
+    settings = getattr(app.state, "settings", None)
+    if settings is None:
+        settings = app.state.resolve_settings()
+    budget = InstrumentsBudget(
+        per_minute=settings.instruments_per_minute,
+        search_per_minute=settings.instruments_search_per_minute,
+    )
+    app.state.instruments_budget = budget
+    return budget
+
+
+# START_CONTRACT: instrument_catalog
+#   PURPOSE: Дать каталог инструментов на процесс: клиент MCP создаётся лениво, бюджет общий.
+#   INPUTS: { app: Any - приложение с app.state }
+#   OUTPUTS: { InstrumentCatalog - каталог }
+#   SIDE_EFFECTS: [создаёт клиент MCP и бюджет при первом обращении, пишет в app.state]
+# END_CONTRACT: instrument_catalog
+def instrument_catalog(app: Any) -> InstrumentCatalog:
+    cached = getattr(app.state, "instrument_catalog", None)
+    if cached is not None:
+        return cached
+    catalog = InstrumentCatalog(call=app.state.resolve_client())
+    app.state.instrument_catalog = catalog
+    return catalog
+
+
+# START_CONTRACT: instruments_error
+#   PURPOSE: Перевести доменную ошибку каталога в код контракта, не выдумывая новых тел ответа.
+#   INPUTS: { error: Exception - ошибка каталога или MCP }
+#   OUTPUTS: { ApiError - ошибка HTTP-слоя }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: instruments_error
+def instruments_error(error: Exception) -> ApiError:
+    if isinstance(error, InstrumentsBudgetExhausted):
+        return InstrumentsBudgetExhaustedError(error.retry_after)
+    if isinstance(error, InstrumentNotTradable):
+        return InstrumentNotTradableError(str(error))
+    if isinstance(error, InstrumentNotFound):
+        return InstrumentMissing(str(error))
+    if isinstance(error, MCPTimeout):
+        return McpTimedOut(f"Каталог не ответил: {error}")
+    if isinstance(error, (MCPUnavailable, MCPError)):
+        return McpDown(f"Каталог недоступен: {error}")
+    raise error
+
+
+# Ручки каталога: GET /v1/instruments и GET /v1/instruments/{uid}; префикс /v1 добавляет create_app.
+# START_CONTRACT: list_instruments
+#   PURPOSE: Отдать список бумаг: поиск по запросу, а на пустом запросе — избранное клиента.
+#   INPUTS: { http_request: Request - запрос с app.state, query: str - строка поиска,
+#             kinds: list - повторяемый класс, limit: int - предел выдачи }
+#   OUTPUTS: { dict - ответ контракта каталога }
+#   SIDE_EFFECTS: [сетевые вызовы MCP, расход бюджета сервиса инструментов]
+# END_CONTRACT: list_instruments
+@router.get("/instruments")
+async def list_instruments(
+    http_request: Request,
+    query: str = Query(default="", max_length=MAX_INSTRUMENTS_QUERY_LENGTH),
+    kinds: list[Literal["share", "etf", "bond"]] | None = Query(default=None),
+    limit: int = Query(default=DEFAULT_INSTRUMENTS_LIMIT, ge=1, le=MAX_INSTRUMENTS_LIMIT),
+) -> dict[str, Any]:
+    catalog = instrument_catalog(http_request.app)
+    selected = tuple(kinds) if kinds else INSTRUMENT_KINDS
+    try:
+        if query.strip():
+            found = await catalog.search(query, selected, limit)
+        else:
+            found = await catalog.favorites(limit)
+    except (InstrumentNotFound, InstrumentNotTradable, InstrumentsBudgetExhausted, MCPError) as error:
+        raise instruments_error(error) from error
+    payload = {"contractVersion": 1, "items": [instrument_summary_payload(item) for item in found]}
+    validate_instruments_response(payload)
+    return payload
+
+
+# START_CONTRACT: instrument_card
+#   PURPOSE: Отдать карточку инструмента по uid: лотность, шаг цены, валюту и торговый статус.
+#   INPUTS: { http_request: Request - запрос с app.state, uid: str - идентификатор инструмента }
+#   OUTPUTS: { dict - ответ контракта каталога }
+#   SIDE_EFFECTS: [сетевые вызовы MCP, расход бюджета сервиса инструментов]
+# END_CONTRACT: instrument_card
+@router.get("/instruments/{uid}")
+async def instrument_card(http_request: Request, uid: str) -> dict[str, Any]:
+    catalog = instrument_catalog(http_request.app)
+    try:
+        card = await catalog.card(uid)
+    except (InstrumentNotFound, InstrumentNotTradable, InstrumentsBudgetExhausted, MCPError) as error:
+        raise instruments_error(error) from error
+    payload = {"contractVersion": 1, "instrument": instrument_card_payload(card)}
+    validate_instruments_response(payload)
+    return payload
+
+
 # START_CONTRACT: api_error_handler
 #   PURPOSE: Превратить ApiError в JSON-конверт с кодом, сообщением и HTTP-статусом из контракта.
 #   INPUTS: { http_request: Request, error: ApiError }
@@ -447,7 +648,8 @@ async def list_accounts(http_request: Request) -> list[dict[str, str]]:
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: api_error_handler
 async def api_error_handler(http_request: Request, error: ApiError) -> JSONResponse:
-    return JSONResponse(status_code=error.status, content=error.envelope())
+    # Заголовки необязательны: 429 каталога отдаёт Retry-After, остальные коды — ничего лишнего.
+    return JSONResponse(status_code=error.status, content=error.envelope(), headers=error.headers)
 
 
 async def validation_error_handler(http_request: Request, error: RequestValidationError) -> JSONResponse:

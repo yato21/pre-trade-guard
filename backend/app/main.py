@@ -10,6 +10,7 @@
 #   app - экземпляр приложения для ASGI
 #   log - логгер http-слоя
 #   resolve_cors_origins - origin для CORS: из настроек либо из окружения
+#   budget_exhausted_handler - исчерпанный бюджет сервиса инструментов в 429 с Retry-After
 # END_MODULE_MAP
 """Точка сборки приложения.
 
@@ -29,17 +30,20 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.api.routes import (
     api_error_handler,
+    instruments_budget,
     router as api_router,
     unexpected_error_handler,
     validation_error_handler,
 )
 from app.config import REPO_ROOT, Settings, load_env_file, parse_cors_origins
 from app.logging_setup import configure_logging, get_logger
+from app.mcp.budget import InstrumentsBudgetExhausted
 from app.mcp.client import MCPClient
-from app.service.errors import ApiError
+from app.service.errors import ApiError, InstrumentsBudgetExhaustedError
 
 log = get_logger("http")
 
@@ -57,6 +61,22 @@ def resolve_cors_origins(settings: Settings | None) -> tuple[str, ...]:
     merged = load_env_file(REPO_ROOT / ".env")
     merged.update(os.environ)
     return parse_cors_origins(merged.get("CORS_ORIGINS"))
+
+
+# START_CONTRACT: budget_exhausted_handler
+#   PURPOSE: Исчерпанный бюджет сервиса инструментов отдать нашим 429 с Retry-After, а не 500.
+#   INPUTS: { http_request: Request - запрос, error: InstrumentsBudgetExhausted - доменная ошибка бюджета }
+#   OUTPUTS: { JSONResponse - конверт ошибки INSTRUMENTS_BUDGET_EXHAUSTED }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: budget_exhausted_handler
+async def budget_exhausted_handler(
+    http_request: Request, error: InstrumentsBudgetExhausted
+) -> JSONResponse:
+    """Отказ бюджета на любом маршруте (в том числе /check) — контрактный 429, а не внутренняя ошибка."""
+    api_error = InstrumentsBudgetExhaustedError(error.retry_after)
+    return JSONResponse(
+        status_code=api_error.status, content=api_error.envelope(), headers=api_error.headers
+    )
 
 
 @asynccontextmanager
@@ -99,9 +119,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.check_service = None
 
     def resolve_client() -> MCPClient:
-        """Одна MCP-сессия на процесс: клиент создаётся при первом /check и живёт до остановки."""
+        """Одна MCP-сессия на процесс: клиент создаётся при первом /check и живёт до остановки.
+
+        Бюджет сервиса инструментов — тот же экземпляр, что у каталога: проверка и поиск
+        расходуют один лимит, а не два независимых счётчика.
+        """
         if app.state.client is None:
-            app.state.client = MCPClient(resolve_settings())
+            app.state.client = MCPClient(resolve_settings(), budget=instruments_budget(app))
         return app.state.client
 
     app.state.resolve_client = resolve_client
@@ -122,6 +146,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
     app.add_exception_handler(ApiError, api_error_handler)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
+    app.add_exception_handler(InstrumentsBudgetExhausted, budget_exhausted_handler)
     app.add_exception_handler(Exception, unexpected_error_handler)
 
     @app.middleware("http")
