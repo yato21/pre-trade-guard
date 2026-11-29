@@ -91,6 +91,29 @@ describe("живая подсказка", () => {
     expect(signals[0].aborted).toBe(true);
   });
 
+  it("размонтирование отменяет запрос и снимает таймер", async () => {
+    const signals: AbortSignal[] = [];
+    const api = {
+      postCheck: vi.fn((_body: CheckRequest, options?: RequestOptions) => {
+        signals.push(options!.signal!);
+        return new Promise<never>(() => {});
+      }),
+    };
+    const { unmount } = renderHook(
+      ({ req }: { req: CheckRequest | null }) => useLiveHint(req, { api }),
+      { initialProps: { req: body(10) } },
+    );
+
+    await tick(400);
+    expect(signals).toHaveLength(1);
+    expect(signals[0].aborted).toBe(false);
+
+    unmount();
+    expect(signals[0].aborted).toBe(true);
+    // таймер дебаунса снят вместе с хуком, значит после размонтирования запросов не будет
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("отмена не показывается ошибкой", async () => {
     const api = {
       postCheck: vi.fn(

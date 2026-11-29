@@ -239,7 +239,7 @@
       <Scenario>«Проверка» и «Стакан» открывают лист деталей; на ширине 1024 и больше это панель 400 px справа с крестиком</Scenario>
       <Scenario>Лист открыт до первого ответа — текст и расследование догружаются, когда ответ пришёл; пока лист закрыт, модель не вызывается</Scenario>
       <Scenario>Отправка после проверки показывает номер и статус; во время отправки кнопка заблокирована</Scenario>
-      <Scenario>Поля повторяют метрики их экрана: поле 56, степпер 44, единица 60×56, кнопка 56 с радиусом 16</Scenario>
+      <Scenario>Геометрию полей (поле 56, степпер 44, единица 60×56, кнопка 56 радиус 16) проверяет не эта команда, а замер `scripts/measure_frontend_metrics.py` на запущенном приложении (нужны dev-сервер и chromium)</Scenario>
       <TestFiles>
         <File>frontend/src/App.test.tsx</File>
         <File>frontend/src/components/order/OrderScreen.test.tsx</File>
@@ -284,9 +284,52 @@
       <Command>cd frontend &amp;&amp; npx vitest run src/lib</Command>
       <Scenario>Лоты склоняются по-русски: 1 лот, 2 лота, 5 лотов, 11 лотов, 21 лот, 100 лотов</Scenario>
       <Scenario>Ноль даёт «лотов», знак числа склонение не меняет</Scenario>
+      <Scenario>Деньги: рубли без копеек, цена с копейками, строковое число разбирается как число</Scenario>
+      <Scenario>Проценты: карточка с точкой (100.0%), живая строка округляет вниз (42 %), значение уже в процентах даёт «18,4 %»</Scenario>
+      <Scenario>Валюта: рубль — «₽», неизвестный код карточка оставляет как есть, цена заявки поднимает регистр</Scenario>
+      <Scenario>Базисные пункты — два знака («5,20 б.п.»)</Scenario>
       <TestFiles>
         <File>frontend/src/lib/format.test.ts</File>
       </TestFiles>
     </V-M-FE-FORMAT>
+    <V-M-FE-CLIENT>
+      <Priority>critical</Priority>
+      <Command>cd frontend &amp;&amp; npx vitest run src/api</Command>
+      <Scenario>Проверка уходит на маршрут контракта и разбирается в типизированный ответ</Scenario>
+      <Scenario>Ошибка контракта приходит своим кодом: 422-envelope и отказ брокера различаются, сетевой сбой не раскрывает внутренности</Scenario>
+      <Scenario>Отмена запроса отличается от сетевой ошибки, сигнал отмены доходит до fetch</Scenario>
+      <Scenario>Повторное событие журнала уходит на свой маршрут, запрос несёт идентификатор сессии</Scenario>
+      <Scenario>Класс бумаги находится по тикеру без учёта регистра; неизвестная бумага класса не даёт, бумага по умолчанию есть в списке</Scenario>
+      <TestFiles>
+        <File>frontend/src/api/client.test.ts</File>
+        <File>frontend/src/api/instruments.test.ts</File>
+      </TestFiles>
+    </V-M-FE-CLIENT>
+    <V-M-FE-DOMAIN>
+      <Priority>high</Priority>
+      <Command>cd frontend &amp;&amp; npx vitest run src/domain</Command>
+      <Scenario>Форма требует целое число лотов и цену только у лимитной заявки</Scenario>
+      <Scenario>Запрос собирается из формы с классом бумаги по тикеру, статус брокера переводится в человеческую подпись</Scenario>
+      <Scenario>Состояние подсказки: спокойный ответ — ok, флаг внимания — warn, отказ и непроверенный профиль — свои причины без чисел</Scenario>
+      <Scenario>Сетевой сбой отличается от отказа, отмена — от ошибки</Scenario>
+      <TestFiles>
+        <File>frontend/src/domain/order.test.ts</File>
+        <File>frontend/src/domain/hint.test.ts</File>
+      </TestFiles>
+    </V-M-FE-DOMAIN>
+    <V-M-FE-FLOW>
+      <Priority>critical</Priority>
+      <Command>cd frontend &amp;&amp; npx vitest run src/hooks</Command>
+      <Scenario>Счёт загружается на старте, проверка переводит поток в проверенное состояние</Scenario>
+      <Scenario>Живой ввод: 400 мс после последней правки, не чаще раза в две секунды, прошлый запрос отменяется</Scenario>
+      <Scenario>Поздний ответ не перебивает изменившуюся форму, второй запрос не стартует поверх идущего</Scenario>
+      <Scenario>Текст модели и расследование запрашиваются после чисел, отказ текста не ломает карточку, на спокойной заявке расследование не уходит</Scenario>
+      <Scenario>Отправка возможна только из проверенного состояния, повтор берёт тот же ключ идемпотентности</Scenario>
+      <Scenario>Применение альтернативы и ошибка журнала отражаются в потоке</Scenario>
+      <TestFiles>
+        <File>frontend/src/hooks/useCheckFlow.test.ts</File>
+        <File>frontend/src/hooks/useLiveHint.test.ts</File>
+      </TestFiles>
+    </V-M-FE-FLOW>
   </VD-MAIN>
 </GraceVerificationDocument>

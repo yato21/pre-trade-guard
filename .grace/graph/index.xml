@@ -26,6 +26,9 @@
         <M-HINT-SHEET />
         <M-UI-KIT />
         <M-FE-FORMAT />
+        <M-FE-CLIENT />
+        <M-FE-DOMAIN />
+        <M-FE-FLOW />
       </Owns>
     </GD-MAIN>
   </GraphDocuments>

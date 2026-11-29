@@ -111,7 +111,7 @@ jobs:
       - name: "Tailwind: только токены вместо произвольных значений"
         run: python3 scripts/check_tailwind_tokens.py
 
-      # Правило ADR-0028: один дом примитивов, публичный API у фич, зависимости вниз.
+      # Правило ADR-0029: кит примитивов без barrel'а, публичный API у фич, алиасы и зависимости вниз.
       - name: "Структура фронта: области, алиасы и направление импортов"
         run: python3 scripts/check_frontend_structure.py --self-test && python3 scripts/check_frontend_structure.py
 
