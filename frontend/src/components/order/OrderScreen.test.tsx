@@ -24,6 +24,12 @@ async function typeQuantity(value: string) {
   await userEvent.type(screen.getByLabelText("Количество"), value);
 }
 
+/** Тип заявки выбирается списком: открыть пилюлю и нажать пункт. */
+async function chooseOrderType(label: string) {
+  await userEvent.click(screen.getByRole("combobox", { name: "Тип заявки" }));
+  await userEvent.click(screen.getByRole("option", { name: label }));
+}
+
 describe("экран заявки: состояния подсказки", () => {
   it("отказ квалификации: строка объясняет причину, кнопка открывает разбор", async () => {
     const api = setup(
@@ -102,7 +108,7 @@ describe("экран заявки: состояния подсказки", () =>
     const api = setup(vi.fn().mockResolvedValue(checkFixture));
     await waitFor(() => expect(api.listAccounts).toHaveBeenCalled());
 
-    await userEvent.selectOptions(screen.getByLabelText("Тип заявки"), "limit");
+    await chooseOrderType("Лимитная заявка");
 
     expect(screen.getByLabelText("Купить не дороже")).toBeInTheDocument();
   });
@@ -114,7 +120,7 @@ describe("экран заявки: состояния подсказки", () =>
     expect(screen.queryByLabelText("Купить не дороже")).toBeNull();
     expect(screen.queryByText("По рынку")).toBeNull();
 
-    await userEvent.selectOptions(screen.getByLabelText("Тип заявки"), "bestprice");
+    await chooseOrderType("Лучшая цена");
     expect(screen.queryByLabelText("Купить не дороже")).toBeNull();
     expect(screen.queryByText("По рынку")).toBeNull();
   });

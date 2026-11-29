@@ -1,78 +1,81 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import Badge from "./Badge";
 import Button from "./Button";
 import Dropdown from "./Dropdown";
 
-const TICKERS = [
-  { value: "RNFT", label: "RNFT", hint: "TQBR" },
-  { value: "SBER", label: "SBER", hint: "TQBR" },
-  { value: "GAZP", label: "GAZP", hint: "TQBR" },
+const ACCOUNTS = [
+  { value: "acc-1", label: "Брокерский счёт" },
+  { value: "acc-2", label: "ИИС" },
 ];
 
-function TickerHarness() {
-  const [value, setValue] = useState("RNFT");
-  return <Dropdown id="ticker" value={value} options={TICKERS} onChange={setValue} searchable />;
-}
-
-function AccountHarness() {
+function AccountHarness({ onChange }: { onChange?: (value: string) => void } = {}) {
   const [value, setValue] = useState("acc-1");
   return (
     <Dropdown
-      id="account"
       value={value}
-      options={[
-        { value: "acc-1", label: "Брокерский счёт" },
-        { value: "acc-2", label: "ИИС" },
-      ]}
-      onChange={setValue}
+      options={ACCOUNTS}
+      onChange={(next) => {
+        setValue(next);
+        onChange?.(next);
+      }}
+      label="Счёт"
+      triggerClassName="chip"
     />
   );
 }
 
 describe("ui primitives", () => {
-  it("searchable dropdown показывает все подсказки на фокусе и фильтрует по вводу", async () => {
+  it("dropdown показывает выбранное и открывает список нажатием", async () => {
     const user = userEvent.setup();
-    render(<TickerHarness />);
-    const input = screen.getByRole("combobox");
+    render(<AccountHarness />);
+    const trigger = screen.getByRole("combobox", { name: "Счёт" });
 
-    await user.click(input);
-    expect(within(screen.getByRole("listbox")).getAllByRole("option")).toHaveLength(3);
+    expect(trigger).toHaveTextContent("Брокерский счёт");
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
 
-    await user.clear(input);
-    await user.type(input, "sb");
-    const filtered = within(screen.getByRole("listbox")).getAllByRole("option");
-    expect(filtered).toHaveLength(1);
-    expect(filtered[0]).toHaveTextContent("SBER");
+    await user.click(trigger);
+
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    const options = within(screen.getByRole("listbox")).getAllByRole("option");
+    expect(options).toHaveLength(2);
+    expect(options[0]).toHaveAttribute("aria-selected", "true");
   });
 
-  it("searchable dropdown выбирает подсказку стрелками и Enter", async () => {
+  it("dropdown выбирает стрелками и Enter, выбранный пункт помечен", async () => {
     const user = userEvent.setup();
-    render(<TickerHarness />);
-    const input = screen.getByRole("combobox");
+    const onChange = vi.fn();
+    render(<AccountHarness onChange={onChange} />);
 
-    await user.click(input);
-    await user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+    await user.click(screen.getByRole("combobox", { name: "Счёт" }));
+    await user.keyboard("{ArrowDown}{Enter}");
 
-    expect(input).toHaveValue("SBER");
+    expect(onChange).toHaveBeenCalledWith("acc-2");
+    expect(screen.getByRole("combobox", { name: "Счёт" })).toHaveTextContent("ИИС");
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 
-  it("обычный dropdown показывает подпись, открывается и выбирает значение", async () => {
+  it("dropdown закрывается по Escape и по клику вне", async () => {
     const user = userEvent.setup();
-    render(<AccountHarness />);
-    const input = screen.getByRole("combobox");
+    render(
+      <div>
+        <AccountHarness />
+        <button type="button">Снаружи</button>
+      </div>,
+    );
+    const trigger = screen.getByRole("combobox", { name: "Счёт" });
 
-    expect(input).toHaveValue("Брокерский счёт");
-    expect(input).toHaveAttribute("readonly");
+    await user.click(trigger);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
 
-    await user.click(input);
-    await user.click(screen.getByRole("option", { name: "ИИС" }));
-
-    expect(input).toHaveValue("ИИС");
+    await user.click(trigger);
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Снаружи" }));
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 

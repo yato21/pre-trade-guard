@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 
 import type { Account } from "../../api/types";
 import { brandColors, logoText, type InstrumentView } from "../../domain/instrument";
+import Dropdown from "../ui/Dropdown";
 import { price } from "./format";
 
 export interface OrderHeaderProps {
@@ -98,24 +99,18 @@ export default function OrderHeader({
         </div>
       </div>
 
-      <div className="mt-4.5 flex items-center gap-2 rounded-inner bg-white/12 px-3.5 py-3 text-body">
-        <select
-          aria-label="Счёт"
-          value={accountId}
-          onChange={(event) => onAccountChange(event.target.value)}
-          className="w-full appearance-none bg-transparent text-body text-white outline-none"
-        >
-          {accounts.length === 0 ? <option value="">Счёт не загружен</option> : null}
-          {accounts.map((account) => (
-            <option key={account.id} value={account.id} className="text-text">
-              {account.name}
-            </option>
-          ))}
-        </select>
-        <span className="ml-auto text-body opacity-70" aria-hidden="true">
-          ▾
-        </span>
-      </div>
+      {/* Список счёта рисуется поверх листа: он выше по z-index, чем лист полей. */}
+      <Dropdown
+        value={accountId}
+        options={accounts.map((account) => ({ value: account.id, label: account.name }))}
+        onChange={onAccountChange}
+        label="Счёт"
+        placeholder="Счёт не загружен"
+        disabled={accounts.length === 0}
+        className="z-20 mt-4.5 w-full"
+        triggerClassName="flex w-full items-center gap-2 rounded-inner bg-white/12 px-3.5 py-3 text-left text-body text-white outline-none hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white/60 disabled:hover:bg-white/12"
+        caretClassName="ml-auto text-body opacity-70"
+      />
     </header>
   );
 }
