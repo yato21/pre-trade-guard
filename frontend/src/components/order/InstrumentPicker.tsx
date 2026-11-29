@@ -12,6 +12,7 @@ import {
   PICKER_TOO_OFTEN,
   PICKER_UNAVAILABLE,
   PICKER_WEEKEND_MARK,
+  pickerFound,
   pickerTooOftenWait,
 } from "@/lib/labels";
 import { type InstrumentView } from "./instrument";
@@ -36,8 +37,9 @@ interface Failure {
 }
 
 /**
- * Секунды до следующей попытки: сначала заголовок `Retry-After` (его несёт
- * `ApiError.retryAfter`), затем тело ошибки — сервер может положить их туда.
+ * Секунды до следующей попытки: заголовок `Retry-After` (`ApiError.retryAfter`), затем
+ * `details` тела ошибки. Свободный текст для этого не разбирается: число из сообщения —
+ * это догадка о формулировке сервера, а не данные (C-024).
  */
 function retrySeconds(error: ApiError): number | null {
   if (typeof error.retryAfter === "number" && error.retryAfter > 0) {
@@ -49,8 +51,7 @@ function retrySeconds(error: ApiError): number | null {
   if (Number.isFinite(parsed) && parsed > 0) {
     return Math.ceil(parsed);
   }
-  const match = /(\d+)\s*с/.exec(error.message);
-  return match ? Number(match[1]) : null;
+  return null;
 }
 
 /**
@@ -86,6 +87,7 @@ export default function InstrumentPicker({ value, onSelect }: InstrumentPickerPr
 
   const listId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listControllerRef = useRef<AbortController | null>(null);
   const cardControllerRef = useRef<AbortController | null>(null);
@@ -102,6 +104,9 @@ export default function InstrumentPicker({ value, onSelect }: InstrumentPickerPr
     setPickFailure(null);
     setLoading(false);
     setPickingUid(null);
+    // Фокус возвращается на кнопку-триггер: после закрытия списка клиент клавиатуры
+    // не остаётся без точки опоры (как это делает лист — `Sheet.tsx`, `openerRef`).
+    triggerRef.current?.focus();
   }, []);
 
   /** Пустой запрос — избранное клиента, непустой — поиск по каталогу. */
@@ -246,13 +251,18 @@ export default function InstrumentPicker({ value, onSelect }: InstrumentPickerPr
 
   const label = value.name || value.ticker;
   const [from] = brandColors(value.ticker);
+  // Ссылка на список и `aria-controls` существуют только вместе: в загрузке и ошибке
+  // списка нет, и ссылка на несуществующий узел диктору только мешает.
+  const listVisible = failure === null && !loading && items.length > 0;
 
   return (
     <div ref={rootRef} className="relative z-20">
       <button
+        ref={triggerRef}
         type="button"
         aria-label={label ? `Бумага: ${label}` : PICKER_PLACEHOLDER}
         aria-expanded={open}
+        aria-haspopup="listbox"
         onClick={() => (open ? close() : setOpen(true))}
         className="flex items-center gap-2.5 whitespace-nowrap rounded-chip text-left text-white hover:bg-veil"
       >
@@ -277,13 +287,15 @@ export default function InstrumentPicker({ value, onSelect }: InstrumentPickerPr
       {/* Панель выбора: поле ввода и строки каталога; рисуется поверх листа полей. */}
       {open ? (
         <div className="absolute left-0 z-30 mt-2 w-80 rounded-field border border-border bg-base p-2 shadow-popup">
+          {/* Поле живёт только внутри раскрытой панели: его «раскрыто» — состояние
+              панели, а не литерал; закрытию соответствует размонтирование. */}
           <input
             ref={inputRef}
             role="combobox"
             aria-label="Поиск бумаги"
-            aria-expanded="true"
-            aria-controls={listId}
-            aria-activedescendant={items[active] ? `${listId}-${active}` : undefined}
+            aria-expanded={open}
+            aria-controls={listVisible ? listId : undefined}
+            aria-activedescendant={listVisible && items[active] ? `${listId}-${active}` : undefined}
             aria-autocomplete="list"
             autoComplete="off"
             value={query}
@@ -304,27 +316,37 @@ export default function InstrumentPicker({ value, onSelect }: InstrumentPickerPr
                 Повторить
               </button>
             </div>
-          ) : loading ? (
-            <p className="px-2 py-3 text-caption text-text-3">{PICKER_LOADING}</p>
-          ) : items.length === 0 ? (
-            <p className="px-2 py-3 text-caption text-text-3">{PICKER_EMPTY_HINT}</p>
           ) : (
-            <ul id={listId} role="listbox" aria-label="Бумаги" className="mt-2 max-h-72 overflow-auto">
-              {items.map((item, index) => (
-                <li
-                  key={item.instrumentUid}
-                  id={`${listId}-${index}`}
-                  role="option"
-                  aria-selected={index === active}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onMouseEnter={() => setActive(index)}
-                  onClick={() => void choose(item)}
-                  className={`cursor-pointer rounded-inner px-2 py-2 ${index === active ? "bg-field" : ""}`}
-                >
-                  <Summary item={item} picking={pickingUid === item.instrumentUid} />
-                </li>
-              ))}
-            </ul>
+            <>
+              {/* Живой регион: «Ищем бумагу...» и приход результатов слышны диктору (C-024). */}
+              <div aria-live="polite" role="status">
+                {loading ? (
+                  <p className="px-2 py-3 text-caption text-text-3">{PICKER_LOADING}</p>
+                ) : items.length === 0 ? (
+                  <p className="px-2 py-3 text-caption text-text-3">{PICKER_EMPTY_HINT}</p>
+                ) : (
+                  <p className="sr-only">{pickerFound(items.length)}</p>
+                )}
+              </div>
+              {listVisible ? (
+                <ul id={listId} role="listbox" aria-label="Бумаги" className="mt-2 max-h-72 overflow-auto">
+                  {items.map((item, index) => (
+                    <li
+                      key={item.instrumentUid}
+                      id={`${listId}-${index}`}
+                      role="option"
+                      aria-selected={index === active}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onMouseEnter={() => setActive(index)}
+                      onClick={() => void choose(item)}
+                      className={`cursor-pointer rounded-inner px-2 py-2 ${index === active ? "bg-field" : ""}`}
+                    >
+                      <Summary item={item} picking={pickingUid === item.instrumentUid} />
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </>
           )}
 
           {pickFailure ? (

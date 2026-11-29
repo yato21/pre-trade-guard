@@ -20,8 +20,12 @@ export interface InstrumentView {
  * приходит через 400 мс. Пока это так, цену середины брать нельзя — иначе шапка и
  * сумма заявки показывают цифры чужой бумаги (SBER за 300 ₽ вместо GAZP за 130 ₽),
  * а гвард существует ровно для честных чисел.
+ *
+ * Правило одно на всю фичу: его применяет и `instrumentView` для шапки, и
+ * `OrderScreen` перед передачей ответа в лист — чтобы чужие числа и текст не могли
+ * просочиться ни через один путь отрисовки (C-024).
  */
-function checkBelongsToCard(check: CheckResponse | null, card: InstrumentCard | null): boolean {
+export function checkBelongsToCard(check: CheckResponse | null, card: InstrumentCard | null): boolean {
   if (!check || !card) {
     return false;
   }

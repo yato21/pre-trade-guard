@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -237,13 +237,9 @@ describe("выбор бумаги: карточка", () => {
 });
 
 describe("выбор бумаги: ошибки каталога", () => {
-  it("исчерпанный бюджет объясняет секунды и даёт повтор", async () => {
+  it("429 с заголовком Retry-After объясняет секунды и даёт повтор", async () => {
     listInstruments.mockRejectedValueOnce(
-      new ApiError(
-        "INSTRUMENTS_BUDGET_EXHAUSTED",
-        "Бюджет запросов к сервису инструментов исчерпан: повторите через 12 с.",
-        429,
-      ),
+      new ApiError("INSTRUMENTS_BUDGET_EXHAUSTED", "Бюджет запросов исчерпан.", 429, null, 12),
     );
     renderPicker();
     await openPicker();
@@ -255,6 +251,46 @@ describe("выбор бумаги: ошибки каталога", () => {
     await userEvent.click(screen.getByRole("button", { name: "Повторить" }));
 
     expect(await screen.findByRole("option", { name: /Сбербанк/ })).toBeInTheDocument();
+  });
+
+  it("429 без заголовка не выдумывает секунды из текста ошибки", async () => {
+    // В сообщении есть «через 12 с», но числа в свободном тексте — не данные: секунд нет.
+    listInstruments.mockRejectedValueOnce(
+      new ApiError("INSTRUMENTS_BUDGET_EXHAUSTED", "Бюджет исчерпан: повторите через 12 с.", 429),
+    );
+    renderPicker();
+    await openPicker();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Слишком часто: повторите позже");
+    expect(alert).not.toHaveTextContent("12");
+  });
+
+  it("секунды берутся из details тела ошибки", async () => {
+    listInstruments.mockRejectedValueOnce(
+      new ApiError("INSTRUMENTS_BUDGET_EXHAUSTED", "Бюджет исчерпан.", 429, { retry_after: 30 }),
+    );
+    renderPicker();
+    await openPicker();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Слишком часто: подождите 30 с");
+  });
+
+  it("таймаут поиска 504 показывает «Каталог недоступен» и повтор, а не отказ проверки", async () => {
+    listInstruments.mockReset();
+    listInstruments.mockResolvedValueOnce({ contractVersion: 1, items: [SBER] });
+    listInstruments.mockRejectedValueOnce(new ApiError("MCP_TIMEOUT", "Каталог не ответил.", 504));
+    renderPicker();
+    const input = await openPicker();
+
+    await userEvent.type(input, "SB");
+
+    const alert = await screen.findByRole("alert", {}, { timeout: 3000 });
+    expect(alert).toHaveTextContent("Каталог недоступен");
+    expect(within(alert).getByRole("button", { name: "Повторить" })).toBeInTheDocument();
+    expect(screen.queryByText(/Проверка не удалась/)).toBeNull();
+    // Списка нет — ссылке на него в разметке тоже не место.
+    expect(input).not.toHaveAttribute("aria-controls");
   });
 
   it("сетевой сбой говорит «каталог недоступен» и даёт повтор", async () => {
@@ -281,14 +317,104 @@ describe("выбор бумаги: ошибки каталога", () => {
   });
 });
 
-describe("выбор бумаги: закрытие", () => {
-  it("выбор закрывает список, а клик вне — тоже", async () => {
+describe("выбор бумаги: доступность списка", () => {
+  it("Escape закрывает список и возвращает фокус на триггер", async () => {
     listInstruments.mockResolvedValue({ contractVersion: 1, items: [SBER] });
     renderPicker();
-    await openPicker();
+    const trigger = screen.getByRole("button", { name: "Выбрать бумагу" });
+    await userEvent.click(trigger);
+    await screen.findByRole("combobox", { name: "Поиск бумаги" });
 
     await userEvent.keyboard("{Escape}");
+
     await waitFor(() => expect(screen.queryByRole("combobox", { name: "Поиск бумаги" })).toBeNull());
     expect(listInstruments).toHaveBeenCalledTimes(1);
+    expect(trigger).toHaveFocus();
+  });
+
+  it("клик вне списка закрывает его", async () => {
+    listInstruments.mockResolvedValue({ contractVersion: 1, items: [SBER] });
+    renderPicker();
+    const trigger = screen.getByRole("button", { name: "Выбрать бумагу" });
+    await userEvent.click(trigger);
+    await screen.findByRole("option", { name: /Сбербанк/ });
+
+    // Клик по телу документа — вне корня пикера: список закрывается.
+    // Фокус здесь остаётся там, куда его увёл клик; возврат фокуса на триггер
+    // проверяется клавиатурными путями (Escape и выбор строки), как у листа.
+    await userEvent.click(document.body);
+
+    await waitFor(() => expect(screen.queryByRole("combobox", { name: "Поиск бумаги" })).toBeNull());
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("выбор строки закрывает список и возвращает фокус на триггер", async () => {
+    listInstruments.mockResolvedValue({ contractVersion: 1, items: [SBER] });
+    const { onSelect } = renderPicker();
+    const trigger = screen.getByRole("button", { name: "Выбрать бумагу" });
+    await userEvent.click(trigger);
+
+    await userEvent.click(await screen.findByRole("option", { name: /Сбербанк/ }));
+
+    await waitFor(() => expect(screen.queryByRole("combobox", { name: "Поиск бумаги" })).toBeNull());
+    expect(onSelect).toHaveBeenCalledWith(SBER_CARD);
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(trigger).toHaveFocus();
+  });
+
+  it("стрелки двигают подсветку, Enter выбирает подсвеченную строку", async () => {
+    listInstruments.mockResolvedValue({ contractVersion: 1, items: [SBER, QUIK] });
+    const { onSelect } = renderPicker();
+    const input = await openPicker();
+
+    const [first, second] = await screen.findAllByRole("option");
+    expect(first).toHaveAttribute("aria-selected", "true");
+    expect(input).toHaveAttribute("aria-activedescendant", first.id);
+
+    await userEvent.type(input, "{ArrowDown}");
+    expect(second).toHaveAttribute("aria-selected", "true");
+    expect(first).toHaveAttribute("aria-selected", "false");
+    expect(input).toHaveAttribute("aria-activedescendant", second.id);
+
+    await userEvent.type(input, "{ArrowUp}");
+    expect(first).toHaveAttribute("aria-selected", "true");
+
+    // Enter выбирает именно подсвеченную строку — SBER, а не вторую.
+    await userEvent.type(input, "{Enter}");
+
+    await waitFor(() => expect(onSelect).toHaveBeenCalledWith(SBER_CARD));
+    expect(fetchInstrument).toHaveBeenCalledWith(
+      "uid-sber",
+      expect.objectContaining({ signal: expect.anything() }),
+    );
+  });
+
+  it("раскрытие, ссылка на список и живой регион отражают состояние", async () => {
+    listInstruments.mockResolvedValue({ contractVersion: 1, items: [SBER] });
+    renderPicker();
+    const trigger = screen.getByRole("button", { name: "Выбрать бумагу" });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+    await userEvent.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    const input = screen.getByRole("combobox", { name: "Поиск бумаги" });
+    expect(input).toHaveAttribute("aria-expanded", "true");
+
+    const listbox = await screen.findByRole("listbox", { name: "Бумаги" });
+    expect(input).toHaveAttribute("aria-controls", listbox.id);
+    // Приход результатов диктор слышит через живой регион.
+    expect(within(screen.getByRole("status")).getByText("Найдено: 1 бумага")).toBeInTheDocument();
+  });
+
+  it("во время поиска живой регион говорит «Ищем бумагу...»", async () => {
+    // Запрос не отвечает: состояние загрузки держится.
+    listInstruments.mockReturnValue(new Promise(() => undefined));
+    renderPicker();
+    await userEvent.click(screen.getByRole("button", { name: "Выбрать бумагу" }));
+
+    const status = screen.getByRole("status");
+    expect(status).toHaveAttribute("aria-live", "polite");
+    expect(within(status).getByText("Ищем бумагу...")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Поиск бумаги" })).not.toHaveAttribute("aria-controls");
   });
 });

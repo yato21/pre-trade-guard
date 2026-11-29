@@ -1,9 +1,9 @@
 import { checkFixture } from "@/test/fixtures/check";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { type InstrumentCard, type InstrumentSummary } from "@/api/types";
+import { type CheckRequest, type CheckResponse, type InstrumentCard, type InstrumentSummary } from "@/api/types";
 import { type LiveHintApi } from "@/hooks/useLiveHint";
 
 // Каталог — часть контура C-024: экран выбирает бумагу сам, поэтому клиент
@@ -37,6 +37,18 @@ const SBER: InstrumentSummary = {
   weekend: false,
 };
 
+const GAZP: InstrumentSummary = {
+  ticker: "GAZP",
+  classCode: "TQBR",
+  instrumentUid: "uid-gazp",
+  name: "Газпром",
+  kind: "share",
+  lotSize: 1,
+  currency: "RUB",
+  forQualInvestor: false,
+  weekend: false,
+};
+
 const SBER_CARD: InstrumentCard = {
   ticker: "SBER",
   classCode: "TQBR",
@@ -52,24 +64,40 @@ const SBER_CARD: InstrumentCard = {
   weekend: false,
 };
 
+const GAZP_CARD: InstrumentCard = {
+  ...SBER_CARD,
+  ticker: "GAZP",
+  instrumentUid: "uid-gazp",
+  name: "Газпром",
+  lotSize: 1,
+};
+
 /**
  * Ответ проверки по выбранной бумаге: сервер отвечает про ту бумагу, которую проверил.
  * В тестах выбрана SBER, поэтому и проверка про SBER — иначе экран (правильно) не
  * показывает цену чужой бумаги, и сумма заявки не считается.
  */
+const checkFor = (
+  card: InstrumentCard,
+  overrides: Partial<typeof checkFixture> = {},
+): typeof checkFixture => {
+  const base = { ...checkFixture, ...overrides };
+  return {
+    ...base,
+    instrument: {
+      ...base.instrument,
+      ticker: card.ticker,
+      classCode: card.classCode,
+      instrumentUid: card.instrumentUid,
+    },
+  };
+};
+
 const checkForSber = (
   instrument: Partial<typeof checkFixture.instrument> = {},
-): typeof checkFixture => ({
-  ...checkFixture,
-  instrument: {
-    ...checkFixture.instrument,
-    // Переопределить можно лот и прочее, но бумагу — нет: проверка идёт про выбранную.
-    ...instrument,
-    ticker: SBER_CARD.ticker,
-    classCode: SBER_CARD.classCode,
-    instrumentUid: SBER_CARD.instrumentUid,
-  },
-});
+): typeof checkFixture =>
+  // Переопределить можно лот и прочее, но бумагу — нет: проверка идёт про выбранную.
+  checkFor(SBER_CARD, { instrument: { ...checkFixture.instrument, ...instrument } });
 
 beforeEach(() => {
   listInstruments.mockReset().mockResolvedValue({ contractVersion: 1, items: [SBER] });
@@ -268,7 +296,7 @@ describe("экран заявки: детали листа по требован
       fetchNarrative: vi.fn().mockResolvedValue(narrative),
       fetchInvestigation: vi.fn().mockResolvedValue({ contractVersion: 1, requestId: "i-1", anomalies: [], facts: [], text: "", degraded: false, sources: [] }),
     };
-    const liveApi = { postCheck: vi.fn().mockResolvedValue(checkFixture) };
+    const liveApi = { postCheck: vi.fn().mockResolvedValue(checkForSber()) };
     render(<OrderScreen api={api} liveApi={liveApi} />);
     return api;
   }
@@ -321,6 +349,99 @@ describe("экран заявки: детали листа по требован
   });
 });
 
+describe("экран заявки: смена бумаги", () => {
+  it("чужие числа и текст не доживают до новой бумаги, а новая проверка приносит свои", async () => {
+    const sber = checkForSber({ lotSize: 10 });
+    const gazp = checkFor(GAZP_CARD, {
+      execution: {
+        ...checkFixture.execution,
+        asIs: { ...checkFixture.execution.asIs, vwap: "131.4" },
+      },
+    });
+    let resolveGazp: ((value: CheckResponse) => void) | undefined;
+    const postCheck = vi.fn((body: CheckRequest) => {
+      if (body.instrument.ticker === "GAZP") {
+        return new Promise<CheckResponse>((resolve) => {
+          resolveGazp = resolve;
+        });
+      }
+      return Promise.resolve(sber);
+    });
+    const api = {
+      listAccounts: vi.fn().mockResolvedValue([ACCOUNT]),
+      postOrder: vi.fn(),
+      fetchNarrative: vi.fn((body: CheckRequest) =>
+        Promise.resolve({
+          contractVersion: 1,
+          requestId: "n-1",
+          text: `Текст про ${body.instrument.ticker}.`,
+          degraded: false,
+          sources: [],
+        }),
+      ),
+      fetchInvestigation: vi.fn().mockResolvedValue({
+        contractVersion: 1,
+        requestId: "i-1",
+        anomalies: [],
+        facts: [],
+        text: "",
+        degraded: false,
+        sources: [],
+      }),
+    };
+    listInstruments.mockResolvedValue({ contractVersion: 1, items: [SBER, GAZP] });
+    fetchInstrument.mockImplementation((uid: string) =>
+      Promise.resolve({
+        contractVersion: 1,
+        instrument: uid === GAZP_CARD.instrumentUid ? GAZP_CARD : SBER_CARD,
+      }),
+    );
+
+    render(<OrderScreen api={api} liveApi={{ postCheck }} />);
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Счёт" })).toBeInTheDocument());
+
+    // 1. Проверка SBER дошла, лист открыт: его числа и текст — про SBER.
+    await chooseSber();
+    await typeQuantity("100");
+    await waitFor(() => expect(postCheck).toHaveBeenCalled(), { timeout: 3000 });
+    await userEvent.click(screen.getByRole("button", { name: "Проверка" }));
+    const sheet = await screen.findByRole("dialog", { name: "Последствия заявки" });
+    expect(await within(sheet).findByText(sber.execution.asIs.vwap, {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(await within(sheet).findByText("Текст про SBER.")).toBeInTheDocument();
+
+    // 2. Переключаем бумагу: ответ GAZP ещё в полёте, и старый ответ не должен дожить.
+    await userEvent.click(screen.getByRole("button", { name: "Бумага: Сбербанк" }));
+    await userEvent.click(await screen.findByRole("option", { name: /Газпром/ }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Бумага: Газпром" })).toBeInTheDocument(),
+    );
+
+    // Шапка: новая бумага без чисел прежней. Лист: пусто — ни чисел, ни текста SBER.
+    expect(screen.queryByText(/87,63/)).toBeNull();
+    expect(within(sheet).queryByText("SBER")).toBeNull();
+    expect(within(sheet).queryByText(sber.execution.asIs.vwap)).toBeNull();
+    expect(within(sheet).queryByText(/Предел/)).toBeNull();
+    expect(within(sheet).queryByText("Текст про SBER.")).toBeNull();
+
+    // 3. Проверка новой бумаги дошла — появляются только её числа и текст.
+    await waitFor(
+      () =>
+        expect(
+          postCheck.mock.calls.some(([body]) => body.instrument.ticker === "GAZP"),
+        ).toBe(true),
+      { timeout: 3000 },
+    );
+    await act(async () => {
+      resolveGazp?.(gazp);
+    });
+
+    expect(await within(sheet).findByText(gazp.execution.asIs.vwap, {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(await within(sheet).findByText("Текст про GAZP.")).toBeInTheDocument();
+    expect(within(sheet).queryByText("Текст про SBER.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Бумага: Газпром" })).toBeInTheDocument();
+  });
+});
+
 describe("экран заявки: ошибки полей", () => {
   function setupQuiet() {
     const api = {
@@ -329,7 +450,7 @@ describe("экран заявки: ошибки полей", () => {
       fetchNarrative: vi.fn(),
       fetchInvestigation: vi.fn(),
     };
-    const liveApi = { postCheck: vi.fn().mockResolvedValue(checkFixture) };
+    const liveApi = { postCheck: vi.fn().mockResolvedValue(checkForSber()) };
     render(<OrderScreen api={api} liveApi={liveApi} />);
     return { api, liveApi };
   }

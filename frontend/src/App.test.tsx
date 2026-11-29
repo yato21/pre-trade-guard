@@ -52,6 +52,17 @@ const SBER_CARD: InstrumentCard = {
   weekend: false,
 };
 
+/** Ответ проверки — про выбранную бумагу: сервер отвечает о той, которую проверил. */
+const SBER_CHECK = {
+  ...checkFixture,
+  instrument: {
+    ...checkFixture.instrument,
+    ticker: SBER_CARD.ticker,
+    classCode: SBER_CARD.classCode,
+    instrumentUid: SBER_CARD.instrumentUid,
+  },
+};
+
 /** Бумага выбирается клиентом: экран больше не подставляет её сам. */
 async function chooseSber() {
   await userEvent.click(screen.getByRole("button", { name: "Выбрать бумагу" }));
@@ -63,7 +74,7 @@ async function chooseSber() {
 
 describe("экран заявки", () => {
   beforeEach(() => {
-    postCheck.mockReset().mockResolvedValue(checkFixture);
+    postCheck.mockReset().mockResolvedValue(SBER_CHECK);
     postOrder.mockReset().mockResolvedValue({
       contractVersion: 1,
       orderId: "ord-1",

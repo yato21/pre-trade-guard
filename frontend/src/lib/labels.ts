@@ -50,6 +50,19 @@ export function pickerTooOftenWait(seconds: number): string {
   return `Слишком часто: подождите ${seconds} с`;
 }
 
+/** Сколько бумаг нашлось: текст для диктора — смена состояния списка должна быть слышна (C-024). */
+export function pickerFound(count: number): string {
+  const lastDigit = count % 10;
+  const lastTwoDigits = count % 100;
+  if (lastDigit === 1 && lastTwoDigits !== 11) {
+    return `Найдено: ${count} бумага`;
+  }
+  if (lastDigit >= 2 && lastDigit <= 4 && (lastTwoDigits < 12 || lastTwoDigits > 14)) {
+    return `Найдено: ${count} бумаги`;
+  }
+  return `Найдено: ${count} бумаг`;
+}
+
 /** Классы каталога в человеческом виде: «акция», а не `share`. */
 export const INSTRUMENT_KIND_LABELS: Record<InstrumentKind, string> = {
   share: "акция",

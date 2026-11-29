@@ -389,3 +389,78 @@ describe("useCheckFlow: старая карточка не остаётся", ()
     expect(result.current.check).toBeNull();
   });
 });
+
+describe("useCheckFlow: сброс при смене бумаги", () => {
+  it("забывает числа и текст и отбрасывает ответ в полёте", async () => {
+    let resolveCheck: ((value: CheckResponse) => void) | undefined;
+    const postCheck = vi.fn().mockReturnValue(new Promise<CheckResponse>((resolve) => {
+      resolveCheck = resolve;
+    }));
+    const client = api({ postCheck });
+    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
+    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+
+    let pending: Promise<void>;
+    await act(() => {
+      pending = result.current.runCheck();
+    });
+    expect(result.current.status).toBe("checking");
+
+    act(() => result.current.reset());
+
+    expect(result.current.check).toBeNull();
+    expect(result.current.narrative).toBeNull();
+    expect(result.current.status).toBe("idle");
+
+    // Ответ прежней бумаги приходит после смены — он не принимается.
+    await act(async () => {
+      resolveCheck?.(check);
+      await pending;
+    });
+
+    expect(result.current.check).toBeNull();
+    expect(result.current.status).toBe("idle");
+  });
+
+  it("после сброса новая проверка и повтор после её сбоя работают", async () => {
+    const postCheck = vi
+      .fn()
+      .mockResolvedValueOnce(check)
+      .mockRejectedValueOnce(new ApiError("MCP_TIMEOUT", "Таймаут.", 504))
+      .mockResolvedValueOnce(check);
+    const client = api({ postCheck });
+    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
+    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+
+    await act(() => result.current.runCheck());
+    expect(result.current.status).toBe("checked");
+
+    act(() => result.current.reset());
+
+    await act(() => result.current.runCheck());
+    expect(result.current.status).toBe("error");
+
+    // Повтор по-прежнему повторяет проверку, а не отправляет заявку.
+    await act(() => result.current.retry());
+    expect(client.postOrder).not.toHaveBeenCalled();
+    expect(result.current.status).toBe("checked");
+    expect(result.current.check).toBe(check);
+  });
+
+  it("не отменяет уже отправленную заявку", async () => {
+    const client = api();
+    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
+    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+    await act(() => result.current.runCheck());
+    await act(() => result.current.send());
+    expect(result.current.status).toBe("sent");
+
+    act(() => result.current.reset());
+
+    // Заявка уже ушла: сброс ответа проверки её не отменяет и не «разрешает» отправку.
+    expect(result.current.status).toBe("sent");
+    expect(result.current.order?.orderId).toBe("ord-1");
+    await act(() => result.current.send());
+    expect(client.postOrder).toHaveBeenCalledTimes(1);
+  });
+});

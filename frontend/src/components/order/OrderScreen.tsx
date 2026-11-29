@@ -7,7 +7,7 @@ import { type LiveHintApi, useLiveHint } from "@/hooks/useLiveHint";
 import { formatLots, rub } from "@/lib/format";
 import { DIRECTION_LABELS, ORDER_STATUS_LABELS } from "@/lib/labels";
 import HintCard, { type HintBlockedView } from "@/components/hint";
-import { instrumentView } from "@/components/order/instrument";
+import { instrumentView, checkBelongsToCard } from "@/components/order/instrument";
 import Sheet from "@/components/ui/Sheet";
 import CtaBar from "./CtaBar";
 import LiveHintLine from "./LiveHintLine";
@@ -49,15 +49,18 @@ export default function OrderScreen({ api, liveApi }: OrderScreenProps): ReactEl
   const formError = errors.quantity ?? errors.price ?? errors.accountId ?? errors.ticker ?? null;
 
   const live = useLiveHint(request, liveApi ? { api: liveApi } : undefined);
-  const { adopt, loadDetails, setField } = flow;
+  const { adopt, loadDetails, reset, setField } = flow;
 
   const onSelectInstrument = useCallback(
     (card: InstrumentCard) => {
       setInstrumentCard(card);
+      // Смена бумаги забывает прежний ответ: иначе его числа и текст живут, пока не
+      // придёт новый, и лист показывает чужую бумагу (C-024, B1).
+      reset();
       // Тикер и класс бумаги приходят из карточки: экран их больше не угадывает.
       setField({ ticker: card.ticker, classCode: card.classCode });
     },
-    [setField],
+    [reset, setField],
   );
 
   useEffect(() => {
@@ -70,15 +73,25 @@ export default function OrderScreen({ api, liveApi }: OrderScreenProps): ReactEl
   const closeSheet = useCallback(() => setSheetOpen(false), []);
 
   /**
+   * Ответ, который лист имеет право показать: тот же гвард, что у шапки. Чужой ответ
+   * (бумагу уже переключили, а он ещё в полёте) не даёт ни чисел, ни текста — лист
+   * пуст до новой проверки, и это честнее, чем показать числа прежней бумаги.
+   */
+  const checkForCard = useMemo(
+    () => (checkBelongsToCard(flow.check, instrumentCard) ? flow.check : null),
+    [flow.check, instrumentCard],
+  );
+
+  /**
    * Детали листа идут за текущим ответом: лист можно открыть до первой проверки (тогда
    * текст догружается, когда ответ придёт), а пока лист открыт — числа в карточке и её
    * текст принадлежат одному ответу. Пока лист закрыт, модель не вызывается вовсе.
    */
   useEffect(() => {
-    if (sheetOpen && flow.check) {
+    if (sheetOpen && checkForCard) {
       loadDetails();
     }
-  }, [sheetOpen, flow.check, loadDetails]);
+  }, [sheetOpen, checkForCard, loadDetails]);
 
   const instrument = useMemo(
     () => instrumentView(instrumentCard, flow.check),
@@ -267,7 +280,7 @@ export default function OrderScreen({ api, liveApi }: OrderScreenProps): ReactEl
 
       <Sheet open={sheetOpen} onClose={closeSheet} label="Последствия заявки">
         <HintCard
-          check={flow.check}
+          check={checkForCard}
           blocked={blockedView}
           applying={flow.status === "checking"}
           narrative={flow.narrative}
