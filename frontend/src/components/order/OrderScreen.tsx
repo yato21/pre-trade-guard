@@ -13,6 +13,7 @@ import { instrumentView } from "../../domain/instrument";
 import { useCheckFlow, type CheckApi } from "../../hooks/useCheckFlow";
 import { useLiveHint, type LiveHintApi } from "../../hooks/useLiveHint";
 import HintCard, { type HintBlockedView } from "../hint";
+import { formatLots } from "../hint/format";
 import Sheet from "../overlay/Sheet";
 import CtaBar from "./CtaBar";
 import LiveHintLine from "./LiveHintLine";
@@ -67,8 +68,10 @@ export default function OrderScreen({ api, liveApi }: OrderScreenProps): ReactEl
 
   const parsedQuantity = parseQuantity(String(form.quantity));
   const quantity = typeof parsedQuantity === "number" ? parsedQuantity : 0;
+  const lotSize = instrument.lotSize ?? 1;
+  // Контракт считает количество в лотах, поэтому сумма заявки — это ещё и лот.
   const notional =
-    instrument.price && quantity ? Number(instrument.price) * quantity : null;
+    instrument.price && quantity ? Number(instrument.price) * quantity * lotSize : null;
 
   const hint = live.hint;
   const sending = flow.status === "sending";
@@ -110,9 +113,10 @@ export default function OrderScreen({ api, liveApi }: OrderScreenProps): ReactEl
         label: "Проверить не удалось",
         caption:
           hint.reason === "qualification"
-            ? "Нужна подтверждённая квалификация"
-            : "Профиль счёта не получен",
-        disabled: true,
+            ? "Нужна квалификация инвестора — заявка не пройдёт"
+            : "Профиль счёта не получен: квалификация не проверена",
+        disabled: false,
+        muted: true,
       };
     }
     if (hint.kind === "error") {
@@ -188,9 +192,10 @@ export default function OrderScreen({ api, liveApi }: OrderScreenProps): ReactEl
         />
 
         {notional !== null ? (
-          <div className="mt-3 text-caption text-text-3">
-            ≈ {rub(notional)} за {quantity} шт
-            {instrument.lotSize && instrument.lotSize > 1 ? ` · лот ${instrument.lotSize} шт` : ""}
+          <div className="-mx-sheet mt-3 flex min-h-11 items-center px-sheet">
+            <span className="inline-flex h-9 items-center rounded-pill bg-field px-2.5 text-caption font-medium text-text-3">
+              ≈ {rub(notional)} за {formatLots(quantity)}
+            </span>
           </div>
         ) : null}
 
@@ -201,7 +206,13 @@ export default function OrderScreen({ api, liveApi }: OrderScreenProps): ReactEl
           onRetry={live.refresh}
         />
 
-        <CtaBar label={cta.label} caption={cta.caption} disabled={cta.disabled} onClick={onCta} />
+        <CtaBar
+          label={cta.label}
+          caption={cta.caption}
+          disabled={cta.disabled}
+          muted={cta.muted}
+          onClick={onCta}
+        />
       </OrderSheet>
 
       <Sheet open={sheetOpen} onClose={closeSheet} label="Последствия заявки">

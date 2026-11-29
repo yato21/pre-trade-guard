@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -25,7 +25,7 @@ async function typeQuantity(value: string) {
 }
 
 describe("экран заявки: состояния подсказки", () => {
-  it("отказ квалификации: строка объясняет причину, кнопка выключена", async () => {
+  it("отказ квалификации: строка объясняет причину, кнопка открывает разбор", async () => {
     const api = setup(
       vi.fn().mockRejectedValue(new ApiError("QUALIFICATION_RESTRICTED", "Нужна квалификация.", 403)),
     );
@@ -36,10 +36,17 @@ describe("экран заявки: состояния подсказки", () =>
     expect(
       await screen.findByText("Проверка не выполнена", {}, { timeout: 3000 }),
     ).toBeInTheDocument();
+    expect(screen.getByText(/Бумага недоступна: нужна квалификация инвестора/)).toBeInTheDocument();
+
+    // Отказ не оставляет клиента без действия: кнопка живая и открывает лист.
     const cta = screen.getByTestId("order-cta");
-    expect(cta).toBeDisabled();
+    expect(cta).toBeEnabled();
     expect(cta).toHaveTextContent("Проверить не удалось");
-    expect(screen.getByText(/Нужна подтверждённая квалификация/)).toBeInTheDocument();
+    expect(screen.getByText(/Нужна квалификация инвестора — заявка не пройдёт/)).toBeInTheDocument();
+
+    await userEvent.click(cta);
+    const sheet = await screen.findByRole("dialog", { name: "Последствия заявки" });
+    expect(within(sheet).getByRole("button", { name: "Повторить проверку" })).toBeInTheDocument();
   });
 
   it("непроверенный профиль объясняется отдельно", async () => {
@@ -50,7 +57,33 @@ describe("экран заявки: состояния подсказки", () =>
 
     await typeQuantity("10");
 
-    expect(await screen.findByText(/Профиль счёта не получен/, {}, { timeout: 3000 })).toBeInTheDocument();
+    // Живая строка объясняет коротко, подпись кнопки — что делать.
+    expect(
+      await screen.findByText(/Расчёт не показываем/, {}, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("order-cta").parentElement).toHaveTextContent(
+      "Профиль счёта не получен: квалификация не проверена",
+    );
+    expect(screen.queryByText(/Бумага недоступна/)).toBeNull();
+  });
+
+  it("количество считается в лотах: сумма заявки включает размер лота", async () => {
+    const api = setup(
+      vi.fn().mockResolvedValue({
+        ...checkFixture,
+        instrument: { ...checkFixture.instrument, lotSize: 10, price: "88" },
+      }),
+    );
+    await waitFor(() => expect(api.listAccounts).toHaveBeenCalled());
+
+    await typeQuantity("100");
+
+    // Цена середины 87,625 ₽ × 100 лотов × 10 бумаг в лоте = 87 625 ₽,
+    // а не 8 763 ₽, которые получались, когда лот не учитывался.
+    expect(await screen.findByText(/за 100 лотов/, {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.getByText(/87 625 ₽/)).toBeInTheDocument();
+    expect(screen.queryByText(/8 763 ₽/)).toBeNull();
+    expect(screen.queryByText(/шт/)).toBeNull();
   });
 
   it("сетевой сбой даёт повтор, а не отказ", async () => {

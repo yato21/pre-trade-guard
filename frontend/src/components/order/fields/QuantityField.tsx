@@ -14,21 +14,21 @@ export default function QuantityField({
 }: QuantityFieldProps): ReactElement {
   return (
     <div className="mt-3 flex gap-2">
-      <div className="flex h-field min-w-0 flex-1 items-center rounded-l bg-field pl-3 pr-1">
+      <div className="flex h-field min-w-0 flex-1 items-center rounded-field bg-field pl-3 pr-1.5">
         <input
           inputMode="numeric"
           value={value}
           onChange={(event) => onChange(event.target.value)}
           aria-label="Количество"
           placeholder="0"
-          className="min-w-0 flex-1 bg-transparent text-title font-medium tabular-nums text-text outline-none placeholder:text-text-3"
+          className="min-w-0 flex-1 bg-transparent text-title tabular-nums text-text outline-none placeholder:text-text-3"
         />
-        <div className="flex gap-1">
+        <div className="flex gap-1.5">
           <button
             type="button"
             onClick={() => onStep(-1)}
             aria-label="Меньше"
-            className="size-stepper rounded-m bg-base/70 text-xl leading-none text-text transition-colors hover:bg-base"
+            className="size-stepper rounded-inner bg-base text-glyph leading-none text-text shadow-s active:bg-base-alt"
           >
             −
           </button>
@@ -36,14 +36,14 @@ export default function QuantityField({
             type="button"
             onClick={() => onStep(1)}
             aria-label="Больше"
-            className="size-stepper rounded-m bg-base/70 text-xl leading-none text-text transition-colors hover:bg-base"
+            className="size-stepper rounded-inner bg-base text-glyph leading-none text-text shadow-s active:bg-base-alt"
           >
             +
           </button>
         </div>
       </div>
-      <div className="grid h-field w-unit flex-none place-items-center rounded-l bg-field text-body text-text-2">
-        шт
+      <div className="grid h-field w-unit flex-none place-items-center rounded-field bg-field text-unit text-text">
+        лот
       </div>
     </div>
   );

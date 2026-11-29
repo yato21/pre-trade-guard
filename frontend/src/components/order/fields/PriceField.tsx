@@ -17,18 +17,18 @@ export default function PriceField({
   onChange,
 }: PriceFieldProps): ReactElement {
   return (
-    <label className="mt-3 flex h-field flex-col justify-center rounded-l bg-field px-3">
+    <label className="mt-3 flex h-field flex-col justify-center rounded-field bg-field px-3">
       <span className="text-label text-text-2">{label}</span>
       {editable ? (
         <input
           inputMode="decimal"
           value={value}
           onChange={(event) => onChange(event.target.value)}
-          className="w-full bg-transparent text-title font-medium text-text outline-none"
+          className="w-full bg-transparent text-title text-text outline-none"
           aria-label={label}
         />
       ) : (
-        <span className="text-title font-medium text-text">{hint ?? "По рынку"}</span>
+        <span className="text-title text-text">{hint ?? "По рынку"}</span>
       )}
     </label>
   );

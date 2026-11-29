@@ -36,22 +36,22 @@ export default function OrderHeader({
 
   return (
     <header
-      className="relative px-sheet pb-13.5 pt-3 text-white"
+      className="relative px-sheet pb-15 pt-3.5 text-white xs:pb-17"
       style={{ background: `linear-gradient(150deg, ${from} 0%, ${to} 78%)` }}
     >
-      <div className="flex min-h-7 items-center">
+      <div className="flex min-h-8 items-center">
         <button
           type="button"
           onClick={onBack}
           aria-label="Назад"
-          className="-ml-1.5 rounded-s px-1.5 py-1 text-2xl leading-none"
+          className="rounded-chip px-1.5 py-1 text-glyph leading-none"
         >
           ‹
         </button>
         <span className="absolute left-1/2 -translate-x-1/2 text-title font-medium">{title}</span>
       </div>
 
-      <div className="mt-3.5 flex items-center gap-3">
+      <div className="mt-4.5 flex items-center gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2.5 whitespace-nowrap">
             <span
@@ -63,7 +63,7 @@ export default function OrderHeader({
             </span>
             <span className="text-body">{instrument.name}</span>
           </div>
-          <div className="mt-1 whitespace-nowrap font-numbers text-xl font-bold tabular-nums tracking-tight xs:text-price">
+          <div className="mt-1 whitespace-nowrap font-numbers text-price-sm font-bold tabular-nums tracking-tight xs:text-price">
             {instrument.price ? `${price(instrument.price)} ₽` : "—"}
           </div>
         </div>
@@ -98,7 +98,7 @@ export default function OrderHeader({
         </div>
       </div>
 
-      <div className="mt-3.5 flex items-center gap-2 rounded-m bg-white/12 px-3.5 py-1.5 text-body">
+      <div className="mt-4.5 flex items-center gap-2 rounded-inner bg-white/12 px-3.5 py-3 text-body">
         <select
           aria-label="Счёт"
           value={accountId}
@@ -112,7 +112,7 @@ export default function OrderHeader({
             </option>
           ))}
         </select>
-        <span className="ml-auto text-caption opacity-70" aria-hidden="true">
+        <span className="ml-auto text-body opacity-70" aria-hidden="true">
           ▾
         </span>
       </div>

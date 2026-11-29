@@ -30,7 +30,7 @@ export default function TypeChip({ value, onChange }: TypeChipProps): ReactEleme
           </option>
         ))}
       </select>
-      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-caption text-text-2" aria-hidden="true">
+      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-body text-text-2" aria-hidden="true">
         ▾
       </span>
     </div>

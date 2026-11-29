@@ -23,6 +23,12 @@ export const BLOCKED_TEXT: Record<HintBlockedReason, string> = {
     "Бумага требует подтверждённой квалификации, а её статус не проверен. Заявку не считаем, пока статус не подтвердится.",
 };
 
+/** Короткий текст для живой строки: подробное объяснение живёт в листе. */
+export const BLOCKED_LINE_TEXT: Record<HintBlockedReason, string> = {
+  profile: "Профиль счёта не получен: квалификация не проверена. Расчёт не показываем.",
+  qualification: "Бумага недоступна: нужна квалификация инвестора. Расчёт не показываем.",
+};
+
 /** Код отмены: не ошибка экрана, а следствие нового ввода. */
 export function isAborted(error: unknown): boolean {
   return error instanceof ApiError && error.code === "ABORTED";

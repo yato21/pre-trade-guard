@@ -1,7 +1,8 @@
 import type { ReactElement } from "react";
 
-import type { HintState } from "../../domain/hint";
-import { formatCoverage } from "../hint/format";
+import type { Flag } from "../../api/types";
+import { BLOCKED_LINE_TEXT, type HintState } from "../../domain/hint";
+import { formatCoverageShort, formatLots, formatPercentValue } from "../hint/format";
 import { bps, rub } from "./format";
 
 export interface LiveHintLineProps {
@@ -12,7 +13,15 @@ export interface LiveHintLineProps {
 }
 
 const BASE =
-  "mt-3 flex w-full items-start gap-2.5 rounded-l border border-border bg-base p-3 text-left text-body";
+  "mt-3 flex w-full items-start gap-2.5 rounded-field border border-border bg-base p-3 text-left text-body";
+
+/** Число из флагов концентрации: доля бумаги и сектора после сделки. */
+function concentrationShares(flags: Flag[]): { share: number; sector: number } | null {
+  const flag = flags.find((item) => item.id === "concentration");
+  const share = Number(flag?.values.shareAfter);
+  const sector = Number(flag?.values.sectorAfter);
+  return Number.isFinite(share) && Number.isFinite(sector) ? { share, sector } : null;
+}
 
 /**
  * Живая строка под всеми полями: единственное место, где клиент видит
@@ -38,7 +47,7 @@ export default function LiveHintLine({
     return (
       <div className={`${BASE} text-text-2`} role="status" aria-live="polite">
         <Dot className="bg-positive opacity-60" />
-        <span className="opacity-60">Считаем по свежему стакану…</span>
+        <span className="opacity-60">Считаем по свежему стакану...</span>
       </div>
     );
   }
@@ -52,9 +61,9 @@ export default function LiveHintLine({
       >
         <Dot className="bg-negative" />
         <span>
-          <b className="font-medium text-text">Проверка не выполнена</b>
+          <b className="font-bold text-text">Проверка не выполнена</b>
           <br />
-          {hint.message}
+          {BLOCKED_LINE_TEXT[hint.reason]}
         </span>
         <Go>Подробнее ›</Go>
       </button>
@@ -70,7 +79,7 @@ export default function LiveHintLine({
       >
         <Dot className="bg-negative" />
         <span>
-          <b className="font-medium text-text">Проверка не удалась</b>
+          <b className="font-bold text-text">Проверка не удалась</b>
           <br />
           {hint.message}
         </span>
@@ -83,7 +92,13 @@ export default function LiveHintLine({
   const coverage = check.execution.asIs.coverage;
   const costs = check.execution.is;
   const shortfall = coverage < 1;
-  const head = shortfall ? `${formatCoverage(coverage)} исполнения` : "Исполнится целиком";
+  // Как в макете: при предупреждении строка называет процент исполнения,
+  // а «Исполнится целиком» живёт только в спокойном состоянии.
+  const head =
+    shortfall || level === "warn"
+      ? `${formatCoverageShort(coverage)} исполнения`
+      : "Исполнится целиком";
+  const shares = level === "warn" && !shortfall ? concentrationShares(check.flags) : null;
 
   return (
     <button
@@ -93,14 +108,24 @@ export default function LiveHintLine({
     >
       <Dot className={level === "warn" ? "bg-warning" : "bg-positive"} />
       <span>
-        {head}
-        <br />
-        издержки <b className="font-medium text-text">{rub(costs.totalRub)}</b> ({bps(costs.totalBps)})
+        {head} · издержки{" "}
+        <b className="font-bold tabular-nums text-text">{rub(costs.totalRub)}</b>{" "}
+        <span className="tabular-nums">({bps(costs.totalBps)})</span>
         {shortfall ? (
           <>
             <br />
-            исполнится <b className="font-medium text-text">{check.execution.asIs.filledLots}</b> из{" "}
-            {quantity} шт — дальше очередь
+            исполнится{" "}
+            <b className="font-bold tabular-nums text-text">
+              {check.execution.asIs.filledLots} из {formatLots(quantity)}
+            </b>{" "}
+            — дальше очередь
+          </>
+        ) : null}
+        {shares ? (
+          <>
+            <br />
+            заявка — <b className="font-bold tabular-nums text-text">{formatPercentValue(shares.share)}</b>{" "}
+            портфеля и <span className="tabular-nums">{formatPercentValue(shares.sector)}</span> сектора
           </>
         ) : null}
       </span>

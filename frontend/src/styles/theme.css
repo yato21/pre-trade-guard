@@ -85,10 +85,13 @@
   --shadow-popup: 0 8px 28px 0 #00000029;
   --shadow-panel: -12px 0 40px rgba(0, 0, 0, 0.16);
 
-  --radius-s: 8px;
-  --radius-m: 12px;
-  --radius-l: 16px;
-  --radius-xl: 24px;
+  /* Имена по роли, а не по букве шкалы: в Tailwind `rounded-l` и `rounded-s` —
+     это стороны (левая и начальная), их ключи перебивают токен, и вместо 16 px
+     поле, кнопка и строка получали 4 px. Проверено замером (C-023, находка). */
+  --radius-chip: 8px;
+  --radius-inner: 12px;
+  --radius-field: 16px;
+  --radius-sheet: 24px;
   --radius-pill: 30px;
 
   /* их брейкпоинты: 600 — телефон, 1024 — планшет и панель */
@@ -108,6 +111,15 @@
   --text-title--line-height: 24px;
   --text-price: 36px;
   --text-price--line-height: 40px;
+  /* цена на телефоне: у них она мельче (их же брейкпоинт 600) */
+  --text-price-sm: 32px;
+  --text-price-sm--line-height: 36px;
+  /* блок единицы «лот» 60×56 из их дампа: 19/28 */
+  --text-unit: 19px;
+  --text-unit--line-height: 28px;
+  /* глиф шага ±1 и стрелка «назад»: 22/22 */
+  --text-glyph: 22px;
+  --text-glyph--line-height: 22px;
 
   /* метрики их экрана: поле, степпер, юнит, кнопка, отступ листа */
   --spacing-field: 56px;
@@ -139,6 +151,10 @@
   --surface-muted: var(--color-base-alt);
   --border: var(--color-border);
   --radius-xs: 8px;
+  --radius-s: var(--radius-chip);
+  --radius-m: var(--radius-inner);
+  --radius-l: var(--radius-field);
+  --radius-xl: var(--radius-sheet);
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;

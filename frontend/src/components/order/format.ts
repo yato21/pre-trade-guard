@@ -1,6 +1,6 @@
 const RUB = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
 const MONEY = new Intl.NumberFormat("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const BPS = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 1 });
+const BPS = new Intl.NumberFormat("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** Рубли без копеек: издержки в карточке и строке. */
 export function rub(value: number | string): string {
@@ -14,7 +14,7 @@ export function price(value: number | string): string {
   return Number.isFinite(parsed) ? MONEY.format(parsed) : String(value);
 }
 
-/** Базисные пункты: «5,2 б.п.». */
+/** Базисные пункты: «5,20 б.п.» — два знака, как в их карточке. */
 export function bps(value: number): string {
   return `${BPS.format(value)} б.п.`;
 }

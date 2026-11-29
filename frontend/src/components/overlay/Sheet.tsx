@@ -114,7 +114,7 @@ export default function Sheet({ open, onClose, label, children }: SheetProps): R
         tabIndex={-1}
         className={[
           "sheet-panel fixed inset-x-0 bottom-0 z-50 flex flex-col bg-base",
-          "rounded-t-xl lg:inset-y-0 lg:left-auto lg:right-0 lg:w-panel lg:rounded-none lg:shadow-panel",
+          "rounded-t-sheet lg:inset-y-0 lg:left-auto lg:right-0 lg:w-panel lg:rounded-none lg:shadow-panel",
           drag > 0 ? "" : "transition-transform duration-200",
         ].join(" ")}
         style={panelMode || drag === 0 ? undefined : { transform: `translateY(${drag}px)` }}
