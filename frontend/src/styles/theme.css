@@ -91,8 +91,23 @@
   --radius-xl: 24px;
   --radius-pill: 30px;
 
+  /* их брейкпоинты: 600 — телефон, 1024 — планшет и панель */
+  --breakpoint-xs: 600px;
+
   --font-text: dsText, -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", sans-serif;
   --font-numbers: dsHeading, dsText, -apple-system, "Segoe UI", sans-serif;
+
+  /* их типографика: тело 15/24, подпись 13/16, заголовок 17/24, цена 36/40 */
+  --text-body: 15px;
+  --text-body--line-height: 24px;
+  --text-caption: 13px;
+  --text-caption--line-height: 16px;
+  --text-label: 13px;
+  --text-label--line-height: 16px;
+  --text-title: 17px;
+  --text-title--line-height: 24px;
+  --text-price: 36px;
+  --text-price--line-height: 40px;
 
   /* метрики их экрана: поле, степпер, юнит, кнопка, отступ листа */
   --spacing-field: 56px;
@@ -101,6 +116,8 @@
   --spacing-cta: 56px;
   --spacing-sheet: 16px;
   --spacing-panel: 400px;
+  /* место под нижнюю кнопку: лист не должен уезжать под неё */
+  --spacing-cta-room: 132px;
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────

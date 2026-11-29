@@ -64,6 +64,15 @@ export function classCodeFor(ticker: string): string | undefined {
   return TICKERS.find((item) => item.ticker === normalized)?.classCode;
 }
 
+/** Ввод количества: пустая строка — «ещё не введено», а не ноль. */
+export function parseQuantity(raw: string): number | "" {
+  if (raw.trim() === "") {
+    return "";
+  }
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? parsed : "";
+}
+
 export function validateForm(form: OrderFormValue): Partial<Record<keyof OrderFormValue, string>> {
   const errors: Partial<Record<keyof OrderFormValue, string>> = {};
   if (!form.ticker.trim()) {

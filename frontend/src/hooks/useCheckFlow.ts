@@ -45,6 +45,10 @@ export interface UseCheckFlowResult {
   order: OrderResponse | null;
   error: FlowError | null;
   setField: (patch: Partial<OrderFormValue>) => void;
+  /** Принять результат живой проверки: числа уже пришли, текст — по требованию. */
+  adopt: (check: CheckResponse, request: CheckRequest) => void;
+  /** Загрузить текст и расследование для последнего ответа (лист открыт). */
+  loadDetails: () => void;
   runCheck: () => Promise<void>;
   send: () => Promise<void>;
   applyAlternative: (price: string) => Promise<void>;
@@ -61,7 +65,10 @@ function toFlowError(failure: unknown, fallback: string): FlowError {
   return { code: apiError.code, message: apiError.message };
 }
 
-export function useCheckFlow(api: Partial<CheckApi> = {}): UseCheckFlowResult {
+export function useCheckFlow(
+  api: Partial<CheckApi> = {},
+  initialForm: OrderFormValue = DEFAULT_FORM,
+): UseCheckFlowResult {
   const client = useRef<CheckApi>({
     listAccounts,
     postCheck,
@@ -70,7 +77,7 @@ export function useCheckFlow(api: Partial<CheckApi> = {}): UseCheckFlowResult {
     postOrder,
     ...api,
   }).current;
-  const [form, setForm] = useState<OrderFormValue>(DEFAULT_FORM);
+  const [form, setForm] = useState<OrderFormValue>(initialForm);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [accountsError, setAccountsError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof OrderFormValue, string>>>({});
@@ -92,6 +99,9 @@ export function useCheckFlow(api: Partial<CheckApi> = {}): UseCheckFlowResult {
   const checkTokenRef = useRef(0);
   const sendKeyRef = useRef<string | null>(null);
   const failedActionRef = useRef<"check" | "send" | null>(null);
+  const lastRequestRef = useRef<CheckRequest | null>(null);
+  // Какой ответ уже получил текст: лист открывается много раз, запрос уходит один.
+  const detailsTokenRef = useRef<number | null>(null);
 
   checkRef.current = check;
 
@@ -148,6 +158,99 @@ export function useCheckFlow(api: Partial<CheckApi> = {}): UseCheckFlowResult {
     setError(null);
   }, []);
 
+  /**
+   * Текст модели и расследование — отдельные запросы. Живой пересчёт их не
+   * запускает: они уходят, когда клиент открыл лист, а не на каждую цифру.
+   */
+  const startDetails = useCallback(
+    (result: CheckResponse, request: CheckRequest, token: number) => {
+      setNarrative(null);
+      setNarrativeLoading(true);
+      void client
+        .fetchNarrative(request)
+        .then((text) => {
+          if (token === checkTokenRef.current) {
+            setNarrative(text);
+          }
+        })
+        .catch(() => {
+          if (token === checkTokenRef.current) {
+            setNarrative(null);
+          }
+        })
+        .finally(() => {
+          if (token === checkTokenRef.current) {
+            setNarrativeLoading(false);
+          }
+        });
+
+      setInvestigation(null);
+      setInvestigationLoading(false);
+      if (result.anomalies.length === 0) {
+        return;
+      }
+      setInvestigationLoading(true);
+      void client
+        .fetchInvestigation(request)
+        .then((answer) => {
+          if (token === checkTokenRef.current) {
+            setInvestigation(answer);
+          }
+        })
+        .catch(() => {
+          if (token === checkTokenRef.current) {
+            // Отказ виден в карточке как незавершённое расследование, а не пропадает.
+            setInvestigation({
+              contractVersion: 1,
+              requestId: "",
+              anomalies: [],
+              facts: [],
+              text: "",
+              degraded: true,
+              reason: "network",
+              sources: [],
+            });
+          }
+        })
+        .finally(() => {
+          if (token === checkTokenRef.current) {
+            setInvestigationLoading(false);
+          }
+        });
+    },
+    [client],
+  );
+
+  const adopt = useCallback((result: CheckResponse, request: CheckRequest) => {
+    ++checkTokenRef.current;
+    failedActionRef.current = null;
+    sendKeyRef.current = newKey();
+    lastRequestRef.current = request;
+    detailsTokenRef.current = null;
+    setCheck(result);
+    setStatus((previous) =>
+      previous === "sending" || previous === "sent" ? previous : "checked",
+    );
+    setError(null);
+    setNarrative(null);
+    setNarrativeLoading(false);
+    setInvestigation(null);
+    setInvestigationLoading(false);
+  }, []);
+
+  const loadDetails = useCallback(() => {
+    const request = lastRequestRef.current;
+    const current = checkRef.current;
+    if (!request || !current) {
+      return;
+    }
+    if (detailsTokenRef.current === checkTokenRef.current) {
+      return;
+    }
+    detailsTokenRef.current = checkTokenRef.current;
+    startDetails(current, request, checkTokenRef.current);
+  }, [startDetails]);
+
   const runCheck = useCallback(
     async (source?: OrderFormValue) => {
       const current = source ?? formRef.current;
@@ -173,55 +276,9 @@ export function useCheckFlow(api: Partial<CheckApi> = {}): UseCheckFlowResult {
         sendKeyRef.current = newKey();
         setCheck(result);
         setStatus("checked");
-        setNarrativeLoading(true);
-        // Текст не должен задерживать карточку и не должен её ломать при отказе.
-        void client
-          .fetchNarrative(buildCheckRequest(current))
-          .then((text) => {
-            if (token === checkTokenRef.current) {
-              setNarrative(text);
-            }
-          })
-          .catch(() => {
-            if (token === checkTokenRef.current) {
-              setNarrative(null);
-            }
-          })
-          .finally(() => {
-            if (token === checkTokenRef.current) {
-              setNarrativeLoading(false);
-            }
-          });
-        if (result.anomalies.length > 0) {
-          setInvestigationLoading(true);
-          void client
-            .fetchInvestigation(buildCheckRequest(current))
-            .then((answer) => {
-              if (token === checkTokenRef.current) {
-                setInvestigation(answer);
-              }
-            })
-            .catch(() => {
-              if (token === checkTokenRef.current) {
-                // Отказ запроса виден в карточке как незавершённое расследование, а не пропадает.
-                setInvestigation({
-                  contractVersion: 1,
-                  requestId: "",
-                  anomalies: [],
-                  facts: [],
-                  text: "",
-                  degraded: true,
-                  reason: "network",
-                  sources: [],
-                });
-              }
-            })
-            .finally(() => {
-              if (token === checkTokenRef.current) {
-                setInvestigationLoading(false);
-              }
-            });
-        }
+        lastRequestRef.current = buildCheckRequest(current);
+        detailsTokenRef.current = token;
+        startDetails(result, lastRequestRef.current, token);
       } catch (failure) {
         if (token !== checkTokenRef.current) {
           return;
@@ -333,6 +390,8 @@ export function useCheckFlow(api: Partial<CheckApi> = {}): UseCheckFlowResult {
     order,
     error,
     setField,
+    adopt,
+    loadDetails,
     runCheck,
     send,
     applyAlternative,

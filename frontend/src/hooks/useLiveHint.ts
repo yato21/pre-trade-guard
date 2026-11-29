@@ -20,6 +20,8 @@ export interface LiveHintResult {
   hint: HintState;
   /** Последний полученный ответ: из него лист берёт детали. */
   check: CheckResponse | null;
+  /** Запрос, который дал этот ответ: с ним связаны текст и расследование. */
+  checkRequest: CheckRequest | null;
   /** Ручной повтор без дебаунса — для кнопки «Повторить проверку». */
   refresh: () => void;
 }
@@ -46,6 +48,7 @@ export function useLiveHint(
 
   const [hint, setHint] = useState<HintState>({ kind: "idle" });
   const [check, setCheck] = useState<CheckResponse | null>(null);
+  const [checkRequest, setCheckRequest] = useState<CheckRequest | null>(null);
 
   const requestRef = useRef(request);
   requestRef.current = request;
@@ -75,6 +78,7 @@ export function useLiveHint(
               return;
             }
             setCheck(result);
+            setCheckRequest(body);
             setHint(hintFromCheck(result));
           },
           (error: unknown) => {
@@ -101,6 +105,7 @@ export function useLiveHint(
     if (!request || !key) {
       setHint({ kind: "idle" });
       setCheck(null);
+      setCheckRequest(null);
       return;
     }
 
@@ -135,5 +140,5 @@ export function useLiveHint(
     run(body, currentKey);
   }, [run]);
 
-  return { hint, check, refresh };
+  return { hint, check, checkRequest, refresh };
 }
