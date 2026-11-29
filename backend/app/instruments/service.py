@@ -16,8 +16,7 @@
 #   FAVORITES_TTL_SECONDS - время жизни кэша избранного в секундах
 #   CARD_TTL_SECONDS - время жизни кэша карточки в секундах
 #   SEARCH_VIEW - набор полей ответа поиска: идентификаторы, статика и флаги торговли
-#   CARD_VIEW - набор полей ответа карточки: идентификаторы, статика, флаги торговли и рыночные
-#     данные — без MARKET_DATA брокер не отдаёт minPriceIncrement, и шаг цены приходит пустым
+#   CARD_VIEW - набор полей ответа карточки: идентификаторы, статика, флаги торговли, рыночные данные
 #   CARD_TOOLS - порядок инструментов карточки, когда класс инструмента ещё неизвестен
 #   Caller - протокол вызывающего MCP: вызов инструмента по имени
 #   InstrumentSummary - краткая строка каталога: тикер, имя, класс, тип и метки
@@ -71,6 +70,8 @@ CARD_TTL_SECONDS = 3600.0
 
 # Без responseView MCP отдаёт только имя и uid: он режет ответ до BASE.
 SEARCH_VIEW = ["BASE", "IDENTIFIERS", "STATIC_DATA", "TRADING_FLAGS"]
+# MARKET_DATA обязателен: без него брокер не отдаёт minPriceIncrement, и шаг цены
+# приходит пустым (проверено живым вызовом, docs/evidence/C-024.md).
 CARD_VIEW = ["IDENTIFIERS", "STATIC_DATA", "TRADING_FLAGS", "MARKET_DATA"]
 # Класс инструмента неизвестен: пробуем инструменты карточки по очереди, пока один не ответит.
 CARD_TOOLS: tuple[str, ...] = ("invest_get_share", "invest_get_etf", "invest_get_bond")
