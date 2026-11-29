@@ -1,7 +1,6 @@
-import { useId } from "react";
-import type { ReactElement } from "react";
+import { type ReactElement, useId } from "react";
 
-import type { DividendFacts, DividendRecord } from "../../../api/types";
+import { type DividendFacts, type DividendRecord } from "@/api/types";
 
 export interface DividendsSectionProps {
   dividends?: DividendFacts | null;

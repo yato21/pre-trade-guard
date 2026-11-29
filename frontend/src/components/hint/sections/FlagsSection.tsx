@@ -1,10 +1,9 @@
-import { useId } from "react";
-import type { ReactElement } from "react";
+import { type ReactElement, useId } from "react";
 
-import { Badge } from "../../ui";
-import type { Flag } from "../../../api/types";
-import { FLAG_TITLES, SEVERITY, humanizeKey } from "../../../domain/check";
-import { formatFlagValue } from "../format";
+import { type Flag } from "@/api/types";
+import { FLAG_TITLES, SEVERITY, humanizeKey } from "@/domain/check";
+import { formatFlagValue } from "@/lib/format";
+import Badge from "@/components/ui/Badge";
 
 export interface FlagsSectionProps {
   flags: Flag[];

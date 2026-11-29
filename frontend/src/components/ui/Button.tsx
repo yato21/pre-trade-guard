@@ -1,5 +1,4 @@
-import type { ButtonHTMLAttributes } from "react";
-
+import { type ButtonHTMLAttributes } from "react";
 import "./ui.css";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {

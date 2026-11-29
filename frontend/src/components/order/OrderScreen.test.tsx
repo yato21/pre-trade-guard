@@ -1,10 +1,10 @@
+import { checkFixture } from "@/test/fixtures/check";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { ApiError } from "../../api/client";
-import type { LiveHintApi } from "../../hooks/useLiveHint";
-import { checkFixture } from "../../test/fixtures/check";
+import { ApiError } from "@/api/client";
+import { type LiveHintApi } from "@/hooks/useLiveHint";
 import OrderScreen from "./OrderScreen";
 
 const ACCOUNT = { id: "acc-1", name: "Брокерский", type: "BROKER", status: "OPEN" };

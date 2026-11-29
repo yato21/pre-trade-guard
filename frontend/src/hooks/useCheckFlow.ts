@@ -1,18 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { ApiError, fetchInvestigation, fetchNarrative, listAccounts, postCheck, postOrder } from "../api/client";
-import type {
-  Account,
-  CheckRequest,
-  CheckResponse,
-  InvestigationResponse,
-  NarrativeResponse,
-  OrderRequest,
-  OrderResponse,
-} from "../api/types";
-import { accountLabel } from "../domain/account";
-import { DEFAULT_FORM, buildCheckRequest, classCodeFor, validateForm, type OrderFormValue } from "../domain/order";
-import { postJournalEvent, type JournalEvent } from "../api/client";
+import { type JournalEvent, ApiError, fetchInvestigation, fetchNarrative, listAccounts, postCheck, postOrder, postJournalEvent } from "@/api/client";
+import { classCodeFor } from "@/api/instruments";
+import { type Account, type CheckRequest, type CheckResponse, type InvestigationResponse, type NarrativeResponse, type OrderRequest, type OrderResponse } from "@/api/types";
+import { accountLabel } from "@/domain/account";
+import { type OrderFormValue, DEFAULT_FORM, buildCheckRequest, validateForm } from "@/domain/order";
 
 export type FlowStatus = "idle" | "checking" | "checked" | "sending" | "sent" | "error";
 

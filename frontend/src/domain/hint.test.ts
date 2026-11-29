@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { ApiError } from "../api/client";
-import type { CheckResponse, Severity } from "../api/types";
+import { ApiError } from "@/api/client";
+import { type CheckResponse, type Severity } from "@/api/types";
 import { BLOCKED_TEXT, blockedReason, hintFromCheck, hintFromError, isAborted } from "./hint";
 
 function flag(severity: Severity) {

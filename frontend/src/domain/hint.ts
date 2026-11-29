@@ -1,5 +1,5 @@
-import { ApiError } from "../api/client";
-import type { CheckResponse } from "../api/types";
+import { ApiError } from "@/api/client";
+import { type CheckResponse } from "@/api/types";
 
 /**
  * Состояние подсказки на экране заявки. Отдельно от потока проверки: `stale`

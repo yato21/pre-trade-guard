@@ -13,6 +13,6 @@
     <Constraint>Секреты только из окружения, .env вне git</Constraint>
     <Constraint>Клиент MCP обязан передавать путь к бандлу сертификатов из certs/</Constraint>
     <Constraint>Утилиты Tailwind пишутся токенами @theme; произвольное значение допускается, только если токена ещё нет, и в том же коммите добавляется токен</Constraint>
-    <Constraint>Структура фронта — по ADR-0028: components/ui — единственный дом примитивов, components/&lt;фича&gt; — фича с index.ts как публичным API, общий код — в src/lib, зависимости только вниз (проверяют ворота scripts/check_frontend_structure.py)</Constraint>
+    <Constraint>Структура фронта — по ADR-0029: components/ui — кит примитивов (файл = единица API), components/&lt;фича&gt; — фича с index.ts как публичным API, lib/format.ts — все форматтеры, lib/labels.ts — тексты, domain — типы и правила, зависимости только вниз, за пределы области — только через алиас @/ (объявлен в tsconfig.json и vite.config.ts; проверяют ворота scripts/check_frontend_structure.py)</Constraint>
   </OperationalConstraints>
 </GraceTechnology>

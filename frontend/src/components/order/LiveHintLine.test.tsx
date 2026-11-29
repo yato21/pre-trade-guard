@@ -1,11 +1,9 @@
+import { checkFixture } from "@/test/fixtures/check";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { BLOCKED_LINE_TEXT } from "../../domain/hint";
-import type { HintState } from "../../domain/hint";
-import { checkFixture } from "../../test/fixtures/check";
-
+import { type HintState, BLOCKED_LINE_TEXT } from "@/domain/hint";
 import LiveHintLine from "./LiveHintLine";
 
 afterEach(cleanup);

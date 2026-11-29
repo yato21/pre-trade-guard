@@ -1,5 +1,4 @@
-import { useId } from "react";
-import type { ReactElement } from "react";
+import { type ReactElement, useId } from "react";
 
 export interface PriceFieldProps {
   label: string;

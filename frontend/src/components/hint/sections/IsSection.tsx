@@ -1,8 +1,7 @@
-import { useId } from "react";
-import type { ReactElement } from "react";
+import { type ReactElement, useId } from "react";
 
-import type { IsExecution } from "../../../api/types";
-import { formatNumber } from "../format";
+import { type IsExecution } from "@/api/types";
+import { formatNumber } from "@/lib/format";
 import MetricRow from "./MetricRow";
 
 export interface IsSectionProps {

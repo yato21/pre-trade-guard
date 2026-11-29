@@ -1,9 +1,8 @@
-import type { ReactElement } from "react";
+import { type ReactElement } from "react";
 
-import type { Flag } from "../../api/types";
-import { BLOCKED_LINE_TEXT, type HintState } from "../../domain/hint";
-import { formatLots } from "../../lib/format";
-import { bps, formatCoverageShort, formatPercentValue, rub } from "./format";
+import { type Flag } from "@/api/types";
+import { type HintState, BLOCKED_LINE_TEXT } from "@/domain/hint";
+import { formatLots, bps, formatCoverageShort, formatPercentValue, rub } from "@/lib/format";
 
 export interface LiveHintLineProps {
   hint: HintState;

@@ -17,7 +17,7 @@
 | Сборщик стакана | Отдельный процесс, 3 бумаги, шаг 5 с, SQLite | [C-004](evidence/C-004.md), [C-005](evidence/C-005.md) |
 | LLM-адаптер | Один вызов `chat/completions`, `tool_calls`, поток с временем до первого токена, типизированные ошибки | [C-006-LLM-ADAPTER](evidence/C-006-LLM-ADAPTER.md), [C-012](evidence/C-012.md) |
 | Фронт | Экран заявки в интерфейсе клиента: шапка до листа 230, поле 948×56 радиус 16, шаг 44×44, юнит 60×56, количество в лотах, переключатель направления, свои выпадающие списки; лист деталей и панель 400 от 1024 | [C-023](evidence/C-023.md), [0027](decisions/0027-ui-integration.md) |
-| Структура фронта | `components/ui` — единственный дом примитивов, `components/<фича>` — с `index.ts` как публичным API, общий код в `src/lib`, зависимости только вниз; правило проверяют ворота `scripts/check_frontend_structure.py` с самопроверкой | [0028](decisions/0028-frontend-structure.md), [C-026](evidence/C-026.md) |
+| Структура фронта | алиас `@/*` вместо глубоких относительных импортов; `components/ui` — кит (файл = единица API), `components/<фича>` — с `index.ts` как публичным API, форматтеры и тексты — в `src/lib`, `domain` — типы и правила, зависимости только вниз; правило проверяют ворота `scripts/check_frontend_structure.py` (8 правил, самопроверка) | [0029](decisions/0029-frontend-structure.md), [C-027](evidence/C-027.md), [исследование](research/frontend-structure.md) |
 
 ## Не реализовано
 
@@ -40,7 +40,7 @@
 | Тесты LLM-адаптера | 66 | 28.11.2026 | `pytest -q tests/test_llm_client.py tests/test_llm_fake.py` |
 | Тесты замера калибровки | 24 | 26.11.2026 | `pytest -q tests/test_calibrate_probability.py` |
 | Тесты оркестратора | 42 | 29.11.2026 | `pytest -q tests/test_llm_orchestrator.py` |
-| Тесты фронта | 126 в 13 файлах | 29.11.2026 | `vitest run` |
+| Тесты фронта | 133 в 14 файлах | 29.11.2026 | `vitest run` |
 | `/check` p50 | 140 мс | 20.11.2026 | [latency-c001.json](../backend/artifacts/latency-c001.json) |
 | `/check` p95 | 429 мс | 20.11.2026 | там же, 25 запросов |
 | Архив стакана (локально) | 184 972 снимка, 17 921 855 уровней, 2 255 МБ за 20–25.11 | 26.11.2026 | `.backups/orderbook.sqlite`, `quick_check ok` |

@@ -1,7 +1,6 @@
-import { useId } from "react";
-import type { ReactElement } from "react";
+import { type ReactElement, useId } from "react";
 
-import type { AnomalyRecord, InvestigationResponse } from "../../../api/types";
+import { type AnomalyRecord, type InvestigationResponse } from "@/api/types";
 
 export interface InvestigationSectionProps {
   anomalies: AnomalyRecord[];

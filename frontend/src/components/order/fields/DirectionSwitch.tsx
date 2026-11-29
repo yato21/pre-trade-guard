@@ -1,7 +1,7 @@
-import type { ReactElement } from "react";
+import { type ReactElement } from "react";
 
-import type { Direction } from "../../../api/types";
-import { DIRECTION_OPTIONS } from "../../../domain/order";
+import { type Direction } from "@/api/types";
+import { DIRECTION_OPTIONS } from "@/lib/labels";
 
 export interface DirectionSwitchProps {
   value: Direction;

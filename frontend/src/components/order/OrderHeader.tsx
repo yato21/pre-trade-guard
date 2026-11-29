@@ -1,9 +1,10 @@
-import type { ReactElement } from "react";
+import { type ReactElement } from "react";
 
-import type { Account } from "../../api/types";
-import { brandColors, logoText, type InstrumentView } from "../../domain/instrument";
-import { Dropdown } from "../ui";
-import { price } from "./format";
+import { type Account } from "@/api/types";
+import { brandColors, logoText } from "@/lib/brand";
+import { price } from "@/lib/format";
+import { type InstrumentView } from "@/components/order/instrument";
+import Dropdown from "@/components/ui/Dropdown";
 
 export interface OrderHeaderProps {
   title: string;

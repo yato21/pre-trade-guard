@@ -1,10 +1,8 @@
-import { useId } from "react";
-import type { ReactElement } from "react";
+import { type ReactElement, useId } from "react";
 
-import { Button } from "../../ui";
-import type { Alternative } from "../../../api/types";
-import { formatLots } from "../../../lib/format";
-import { formatNumber } from "../format";
+import { type Alternative } from "@/api/types";
+import { formatLots, formatNumber } from "@/lib/format";
+import Button from "@/components/ui/Button";
 import MetricRow from "./MetricRow";
 
 export interface AlternativeSectionProps {

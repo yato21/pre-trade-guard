@@ -1,0 +1,158 @@
+<GraceChangeSpec graceVersion="4.0" status="applied">
+  <C-027-FE-ALIASES-LAYERS>
+    <Summary>
+      Структура фронта приводится к правилу, у которого указано основание: алиас `@/*` вместо глубоких
+      относительных импортов, `components/ui` как кит примитивов без barrel'а, `index.ts` как публичный
+      API фичи, форматтеры и тексты — в `lib`, домен — без оформления и источников данных. Правило
+      закреплено в ADR-0029 (заменяет ADR-0028) и проверяется воротами из восьми правил.
+    </Summary>
+    <Problem>
+      ADR-0028 написал правила структуры без опоры на первоисточники, и проверка по документации
+      показала: ни один его структурный пункт не является правилом инструмента. Часть выводов оказалась
+      верной, часть — вкусом, а один пункт противоречил практике: обязательный `index.ts` у кита
+      примитивов при том, что bulletproof-react и Vercel прямо советуют импортировать файлы напрямую
+      (tree-shaking, dev-сервер), а у Vite открыт issue #8237 про barrel. Практические дефекты дерева:
+      44 импорта из 195 шли через `../../` и глубже, вплоть до `../../../`; форматтеры лежали в трёх
+      файлах с именем `format.ts`; `domain/instrument.ts` держал фирменные цвета и логотип (оформление
+      демо), а `domain/order.ts` — подписи интерфейса, зашитый список бумаг и правила валидации сразу.
+      Перенос любого файла ломал импорты, а «как у нас форматируется рубль» нельзя было понять, не
+      открыв три файла.
+    </Problem>
+    <Goals>
+      <Goal>
+        Один алиас `@/*` на весь `src`, объявленный в двух местах — `compilerOptions.paths` в
+        `frontend/tsconfig.json` и `resolve.alias` в `frontend/vite.config.ts` (TypeScript не меняет
+        пути в эмите, поэтому одного `paths` мало). Относительные импорты — только `./` и `../`.
+      </Goal>
+      <Goal>
+        Форматтеры — в `lib/format.ts` (лоты, деньги, проценты, базисные пункты, числа, флаги, дата),
+        тексты интерфейса — в `lib/labels.ts`, оформление демо — в `lib/brand.ts`, заглушка списка бумаг
+        — в `api/instruments.ts`, view-модель шапки — в `components/order/instrument.ts`. В
+        `components` нет файлов `format*.ts`.
+      </Goal>
+      <Goal>
+        `components/ui` — кит: файл и есть единица API, barrel отсутствует. У фич (`order`, `hint`)
+        `index.ts` остаётся публичным API, снаружи — только через него.
+      </Goal>
+      <Goal>
+        `domain` отвечает за типы и чистые правила: без подписей, без оформления, без зашитых списков
+        данных.
+      </Goal>
+      <Goal>
+        Ворота `scripts/check_frontend_structure.py` проверяют восемь правил, включая новые «глубокий
+        относительный импорт» и «форматтер внутри components», и умеют `--self-test` на деревьях-ловушках.
+      </Goal>
+      <Goal>
+        ADR-0029 заменяет ADR-0028 и для каждого пункта называет основание: правило инструмента,
+        рекомендация первоисточника или соглашение проекта. Основание — исследование
+        `docs/research/frontend-structure.md` с ссылками на первоисточники.
+      </Goal>
+    </Goals>
+    <Constraints>
+      <Constraint>
+        Поведение не меняется: тексты, классы, размеры и метрики C-023 остаются как есть. Прежние тесты
+        проходят без правки ожиданий — это и есть доказательство, что переезд ничего не сломал.
+      </Constraint>
+      <Constraint>
+        Новые зависимости не вводятся: алиас делается штатными средствами TypeScript и Vite.
+      </Constraint>
+      <Constraint>
+        `index.ts` у фич сохраняется; barrel'ы «на всё» и barrel у кита не заводятся.
+      </Constraint>
+      <Constraint>
+        Стилевая стратегия (Tailwind у `order`, со-локация CSS у `ui` и `hint`) не меняется: это
+        отдельный долг с триггером «следующая правка карточки».
+      </Constraint>
+      <Constraint>
+        `currencyUnit` и `currencySign` не объединяются: на не-рублёвой валюте их поведение разное, а
+        разметка карточки в этом изменении не переписывается.
+      </Constraint>
+    </Constraints>
+    <NonGoals>
+      <NonGoal>
+        Переход на feature-first (`src/features/*`, `src/shared/*`): первоисточники не дают порога
+        окупаемости, у нас две фичи.
+      </NonGoal>
+      <NonGoal>
+        Алиасы на каждый каталог (`@components`, `@ui`, `@hooks`) вместо одного `@/*`: меньше строк в
+        конфиге, но список алиасов живёт в двух файлах и расходится — как это и произошло в референсном
+        проекте владельца.
+      </NonGoal>
+      <NonGoal>
+        Правка разметки и текстов карточки подсказки, смена формата чисел внутри неё.
+      </NonGoal>
+      <NonGoal>
+        i18n: до второго языка все строки лежат в одном файле `lib/labels.ts`.
+      </NonGoal>
+      <NonGoal>
+        Любая функциональность: выбор бумаги (C-024), стакан, суммы в рублях.
+      </NonGoal>
+    </NonGoals>
+    <AcceptanceCriteria>
+      <Criterion>
+        `frontend/tsconfig.json` содержит `paths` для `@/*` без `baseUrl`, `frontend/vite.config.ts` —
+        абсолютный `resolve.alias`; в `src` нет ни одного импорта, начинающегося с `../..`.
+      </Criterion>
+      <Criterion>
+        `lib/format.ts` содержит все форматтеры проекта и покрыт тестами; в `components/**` нет файлов
+        `format*.ts`; `lib/labels.ts`, `lib/brand.ts`, `api/instruments.ts`,
+        `components/order/instrument.ts` существуют, а `domain/instrument.ts`, `components/hint/format.ts`,
+        `components/order/format.ts` и `components/ui/index.ts` удалены.
+      </Criterion>
+      <Criterion>
+        `domain/order.ts` содержит только типы и чистые правила (валидация, разбор количества, сборка
+        запроса) и не содержит подписей интерфейса и зашитого списка бумаг.
+      </Criterion>
+      <Criterion>
+        `python3 scripts/check_frontend_structure.py` возвращает 0 на дереве, а `--self-test` ловит все
+        восемь правил на ловушках и молчит на дереве без нарушений; шаг в CI обновлён под новое правило.
+      </Criterion>
+      <Criterion>
+        Прежние тесты зелёные без правки ожиданий; добавлены тесты форматтеров и заглушки списка бумаг
+        (итого 133 теста в 14 файлах); `npx tsc -p tsconfig.json` — 0 ошибок; `npm run build` собирается,
+        размеры сборки не выросли.
+      </Criterion>
+      <Criterion>
+        Замер метрик C-023 (`scripts/measure_frontend_metrics.py --width 980 --limit --check`) — 0
+        расхождений: переезд не изменил экран.
+      </Criterion>
+      <Criterion>
+        ADR-0029 существует и для каждого пункта называет основание; ADR-0028 помечен отменённым с
+        причиной и ссылкой; `technology.xml`, граф, `docs/state.md` согласованы с новым правилом;
+        `grace lint --path . --failOn errors` — 0 ошибок.
+      </Criterion>
+    </AcceptanceCriteria>
+    <AffectedAreas>
+      <M-ORDER-SCREEN />
+      <M-HINT-SHEET />
+      <M-UI-KIT />
+      <M-FE-FORMAT />
+    </AffectedAreas>
+    <VerificationIntent>
+      <ExpectedCommand>cd frontend &amp;&amp; npx vitest run</ExpectedCommand>
+      <ExpectedCommand>python3 scripts/check_frontend_structure.py --self-test</ExpectedCommand>
+      <ExpectedEvidence>
+        `docs/evidence/C-027.md`: таблица переездов, до/после по глубоким импортам, вывод ворот на восьми
+        ловушках, прогон тестов без правки ожиданий, замер метрик, размеры сборки. Основание решения —
+        `docs/research/frontend-structure.md` с первоисточниками.
+      </ExpectedEvidence>
+    </VerificationIntent>
+    <Assumptions>
+      <Assumption>
+        Выбор владельца от 29.11.2026 — полный вариант (алиасы, форматтеры в одну точку, чистые слои),
+        `index.ts` у фич и прямые импорты файлов у `ui` — считается утверждением этого текста.
+      </Assumption>
+      <Assumption>
+        Референсный проект владельца (`soup-antifrod`) изучен. Взято: алиасы вместо глубоких путей, кит
+        примитивов отдельно, каталог-на-компонент там, где у компонента есть свои части, colocation.
+        Не взято: алиасы на каждый каталог — в нём самом 18 алиасов в двух tsconfig разошлись
+        (`@features` без каталога, `@` ведёт в корень проекта, а не в `src`), а один алиас разойтись не
+        может.
+      </Assumption>
+      <Assumption>
+        Точка в карточке (`100.0%`) и оба форматтера валюты сохраняются как есть: это следствие того,
+        что разметка C-023 в этом изменении не переписывается.
+      </Assumption>
+    </Assumptions>
+  </C-027-FE-ALIASES-LAYERS>
+</GraceChangeSpec>

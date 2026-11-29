@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import { formatLots } from "./format";
+import {
+  bps,
+  currencySign,
+  currencyUnit,
+  formatCoverage,
+  formatCoverageShort,
+  formatLots,
+  formatPercentValue,
+  price,
+  rub,
+} from "./format";
 
 describe("formatLots: склонение лотов", () => {
   it("один лот — именительный единственного числа", () => {
@@ -38,5 +48,36 @@ describe("formatLots: склонение лотов", () => {
     expect(formatLots(-1)).toBe("-1 лот");
     expect(formatLots(-3)).toBe("-3 лота");
     expect(formatLots(-11)).toBe("-11 лотов");
+  });
+});
+
+/** Intl в разных сборках Node ставит то обычный, то неразрывный пробел — сравниваем нормализованно. */
+const plain = (value: string) => value.replace(/\u00a0|\u202f/g, " ");
+
+describe("format: деньги, проценты и валюта", () => {
+  it("рубли без копеек, цена с копейками", () => {
+    expect(plain(rub(1499))).toBe("1 499 ₽");
+    expect(plain(rub("1498.65"))).toBe("1 499 ₽");
+    expect(plain(price(87.631))).toBe("87,63");
+    expect(plain(price("87.6"))).toBe("87,60");
+  });
+
+  it("базисные пункты — два знака", () => {
+    expect(bps(5.2)).toBe("5,20 б.п.");
+    expect(bps(0)).toBe("0,00 б.п.");
+  });
+
+  it("проценты: карточка с точкой, живая строка округляет вниз", () => {
+    expect(formatCoverage(1)).toBe("100.0%");
+    expect(formatCoverage(0.424)).toBe("42.4%");
+    expect(formatCoverageShort(0.424)).toBe("42 %");
+    expect(formatPercentValue(18.4)).toBe("18,4 %");
+  });
+
+  it("валюта: карточка сохраняет код как есть, цена заявки поднимает регистр", () => {
+    expect(currencyUnit("rub")).toBe("₽");
+    expect(currencyUnit("usd")).toBe("usd");
+    expect(currencySign("rub")).toBe("₽");
+    expect(currencySign("usd")).toBe("USD");
   });
 });

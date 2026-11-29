@@ -1,7 +1,6 @@
-import { useId } from "react";
-import type { ReactElement } from "react";
+import { type ReactElement, useId } from "react";
 
-import type { NarrativeResponse } from "../../../api/types";
+import { type NarrativeResponse } from "@/api/types";
 
 export interface NarrativeSectionProps {
   narrative: NarrativeResponse | null;

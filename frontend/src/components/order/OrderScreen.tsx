@@ -1,20 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import type { ReactElement } from "react";
+import { type ReactElement, useCallback, useEffect, useMemo, useState } from "react";
 
-import {
-  DEFAULT_FORM,
-  DIRECTION_LABELS,
-  ORDER_STATUS_LABELS,
-  buildCheckRequest,
-  parseQuantity,
-  validateForm,
-} from "../../domain/order";
-import { instrumentView } from "../../domain/instrument";
-import { useCheckFlow, type CheckApi } from "../../hooks/useCheckFlow";
-import { useLiveHint, type LiveHintApi } from "../../hooks/useLiveHint";
-import { formatLots } from "../../lib/format";
-import HintCard, { type HintBlockedView } from "../hint";
-import { Sheet } from "../ui";
+import { DEFAULT_FORM, buildCheckRequest, parseQuantity, validateForm } from "@/domain/order";
+import { type CheckApi, useCheckFlow } from "@/hooks/useCheckFlow";
+import { type LiveHintApi, useLiveHint } from "@/hooks/useLiveHint";
+import { formatLots, rub } from "@/lib/format";
+import { DIRECTION_LABELS, ORDER_STATUS_LABELS } from "@/lib/labels";
+import HintCard, { type HintBlockedView } from "@/components/hint";
+import { instrumentView } from "@/components/order/instrument";
+import Sheet from "@/components/ui/Sheet";
 import CtaBar from "./CtaBar";
 import LiveHintLine from "./LiveHintLine";
 import OrderHeader from "./OrderHeader";
@@ -23,7 +16,6 @@ import DirectionSwitch from "./fields/DirectionSwitch";
 import PriceField from "./fields/PriceField";
 import QuantityField from "./fields/QuantityField";
 import TypeChip from "./fields/TypeChip";
-import { rub } from "./format";
 
 export interface OrderScreenProps {
   api?: Partial<CheckApi>;

@@ -1,0 +1,39 @@
+import { type Direction, type OrderType } from "@/api/types";
+
+/**
+ * Подписи и варианты выбора для интерфейса — в одном месте (ADR-0029).
+ *
+ * Раньше это лежало в `domain/order.ts` вперемешку с типами, правилами
+ * валидации и сборкой запроса: файл отвечал и за домен, и за текст на экране.
+ * Тексты принадлежат интерфейсу, а не домену; когда появится второй язык,
+ * этот файл становится словарём-каталогом (`locals/`) и его никуда не надо
+ * искать — все строки уже здесь.
+ */
+export const DIRECTION_OPTIONS: { value: Direction; label: string }[] = [
+  { value: "buy", label: "Купить" },
+  { value: "sell", label: "Продать" },
+];
+
+export const ORDER_TYPE_OPTIONS: { value: OrderType; label: string }[] = [
+  { value: "limit", label: "Лимитная" },
+  { value: "market", label: "Рыночная" },
+  { value: "bestprice", label: "Лучшая цена" },
+];
+
+/** Подписи направления в шапке карточки: «Покупка», а не «Купить». */
+export const DIRECTION_LABELS: Record<Direction, string> = {
+  buy: "Покупка",
+  sell: "Продажа",
+};
+
+export const ORDER_TYPE_LABELS = Object.fromEntries(
+  ORDER_TYPE_OPTIONS.map((option) => [option.value, option.label]),
+) as Record<OrderType, string>;
+
+export const ORDER_STATUS_LABELS: Record<string, string> = {
+  EXECUTION_REPORT_STATUS_NEW: "принята",
+  EXECUTION_REPORT_STATUS_FILL: "исполнена",
+  EXECUTION_REPORT_STATUS_PARTIALLYFILL: "исполнена частично",
+  EXECUTION_REPORT_STATUS_REJECTED: "отклонена",
+  EXECUTION_REPORT_STATUS_CANCELLED: "отменена",
+};

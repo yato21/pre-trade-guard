@@ -1,10 +1,9 @@
-import type { ReactElement } from "react";
+import { type ReactElement } from "react";
 
-import { Badge } from "../../ui";
-import { DIRECTION_LABELS, ORDER_TYPE_LABELS } from "../../../domain/order";
-import type { CheckResponse } from "../../../api/types";
-import { formatLots } from "../../../lib/format";
-import { currencyUnit, formatNumber, formatSnapshot } from "../format";
+import { type CheckResponse } from "@/api/types";
+import { formatLots, currencyUnit, formatNumber, formatSnapshot } from "@/lib/format";
+import { DIRECTION_LABELS, ORDER_TYPE_LABELS } from "@/lib/labels";
+import Badge from "@/components/ui/Badge";
 
 export interface HeaderProps {
   check: CheckResponse;

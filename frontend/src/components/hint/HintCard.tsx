@@ -1,19 +1,18 @@
-import { useId } from "react";
-import type { ReactElement } from "react";
+import { type ReactElement, useId } from "react";
 
-import type { CheckResponse, Flag, InvestigationResponse, NarrativeResponse } from "../../api/types";
-import { FLAG_ORDER } from "../../domain/check";
-import { currencyUnit } from "./format";
-import Header from "./sections/Header";
-import ExecutionSection from "./sections/ExecutionSection";
-import IsSection from "./sections/IsSection";
-import FlagsSection from "./sections/FlagsSection";
+import { type CheckResponse, type Flag, type InvestigationResponse, type NarrativeResponse } from "@/api/types";
+import { FLAG_ORDER } from "@/domain/check";
+import { currencyUnit } from "@/lib/format";
+import "./HintCard.css";
 import AlternativeSection from "./sections/AlternativeSection";
 import DividendsSection from "./sections/DividendsSection";
+import ExecutionSection from "./sections/ExecutionSection";
+import FlagsSection from "./sections/FlagsSection";
+import Header from "./sections/Header";
 import InvestigationSection from "./sections/InvestigationSection";
+import IsSection from "./sections/IsSection";
 import NarrativeSection from "./sections/NarrativeSection";
 import WarningsSection from "./sections/WarningsSection";
-import "./HintCard.css";
 
 /** Отказ проверки: причина, текст и единственное действие. */
 export interface HintBlockedView {

@@ -1,11 +1,10 @@
+import { checkFixture, checkWithAnomaly, checkWithDividend } from "@/test/fixtures/check";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { CheckResponse } from "../../api/types";
-import { BLOCKED_TEXT } from "../../domain/hint";
-import { checkFixture, checkWithAnomaly, checkWithDividend } from "../../test/fixtures/check";
-
+import { type CheckResponse } from "@/api/types";
+import { BLOCKED_TEXT } from "@/domain/hint";
 import HintCard, { type HintCardProps } from "./HintCard";
 
 function renderCard(overrides: Partial<HintCardProps> = {}) {

@@ -2,14 +2,14 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { checkFixture } from "./test/fixtures/check";
+import { checkFixture } from "@/test/fixtures/check";
 
 const postCheck = vi.fn();
 const postOrder = vi.fn();
 const listAccounts = vi.fn();
 
-vi.mock("./api/client", async () => {
-  const actual = await vi.importActual<typeof import("./api/client")>("./api/client");
+vi.mock("@/api/client", async () => {
+  const actual = await vi.importActual<typeof import("@/api/client")>("@/api/client");
   return {
     ...actual,
     listAccounts: (...args: unknown[]) => listAccounts(...args),

@@ -1,4 +1,4 @@
-import type { Flag, Severity } from "../api/types";
+import { type Flag, type Severity } from "@/api/types";
 
 export const FLAG_ORDER: readonly Flag["id"][] = [
   "slippage",

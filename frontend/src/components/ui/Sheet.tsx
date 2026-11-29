@@ -1,8 +1,7 @@
-import { useEffect, useId, useRef, useState } from "react";
-import type { PointerEvent as ReactPointerEvent, ReactElement, ReactNode } from "react";
+import { type PointerEvent as ReactPointerEvent, type ReactElement, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { useMediaQuery } from "../../hooks/useMediaQuery";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 
 /** Их брейкпоинт: до 1024 — нижний лист, от 1024 — панель справа. */
 export const PANEL_QUERY = "(min-width: 1024px)";

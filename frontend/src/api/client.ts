@@ -1,6 +1,4 @@
-import type {
-  InvestigationResponse,
-  NarrativeResponse, Account, CheckRequest, CheckResponse, OrderRequest, OrderResponse } from "./types";
+import { type InvestigationResponse, type NarrativeResponse, type Account, type CheckRequest, type CheckResponse, type OrderRequest, type OrderResponse } from "./types";
 
 export class ApiError extends Error {
   constructor(

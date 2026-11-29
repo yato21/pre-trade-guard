@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode } from "react";
+import { type ReactElement, type ReactNode } from "react";
 
 /** Белый лист их экрана: скругление 24 сверху, отступ 16, место под нижнюю кнопку. */
 export default function OrderSheet({ children }: { children: ReactNode }): ReactElement {

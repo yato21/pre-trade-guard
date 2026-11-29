@@ -1,8 +1,8 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { ApiError } from "../api/client";
-import type { CheckResponse } from "../api/types";
+import { ApiError } from "@/api/client";
+import { type CheckResponse } from "@/api/types";
 import { useCheckFlow } from "./useCheckFlow";
 
 const check = { contractVersion: 1, requestId: "r", flags: [], warnings: [], anomalies: [] } as unknown as CheckResponse;

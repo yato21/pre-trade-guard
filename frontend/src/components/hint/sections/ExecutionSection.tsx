@@ -1,8 +1,7 @@
-import { useId } from "react";
-import type { ReactElement } from "react";
+import { type ReactElement, useId } from "react";
 
-import type { AsIsExecution } from "../../../api/types";
-import { formatCoverage, formatNumber } from "../format";
+import { type AsIsExecution } from "@/api/types";
+import { formatCoverage, formatNumber } from "@/lib/format";
 import MetricRow from "./MetricRow";
 
 export interface ExecutionSectionProps {

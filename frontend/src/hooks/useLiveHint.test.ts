@@ -1,8 +1,8 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, type RequestOptions } from "../api/client";
-import type { CheckRequest } from "../api/types";
+import { type RequestOptions, ApiError } from "@/api/client";
+import { type CheckRequest } from "@/api/types";
 import { useLiveHint } from "./useLiveHint";
 
 const body = (quantity: number): CheckRequest => ({

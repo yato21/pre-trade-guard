@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { postCheck, type RequestOptions } from "../api/client";
-import type { CheckRequest, CheckResponse } from "../api/types";
-import { hintFromCheck, hintFromError, isAborted, type HintState } from "../domain/hint";
+import { type RequestOptions, postCheck } from "@/api/client";
+import { type CheckRequest, type CheckResponse } from "@/api/types";
+import { type HintState, hintFromCheck, hintFromError, isAborted } from "@/domain/hint";
 
 export interface LiveHintApi {
   postCheck: (body: CheckRequest, options?: RequestOptions) => Promise<CheckResponse>;
