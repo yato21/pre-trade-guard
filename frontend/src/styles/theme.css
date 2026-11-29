@@ -152,45 +152,49 @@
 /* ─────────────────────────────────────────────────────────────────────────────
    База: как в их приложении — без полос прокрутки, серый фон не просвечивает.
    ───────────────────────────────────────────────────────────────────────────── */
-* {
-  box-sizing: border-box;
-}
+/* База лежит в @layer base: иначе `font: inherit` на кнопках и полях
+   перебивает утилиты типографики (утилиты живут в более сильном слое). */
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
 
-html {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
+    html {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
 
-html::-webkit-scrollbar {
-  display: none;
-  width: 0;
-  height: 0;
-}
+  html::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
 
-body {
-  margin: 0;
-  background: var(--color-base-alt);
-  color: var(--color-text);
-  font-family: var(--font-text);
-  font-size: 16px;
-  line-height: 1.45;
-  -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
-}
+  body {
+    margin: 0;
+    background: var(--color-base-alt);
+    color: var(--color-text);
+    font-family: var(--font-text);
+    font-size: 16px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
 
-button,
-input,
-select {
-  font: inherit;
-  color: inherit;
-}
+  button,
+  input,
+  select {
+    font: inherit;
+    color: inherit;
+  }
 
-button {
-  cursor: pointer;
-}
+  button {
+    cursor: pointer;
+  }
 
-.num {
-  font-variant-numeric: tabular-nums;
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
 }
 
 /* Геометрия, которую утилиты выражают плохо: высота листа и запрет прокрутки фона. */

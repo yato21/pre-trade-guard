@@ -28,8 +28,13 @@ export function formatLots(quantity: number): string {
   return `${quantity} лотов`;
 }
 
+const PERCENT = new Intl.NumberFormat("ru-RU", {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+
 export function formatCoverage(coverage: number): string {
-  return `${(coverage * 100).toFixed(1)}%`;
+  return `${PERCENT.format(coverage * 100)} %`;
 }
 
 export function formatNumber(value: number): string {

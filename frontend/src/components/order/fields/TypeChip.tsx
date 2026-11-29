@@ -3,6 +3,12 @@ import type { ReactElement } from "react";
 import type { OrderType } from "../../../api/types";
 import { ORDER_TYPE_OPTIONS } from "../../../domain/order";
 
+const CHIP_LABELS: Record<OrderType, string> = {
+  limit: "Лимитная заявка",
+  market: "Рыночная заявка",
+  bestprice: "По лучшей цене",
+};
+
 export interface TypeChipProps {
   value: OrderType;
   onChange: (value: OrderType) => void;
@@ -20,7 +26,7 @@ export default function TypeChip({ value, onChange }: TypeChipProps): ReactEleme
       >
         {ORDER_TYPE_OPTIONS.map((option) => (
           <option key={option.value} value={option.value}>
-            {option.value === "limit" ? `${option.label} заявка` : option.label}
+            {CHIP_LABELS[option.value] ?? option.label}
           </option>
         ))}
       </select>

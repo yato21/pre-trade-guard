@@ -14,13 +14,14 @@ export default function QuantityField({
 }: QuantityFieldProps): ReactElement {
   return (
     <div className="mt-3 flex gap-2">
-      <div className="flex h-field flex-1 items-center rounded-l bg-field pl-3 pr-1">
+      <div className="flex h-field min-w-0 flex-1 items-center rounded-l bg-field pl-3 pr-1">
         <input
           inputMode="numeric"
           value={value}
           onChange={(event) => onChange(event.target.value)}
           aria-label="Количество"
-          className="min-w-0 flex-1 bg-transparent text-title font-medium tabular-nums text-text outline-none"
+          placeholder="0"
+          className="min-w-0 flex-1 bg-transparent text-title font-medium tabular-nums text-text outline-none placeholder:text-text-3"
         />
         <div className="flex gap-1">
           <button

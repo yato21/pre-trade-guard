@@ -137,6 +137,7 @@ export default function OrderScreen({ api, liveApi }: OrderScreenProps): ReactEl
         onBack={() => undefined}
         onBook={openSheet}
         onCheck={openSheet}
+        attention={hint.kind === "ready" ? hint.level === "warn" : hint.kind !== "idle"}
       />
 
       <OrderSheet>

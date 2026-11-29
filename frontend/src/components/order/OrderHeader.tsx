@@ -13,6 +13,8 @@ export interface OrderHeaderProps {
   onBack: () => void;
   onBook: () => void;
   onCheck: () => void;
+  /** Точка на «Проверке»: заявка требует внимания (предупреждение или отказ). */
+  attention: boolean;
 }
 
 /**
@@ -28,6 +30,7 @@ export default function OrderHeader({
   onBack,
   onBook,
   onCheck,
+  attention,
 }: OrderHeaderProps): ReactElement {
   const [from, to] = brandColors(instrument.ticker);
 
@@ -86,7 +89,10 @@ export default function OrderHeader({
             onClick={onCheck}
             className="inline-flex h-11 items-center gap-1.5 rounded-pill bg-white px-4 text-body font-medium text-text hover:bg-base-alt"
           >
-            <span className="size-2 rounded-full" aria-hidden="true" />
+            <span
+              className={`size-2 rounded-full ${attention ? "bg-warning" : "bg-transparent"}`}
+              aria-hidden="true"
+            />
             Проверка
           </button>
         </div>

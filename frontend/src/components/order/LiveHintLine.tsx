@@ -83,9 +83,7 @@ export default function LiveHintLine({
   const coverage = check.execution.asIs.coverage;
   const costs = check.execution.is;
   const shortfall = coverage < 1;
-  const head = shortfall
-    ? `${formatCoverage(coverage)} исполнения · издержки ${rub(costs.totalRub)} (${bps(costs.totalBps)})`
-    : `Исполнится целиком · издержки ${rub(costs.totalRub)} (${bps(costs.totalBps)})`;
+  const head = shortfall ? `${formatCoverage(coverage)} исполнения` : "Исполнится целиком";
 
   return (
     <button
@@ -96,6 +94,8 @@ export default function LiveHintLine({
       <Dot className={level === "warn" ? "bg-warning" : "bg-positive"} />
       <span>
         {head}
+        <br />
+        издержки <b className="font-medium text-text">{rub(costs.totalRub)}</b> ({bps(costs.totalBps)})
         {shortfall ? (
           <>
             <br />

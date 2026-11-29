@@ -61,7 +61,7 @@ describe("CheckCard", () => {
     expect(within(region).getByText("87.9")).toBeInTheDocument();
     expect(within(region).getByText("31.39")).toBeInTheDocument();
     expect(within(region).getByText("88")).toBeInTheDocument();
-    expect(within(region).getByText("100.0%")).toBeInTheDocument();
+    expect(within(region).getByText("100,0 %")).toBeInTheDocument();
     expect(within(region).getByText("500")).toBeInTheDocument();
   });
 
@@ -290,7 +290,7 @@ describe("CheckCard", () => {
     expect(within(region).getByText(/Сейчас не исполнится/)).toBeInTheDocument();
     expect(within(region).queryByText("VWAP")).not.toBeInTheDocument();
     expect(within(region).queryByText("Худшая цена")).not.toBeInTheDocument();
-    expect(within(region).getByText("0.0%")).toBeInTheDocument();
+    expect(within(region).getByText("0,0 %")).toBeInTheDocument();
   });
 
   it("показывает коэффициент достаточности вместо процентов", () => {
