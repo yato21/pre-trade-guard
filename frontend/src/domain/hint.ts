@@ -8,7 +8,7 @@ import type { CheckResponse } from "../api/types";
  */
 export type HintState =
   | { readonly kind: "idle" }
-  | { readonly kind: "checking"; readonly previous: CheckResponse | null }
+  | { readonly kind: "checking" }
   | { readonly kind: "ready"; readonly level: "ok" | "warn"; readonly check: CheckResponse }
   | { readonly kind: "blocked"; readonly reason: HintBlockedReason; readonly message: string }
   | { readonly kind: "error"; readonly message: string };

@@ -81,6 +81,12 @@
   --color-border: #0010241f;
   --color-border-focus: #00102470;
 
+  /* подложки поверх фирменного градиента шапки и затемнение листа */
+  --color-veil: rgba(255, 255, 255, 0.12);
+  --color-veil-hover: rgba(255, 255, 255, 0.2);
+  --color-veil-ring: rgba(255, 255, 255, 0.6);
+  --color-scrim: rgba(0, 0, 0, 0.45);
+
   --shadow-s: 0 5px 20px 0 #0000001a;
   --shadow-popup: 0 8px 28px 0 #00000029;
   --shadow-panel: -12px 0 40px rgba(0, 0, 0, 0.16);
@@ -120,6 +126,9 @@
   /* глиф шага ±1 и стрелка «назад»: 22/22 */
   --text-glyph: 22px;
   --text-glyph--line-height: 22px;
+  /* монограмма бумаги в шапке */
+  --text-logo: 11px;
+  --text-logo--line-height: 16px;
 
   /* метрики их экрана: поле, степпер, юнит, кнопка, отступ листа */
   --spacing-field: 56px;

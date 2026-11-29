@@ -54,15 +54,18 @@ describe("useCheckFlow", () => {
     expect(result.current.check).toBe(check);
   });
 
-  it("marks the card stale after a field change", async () => {
-    const client = api();
+  it("after a field change the previous check cannot be sent", async () => {
+    const postOrder = vi.fn().mockResolvedValue({ orderId: "ord-1", status: "NEW" });
+    const client = api({ postOrder });
     const { result } = renderHook(() => useCheckFlow(client));
     await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
     await act(() => result.current.runCheck());
 
     act(() => result.current.setField({ quantity: 20 }));
+    await act(() => result.current.send());
 
-    expect(result.current.status).toBe("stale");
+    expect(result.current.status).not.toBe("checked");
+    expect(postOrder).not.toHaveBeenCalled();
   });
 
   it("applies an alternative price and re-checks without sending", async () => {
@@ -183,7 +186,7 @@ describe("useCheckFlow", () => {
       await pending;
     });
 
-    expect(result.current.status).toBe("stale");
+    expect(result.current.status).not.toBe("checked");
     expect(result.current.check).toBeNull();
   });
 

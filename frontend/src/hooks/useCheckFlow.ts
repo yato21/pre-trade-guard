@@ -14,7 +14,7 @@ import { accountLabel } from "../domain/account";
 import { DEFAULT_FORM, buildCheckRequest, classCodeFor, validateForm, type OrderFormValue } from "../domain/order";
 import { postJournalEvent, type JournalEvent } from "../api/client";
 
-export type FlowStatus = "idle" | "checking" | "checked" | "stale" | "sending" | "sent" | "error";
+export type FlowStatus = "idle" | "checking" | "checked" | "sending" | "sent" | "error";
 
 export interface FlowError {
   code: string;
@@ -153,7 +153,8 @@ export function useCheckFlow(
       }
       return next;
     });
-    setStatus((previous) => (previous === "sending" ? previous : previous === "idle" ? "idle" : "stale"));
+    // Правка формы отменяет право отправки: до нового ответа заявка не «checked».
+    setStatus((previous) => (previous === "sending" ? previous : "idle"));
     setOrder(null);
     setError(null);
   }, []);
@@ -348,7 +349,8 @@ export function useCheckFlow(
       checkTokenRef.current += 1;
       sendKeyRef.current = null;
       failedActionRef.current = null;
-      setStatus("stale");
+      // Новая цена — новая проверка: до её ответа отправлять нечего.
+      setStatus("idle");
       await runCheck(next);
     },
     [runCheck, status],

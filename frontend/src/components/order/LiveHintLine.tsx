@@ -36,7 +36,7 @@ export default function LiveHintLine({
 }: LiveHintLineProps): ReactElement {
   if (hint.kind === "idle") {
     return (
-      <div className={`${BASE} text-text-3`} role="status">
+      <div data-testid="live-hint" className={`${BASE} text-text-3`} role="status">
         <Dot className="bg-text-3" />
         <span>Введите количество — посчитаем последствия заявки.</span>
       </div>
@@ -45,7 +45,7 @@ export default function LiveHintLine({
 
   if (hint.kind === "checking") {
     return (
-      <div className={`${BASE} text-text-2`} role="status" aria-live="polite">
+      <div data-testid="live-hint" className={`${BASE} text-text-2`} role="status" aria-live="polite">
         <Dot className="bg-positive opacity-60" />
         <span className="opacity-60">Считаем по свежему стакану...</span>
       </div>
@@ -56,6 +56,7 @@ export default function LiveHintLine({
     return (
       <button
         type="button"
+        data-testid="live-hint"
         onClick={onOpen}
         className={`${BASE} border-transparent bg-negative-pale`}
       >
@@ -74,6 +75,7 @@ export default function LiveHintLine({
     return (
       <button
         type="button"
+        data-testid="live-hint"
         onClick={onRetry}
         className={`${BASE} border-transparent bg-negative-pale`}
       >
@@ -103,6 +105,7 @@ export default function LiveHintLine({
   return (
     <button
       type="button"
+      data-testid="live-hint"
       onClick={onOpen}
       className={`${BASE} ${level === "warn" ? "border-transparent bg-warning-pale" : "text-text-2"}`}
     >

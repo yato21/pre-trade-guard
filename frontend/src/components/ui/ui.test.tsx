@@ -96,3 +96,52 @@ describe("ui primitives", () => {
     expect(screen.getByText("оценка")).toHaveClass("ui-badge");
   });
 });
+
+describe("dropdown: клавиатура и состояния", () => {
+  it("активный пункт объявляется с кнопки, выбранный помечен", async () => {
+    const user = userEvent.setup();
+    render(<AccountHarness />);
+    const trigger = screen.getByRole("combobox", { name: "Счёт" });
+
+    await user.click(trigger);
+    const active = screen.getByRole("option", { name: /Брокерский/ });
+    expect(trigger).toHaveAttribute("aria-activedescendant", active.id);
+
+    await user.keyboard("{ArrowDown}");
+    const next = screen.getByRole("option", { name: /ИИС/ });
+    expect(trigger).toHaveAttribute("aria-activedescendant", next.id);
+    expect(next).toHaveAttribute("aria-selected", "false");
+    expect(screen.getByRole("option", { name: /Брокерский/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("Tab закрывает список, выключенный список не открывается", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(
+      <div>
+        <AccountHarness />
+        <button type="button">Снаружи</button>
+      </div>,
+    );
+    const trigger = screen.getByRole("combobox", { name: "Счёт" });
+
+    await user.click(trigger);
+    await user.tab();
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+
+    unmount();
+    render(
+      <Dropdown
+        value="acc-1"
+        options={ACCOUNTS}
+        onChange={() => undefined}
+        label="Счёт"
+        disabled
+      />,
+    );
+    await user.click(screen.getByRole("combobox", { name: "Счёт" }));
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+});

@@ -109,10 +109,7 @@ export function useLiveHint(
       return;
     }
 
-    setHint((prev) => ({
-      kind: "checking",
-      previous: prev.kind === "ready" ? prev.check : prev.kind === "checking" ? prev.previous : null,
-    }));
+    setHint({ kind: "checking" });
 
     timerRef.current = setTimeout(() => run(request, key), delayMs);
     return () => {
@@ -122,6 +119,18 @@ export function useLiveHint(
       }
     };
   }, [key, delayMs, run]); // request читается через замыкание ключа: пересчёт только по нему
+
+  // Размонтирование не оставляет ни таймера, ни запроса: ответ некому адресовать.
+  useEffect(
+    () => () => {
+      if (timerRef.current !== null) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+      controllerRef.current?.abort();
+    },
+    [],
+  );
 
   const refresh = useCallback(() => {
     const body = requestRef.current;
@@ -133,10 +142,7 @@ export function useLiveHint(
       clearTimeout(timerRef.current);
       timerRef.current = null;
     }
-    setHint((prev) => ({
-      kind: "checking",
-      previous: prev.kind === "ready" ? prev.check : prev.kind === "checking" ? prev.previous : null,
-    }));
+    setHint({ kind: "checking" });
     run(body, currentKey);
   }, [run]);
 

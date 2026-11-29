@@ -113,6 +113,7 @@ export default function Dropdown({
 
   return (
     <div ref={rootRef} className={`relative ${className}`.trim()} onKeyDown={handleKeyDown}>
+      {/* Активный пункт объявляется с кнопки: фокус остаётся на ней, список не фокусируется. */}
       <button
         type="button"
         role="combobox"
@@ -120,6 +121,7 @@ export default function Dropdown({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
+        aria-activedescendant={open ? `${listId}-${active}` : undefined}
         disabled={disabled}
         onClick={() => (open ? setOpen(false) : openList())}
         className={triggerClassName}
@@ -130,14 +132,7 @@ export default function Dropdown({
         </span>
       </button>
       {open && options.length > 0 ? (
-        <ul
-          id={listId}
-          role="listbox"
-          aria-label={label}
-          tabIndex={-1}
-          aria-activedescendant={`${listId}-${active}`}
-          className={MENU}
-        >
+        <ul id={listId} role="listbox" aria-label={label} className={MENU}>
           {options.map((option, index) => (
             <li
               key={option.value}

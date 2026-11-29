@@ -102,7 +102,7 @@ export default function Sheet({ open, onClose, label, children }: SheetProps): R
   return createPortal(
     <>
       <div
-        className="fixed inset-0 z-40 bg-black/45"
+        className="fixed inset-0 z-40 bg-scrim"
         data-testid="sheet-scrim"
         onClick={onClose}
       />

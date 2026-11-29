@@ -56,7 +56,7 @@ export default function OrderHeader({
         <div className="min-w-0">
           <div className="flex items-center gap-2.5 whitespace-nowrap">
             <span
-              className="grid size-7 flex-none place-items-center rounded-full bg-white text-[11px] font-bold"
+              className="grid size-7 flex-none place-items-center rounded-full bg-white text-logo font-bold"
               style={{ color: from }}
               aria-hidden="true"
             >
@@ -73,7 +73,7 @@ export default function OrderHeader({
           <button
             type="button"
             onClick={onBook}
-            className="inline-flex h-11 items-center gap-1.5 rounded-pill bg-white/12 px-4 text-body text-white hover:bg-white/20"
+            className="inline-flex h-11 items-center gap-1.5 rounded-pill bg-veil px-4 text-body text-white hover:bg-veil-hover"
           >
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
               <path
@@ -108,7 +108,7 @@ export default function OrderHeader({
         placeholder="Счёт не загружен"
         disabled={accounts.length === 0}
         className="z-20 mt-4.5 w-full"
-        triggerClassName="flex w-full items-center gap-2 rounded-inner bg-white/12 px-3.5 py-3 text-left text-body text-white outline-none hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white/60 disabled:hover:bg-white/12"
+        triggerClassName="flex w-full items-center gap-2 rounded-inner bg-veil px-3.5 py-3 text-left text-body text-white outline-none hover:bg-veil-hover focus-visible:ring-2 focus-visible:ring-veil-ring disabled:hover:bg-veil"
         caretClassName="ml-auto text-body opacity-70"
       />
     </header>

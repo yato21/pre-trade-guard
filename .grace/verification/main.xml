@@ -228,13 +228,16 @@
     </V-M-ORDER-SEND>
     <V-M-ORDER-SCREEN>
       <Priority>critical</Priority>
-      <Command>cd frontend &amp;&amp; npx vitest run src/components/order src/App.test.tsx</Command>
+      <Command>cd frontend &amp;&amp; npx vitest run src/components/order src/App.test.tsx src/hooks/useLiveHint.test.ts src/hooks/useCheckFlow.test.ts src/components/overlay/Sheet.test.tsx</Command>
       <Scenario>Пустая форма: строка ждёт количества, кнопка «Купить» выключена и запрос не уходит</Scenario>
       <Scenario>Ввод количества даёт один запрос через 400 мс, строка показывает покрытие и издержки, кнопка включается</Scenario>
       <Scenario>Быстрые правки не чаще одного запроса в две секунды, прошлые ответы отменяются</Scenario>
-      <Scenario>Отказ квалификации и непроверенный профиль: строка объясняет причину, кнопка выключена и говорит, что делать</Scenario>
+      <Scenario>Отказ квалификации и непроверенный профиль: строка объясняет причину, кнопка серая и живая — открывает разбор без чисел</Scenario>
       <Scenario>Сетевой сбой даёт «Проверить ещё раз», а не отказ</Scenario>
+      <Scenario>Ошибка поля объясняется у самого поля: сообщение с ролью alert, признак неверного значения и подпись под кнопкой</Scenario>
+      <Scenario>Направление сделки переключается: продажа уходит в проверку с direction sell, кнопка и заголовок говорят «Продать»</Scenario>
       <Scenario>«Проверка» и «Стакан» открывают лист деталей; на ширине 1024 и больше это панель 400 px справа с крестиком</Scenario>
+      <Scenario>Лист открыт до первого ответа — текст и расследование догружаются, когда ответ пришёл; пока лист закрыт, модель не вызывается</Scenario>
       <Scenario>Отправка после проверки показывает номер и статус; во время отправки кнопка заблокирована</Scenario>
       <Scenario>Поля повторяют метрики их экрана: поле 56, степпер 44, единица 60×56, кнопка 56 с радиусом 16</Scenario>
       <TestFiles>
@@ -247,7 +250,7 @@
     </V-M-ORDER-SCREEN>
     <V-M-HINT-SHEET>
       <Priority>critical</Priority>
-      <Command>cd frontend &amp;&amp; npx vitest run src/components/hint</Command>
+      <Command>cd frontend &amp;&amp; npx vitest run src/components/hint src/domain/hint.test.ts</Command>
       <Scenario>Карточка рендерит пять флагов, IS и альтернативу числами из фикстуры /check</Scenario>
       <Scenario>Лимит без исполнения показывает «сейчас не исполнится», предел заявки и не выдаёт VWAP за факт</Scenario>
       <Scenario>Карточка не выводит вероятность исполнения процентом: число скрыто до калибровки (ADR-0005, C-007)</Scenario>

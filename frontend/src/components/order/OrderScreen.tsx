@@ -19,6 +19,7 @@ import CtaBar from "./CtaBar";
 import LiveHintLine from "./LiveHintLine";
 import OrderHeader from "./OrderHeader";
 import OrderSheet from "./OrderSheet";
+import DirectionSwitch from "./fields/DirectionSwitch";
 import PriceField from "./fields/PriceField";
 import QuantityField from "./fields/QuantityField";
 import TypeChip from "./fields/TypeChip";
@@ -40,10 +41,17 @@ export default function OrderScreen({ api, liveApi }: OrderScreenProps): ReactEl
   const { form, accounts } = flow;
   const [sheetOpen, setSheetOpen] = useState(false);
 
-  const request = useMemo(() => {
-    const errors = validateForm(form);
-    return Object.keys(errors).length > 0 ? null : buildCheckRequest(form);
-  }, [form]);
+  const errors = useMemo(() => validateForm(form), [form]);
+  const request = useMemo(
+    () => (Object.keys(errors).length > 0 ? null : buildCheckRequest(form)),
+    [errors, form],
+  );
+
+  // Сообщения показываем у поля, которое клиент уже заполнил: пустая форма
+  // объясняется строкой подсказки и подписью под кнопкой.
+  const quantityError = String(form.quantity).trim() === "" ? null : errors.quantity ?? null;
+  const priceError = form.price.trim() === "" ? null : errors.price ?? null;
+  const formError = errors.quantity ?? errors.price ?? errors.accountId ?? errors.ticker ?? null;
 
   const live = useLiveHint(request, liveApi ? { api: liveApi } : undefined);
   const { adopt, loadDetails } = flow;
@@ -54,12 +62,19 @@ export default function OrderScreen({ api, liveApi }: OrderScreenProps): ReactEl
     }
   }, [live.check, live.checkRequest, adopt]);
 
-  const openSheet = useCallback(() => {
-    setSheetOpen(true);
-    loadDetails();
-  }, [loadDetails]);
-
+  const openSheet = useCallback(() => setSheetOpen(true), []);
   const closeSheet = useCallback(() => setSheetOpen(false), []);
+
+  /**
+   * Детали листа идут за текущим ответом: лист можно открыть до первой проверки (тогда
+   * текст догружается, когда ответ придёт), а пока лист открыт — числа в карточке и её
+   * текст принадлежат одному ответу. Пока лист закрыт, модель не вызывается вовсе.
+   */
+  useEffect(() => {
+    if (sheetOpen && flow.check) {
+      loadDetails();
+    }
+  }, [sheetOpen, flow.check, loadDetails]);
 
   const instrument = useMemo(
     () => instrumentView(form.ticker, flow.check),
@@ -68,10 +83,13 @@ export default function OrderScreen({ api, liveApi }: OrderScreenProps): ReactEl
 
   const parsedQuantity = parseQuantity(String(form.quantity));
   const quantity = typeof parsedQuantity === "number" ? parsedQuantity : 0;
-  const lotSize = instrument.lotSize ?? 1;
+  const lotSize = instrument.lotSize;
   // Контракт считает количество в лотах, поэтому сумма заявки — это ещё и лот.
+  // Цена середины, а не предел заявки: ровно так считает бэкенд (order_notional по book.mid
+  // в is_cost.py и check_service.py), иначе плашка разошлась бы с «Итогом» карточки.
+  // Размера лота нет — плашки нет: занизить сумму молча хуже, чем не показать её.
   const notional =
-    instrument.price && quantity ? Number(instrument.price) * quantity * lotSize : null;
+    instrument.price && quantity && lotSize ? Number(instrument.price) * quantity * lotSize : null;
 
   const hint = live.hint;
   const sending = flow.status === "sending";
@@ -134,10 +152,11 @@ export default function OrderScreen({ api, liveApi }: OrderScreenProps): ReactEl
     }
     return {
       label: form.direction === "buy" ? "Купить" : "Продать",
-      caption: "Введите количество — проверим заявку",
+      // Форма собрана не полностью: под кнопкой говорим, чего не хватает.
+      caption: formError ?? "Введите количество — проверим заявку",
       disabled: true,
     };
-  }, [flow.order, form.direction, hint, sending]);
+  }, [flow.order, form.direction, formError, hint, sending]);
 
   const onCta = useCallback(() => {
     if (hint.kind === "error") {
@@ -166,14 +185,24 @@ export default function OrderScreen({ api, liveApi }: OrderScreenProps): ReactEl
       />
 
       <OrderSheet>
-        <TypeChip
-          value={form.orderType}
-          onChange={(orderType) => flow.setField({ orderType })}
-        />
+        <div className="flex items-center gap-2">
+          <TypeChip
+            value={form.orderType}
+            onChange={(orderType) => flow.setField({ orderType })}
+          />
+          <DirectionSwitch
+            value={form.direction}
+            // Смена направления сбрасывает цену: предел продавца и покупателя — разные.
+            onChange={(direction) =>
+              flow.setField({ direction, price: direction === form.direction ? form.price : "" })
+            }
+          />
+        </div>
 
         {form.orderType === "limit" ? (
           <PriceField
             label={form.direction === "buy" ? "Купить не дороже" : "Продать не дешевле"}
+            error={priceError ?? flow.fieldErrors.price ?? null}
             value={form.price}
             editable
             onChange={(value) => flow.setField({ price: value })}
@@ -181,6 +210,7 @@ export default function OrderScreen({ api, liveApi }: OrderScreenProps): ReactEl
         ) : null}
 
         <QuantityField
+          error={quantityError ?? flow.fieldErrors.quantity ?? null}
           value={String(form.quantity)}
           onChange={(value) => flow.setField({ quantity: parseQuantity(value) })}
           onStep={(delta) => {
@@ -191,7 +221,10 @@ export default function OrderScreen({ api, liveApi }: OrderScreenProps): ReactEl
 
         {notional !== null ? (
           <div className="-mx-sheet mt-3 flex min-h-11 items-center px-sheet">
-            <span className="inline-flex h-9 items-center rounded-pill bg-field px-2.5 text-caption font-medium text-text-3">
+            <span
+              data-testid="notional-pill"
+              className="inline-flex h-9 items-center rounded-pill bg-field px-2.5 text-caption font-medium text-text-3"
+            >
               ≈ {rub(notional)} за {formatLots(quantity)}
             </span>
           </div>
