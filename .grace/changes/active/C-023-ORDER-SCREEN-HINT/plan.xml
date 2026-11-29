@@ -1,4 +1,4 @@
-<GraceChangePlan graceVersion="4.0" status="draft">
+<GraceChangePlan graceVersion="4.0" status="approved">
   <C-023-ORDER-SCREEN-HINT>
     <IntentSummary>
       Перевести экран заявки на интерфейс клиента T-Invest по измеренным метрикам: шапка, белый лист
@@ -137,6 +137,7 @@
       <File>.grace/context/technology.xml</File>
       <File>.grace/graph/main.xml</File>
       <File>.grace/verification/main.xml</File>
+      <File>docs/research/pre-trade-hint-ux.md</File>
       <File>docs/decisions/0027-ui-integration.md</File>
       <File>docs/evidence/C-023.md</File>
       <File>docs/state.md</File>
