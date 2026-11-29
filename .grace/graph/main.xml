@@ -21,9 +21,14 @@
       <Path>backend/app/llm/investigation.py</Path>
     </M-INVESTIGATION>
     <M-MCP-CLIENT>
-      <Summary>Клиент T-Invest MCP: вызов инструментов, кэш TTL, таймауты, разбор JSON и SSE</Summary>
+      <Summary>Клиент T-Invest MCP: вызов инструментов, кэш TTL, таймауты, разбор JSON и SSE, списание бюджета сервиса инструментов</Summary>
       <Path>backend/app/mcp/client.py</Path>
+      <M-MCP-BUDGET />
     </M-MCP-CLIENT>
+    <M-MCP-BUDGET>
+      <Summary>Бюджет запросов к сервису инструментов: скользящее окно, приоритет проверки, отказ с Retry-After</Summary>
+      <Path>backend/app/mcp/budget.py</Path>
+    </M-MCP-BUDGET>
     <M-ORDERBOOK-STORE>
       <Summary>SQLite-хранилище снимков стакана и уровней: WAL, транзакции и дедупликация по exchange timestamp</Summary>
       <Path>tools/collector/store.py</Path>
@@ -92,9 +97,10 @@
       <Summary>Каталог инструментов: поиск бумаг по запросу, избранное клиента и карточка инструмента (лотность, шаг цены, валюта, торговый статус) поверх MCP</Summary>
       <Path>backend/app/instruments</Path>
       <M-MCP-CLIENT />
+      <M-MCP-BUDGET />
     </M-INSTRUMENT-CATALOG>
     <M-CHECK-API>
-      <Summary>HTTP-слой POST /check, GET /accounts и POST /orders: модели, коды ошибок, проверка схем</Summary>
+      <Summary>HTTP-слой: POST /check и его производные, GET /accounts, POST /orders, каталог инструментов (GET /v1/instruments и /v1/instruments/{uid}): модели, коды ошибок, проверка схем</Summary>
       <Path>backend/app/api/routes.py</Path>
       <M-CHECK-SERVICE />
       <M-ORDER-SEND />

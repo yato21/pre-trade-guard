@@ -61,6 +61,19 @@
         <File>backend/tests/test_investigation.py</File>
       </TestFiles>
     </V-M-INVESTIGATION>
+    <V-M-MCP-BUDGET>
+      <Priority>high</Priority>
+      <Command>cd backend &amp;&amp; pytest -q tests/test_mcp_budget.py tests/test_mcp_client.py</Command>
+      <Scenario>Бюджет считает все вызовы сервиса инструментов, включая проверку, а не только поиск</Scenario>
+      <Scenario>У поиска своя доля окна, поэтому проверке всегда остаётся per_minute минус доля поиска</Scenario>
+      <Scenario>Исчерпание доли поиска даёт InstrumentsBudgetExhausted с retry_after и scope search; проверка при этом проходит</Scenario>
+      <Scenario>Окно скользящее: по истечении минуты бюджет снова доступен</Scenario>
+      <Scenario>Один владелец бюджета: клиент MCP и каталог используют переданный экземпляр, безучётный режим возможен только без бюджета</Scenario>
+      <TestFiles>
+        <File>backend/tests/test_mcp_budget.py</File>
+        <File>backend/tests/test_mcp_client.py</File>
+      </TestFiles>
+    </V-M-MCP-BUDGET>
     <V-M-MCP-CLIENT>
       <Priority>critical</Priority>
       <Command>cd backend &amp;&amp; pytest -q tests/test_mcp_client.py</Command>
@@ -256,6 +269,7 @@
       <Scenario>Направление сделки переключается: продажа уходит в проверку с direction sell, кнопка и заголовок говорят «Продать»</Scenario>
       <Scenario>«Проверка» и «Стакан» открывают лист деталей; на ширине 1024 и больше это панель 400 px справа с крестиком</Scenario>
       <Scenario>Лист открыт до первого ответа — текст и расследование догружаются, когда ответ пришёл; пока лист закрыт, модель не вызывается</Scenario>
+      <Scenario>Смена бумаги сбрасывает прежний ответ: лист не показывает ни числа, ни текст прежней бумаги, шапка показывает новую без чисел, а после новой проверки появляются новые</Scenario>
       <Scenario>Отправка после проверки показывает номер и статус; во время отправки кнопка заблокирована</Scenario>
       <Scenario>Геометрию полей (поле 56, степпер 44, единица 60×56, кнопка 56 радиус 16) проверяет не эта команда, а замер `scripts/measure_frontend_metrics.py` на запущенном приложении (нужны dev-сервер и chromium)</Scenario>
       <TestFiles>

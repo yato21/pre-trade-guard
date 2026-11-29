@@ -9,6 +9,7 @@
         <M-ANOMALY-DETECTOR />
         <M-INVESTIGATION />
         <M-MCP-CLIENT />
+        <M-MCP-BUDGET />
         <M-ORDERBOOK-STORE />
         <M-ORDERBOOK-COLLECTOR />
         <M-PRICE-VALIDATION />
