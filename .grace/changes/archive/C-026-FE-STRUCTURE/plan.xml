@@ -1,0 +1,362 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-026-FE-STRUCTURE>
+    <IntentSummary>
+      Зафиксировать конвенцию структуры фронтенда (ADR-0028) и привести дерево к ней: `components/ui`
+      становится единственным домом примитивов (`Sheet` переезжает из `components/overlay`), общий для
+      фич форматтер уезжает в `src/lib/format.ts`, фичи получают `index.ts` как публичный API, а импорт
+      во внутренности чужой фичи запрещается воротами `scripts/check_frontend_structure.py`. Поведение,
+      тексты и метрики C-023 не меняются: у файлов меняются расположение и строки импорта.
+    </IntentSummary>
+
+    <BaselineAssertions>
+      <MustExist>
+        <Value>.grace/changes/active/C-026-FE-STRUCTURE/spec.xml</Value>
+        <Value>frontend/package.json</Value>
+        <Value>frontend/src/components/overlay/Sheet.tsx</Value>
+        <Value>frontend/src/components/overlay/Sheet.test.tsx</Value>
+        <Value>frontend/src/components/hint/format.ts</Value>
+        <Value>frontend/src/components/order/format.ts</Value>
+        <Value>frontend/src/components/hint/index.ts</Value>
+        <Value>scripts/check_tailwind_tokens.py</Value>
+      </MustExist>
+      <MustNotExist>
+        <Value>frontend/src/lib/format.ts</Value>
+        <Value>frontend/src/components/ui/Sheet.tsx</Value>
+        <Value>frontend/src/components/order/index.ts</Value>
+        <Value>frontend/src/components/ui/index.ts</Value>
+        <Value>scripts/check_frontend_structure.py</Value>
+      </MustNotExist>
+      <MustContain>
+        <File>frontend/src/components/overlay/Sheet.tsx</File>
+        <Text>createPortal</Text>
+      </MustContain>
+      <MustContain>
+        <File>frontend/src/components/hint/format.ts</File>
+        <Text>formatLots</Text>
+      </MustContain>
+      <MustContain>
+        <File>frontend/src/components/order/OrderScreen.tsx</File>
+        <Text>../hint/format</Text>
+      </MustContain>
+      <MustContain>
+        <File>frontend/src/components/order/LiveHintLine.tsx</File>
+        <Text>../hint/format</Text>
+      </MustContain>
+      <MustContain>
+        <File>frontend/src/App.tsx</File>
+        <Text>components/order/OrderScreen</Text>
+      </MustContain>
+    </BaselineAssertions>
+
+    <TargetAssertions>
+      <MustVerify>
+        <Module>M-ORDER-SCREEN</Module>
+      </MustVerify>
+      <MustVerify>
+        <Module>M-HINT-SHEET</Module>
+      </MustVerify>
+      <MustVerify>
+        <Module>M-UI-KIT</Module>
+      </MustVerify>
+      <MustVerify>
+        <Module>M-FE-FORMAT</Module>
+      </MustVerify>
+      <MustExist>
+        <Value>frontend/src/lib/format.ts</Value>
+        <Value>frontend/src/lib/format.test.ts</Value>
+        <Value>frontend/src/components/ui/Sheet.tsx</Value>
+        <Value>frontend/src/components/ui/Sheet.test.tsx</Value>
+        <Value>frontend/src/components/ui/index.ts</Value>
+        <Value>frontend/src/components/order/index.ts</Value>
+        <Value>scripts/check_frontend_structure.py</Value>
+        <Value>docs/decisions/0028-frontend-structure.md</Value>
+        <Value>docs/evidence/C-026.md</Value>
+      </MustExist>
+      <MustNotExist>
+        <Value>frontend/src/components/overlay/Sheet.tsx</Value>
+        <Value>frontend/src/components/overlay/Sheet.test.tsx</Value>
+      </MustNotExist>
+      <MustNotContain>
+        <File>frontend/src/components/order/OrderScreen.tsx</File>
+        <Text>hint/format</Text>
+      </MustNotContain>
+      <MustNotContain>
+        <File>frontend/src/components/order/LiveHintLine.tsx</File>
+        <Text>hint/format</Text>
+      </MustNotContain>
+      <MustContain>
+        <File>frontend/src/components/order/LiveHintLine.tsx</File>
+        <Text>../../lib/format</Text>
+      </MustContain>
+      <MustContain>
+        <File>frontend/src/components/order/OrderScreen.tsx</File>
+        <Text>../ui</Text>
+      </MustContain>
+      <MustContain>
+        <File>frontend/src/App.tsx</File>
+        <Text>./components/order</Text>
+      </MustContain>
+      <MustOwn>
+        <Owner>GD-MAIN</Owner>
+        <Anchor>M-UI-KIT</Anchor>
+      </MustOwn>
+      <MustOwn>
+        <Owner>GD-MAIN</Owner>
+        <Anchor>M-FE-FORMAT</Anchor>
+      </MustOwn>
+      <MustOwn>
+        <Owner>VD-MAIN</Owner>
+        <Anchor>V-M-UI-KIT</Anchor>
+      </MustOwn>
+      <MustOwn>
+        <Owner>VD-MAIN</Owner>
+        <Anchor>V-M-FE-FORMAT</Anchor>
+      </MustOwn>
+      <MustPassCommand>
+        <Command budgetSeconds="600">cd frontend &amp;&amp; npx vitest run</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="180">cd frontend &amp;&amp; npx tsc -p tsconfig.json</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="300">cd frontend &amp;&amp; npm run build</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="60">python3 scripts/check_frontend_structure.py</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="60">python3 scripts/check_tailwind_tokens.py</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="60">python3 scripts/check_no_advice.py</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+
+    <DurableScope>
+      <GraphAnchors>
+        <M-ORDER-SCREEN />
+        <M-HINT-SHEET />
+        <M-UI-KIT />
+        <M-FE-FORMAT />
+      </GraphAnchors>
+      <VerificationAnchors>
+        <V-M-ORDER-SCREEN />
+        <V-M-HINT-SHEET />
+        <V-M-UI-KIT />
+        <V-M-FE-FORMAT />
+      </VerificationAnchors>
+      <ContextArtifact>technology.xml</ContextArtifact>
+    </DurableScope>
+
+    <ObservedWriteScope>
+      <File>.grace/changes/active/C-026-FE-STRUCTURE/spec.xml</File>
+      <File>.grace/changes/active/C-026-FE-STRUCTURE/plan.xml</File>
+      <File>.grace/changes/active/C-026-FE-STRUCTURE/design-context.xml</File>
+      <File>.grace/context/technology.xml</File>
+      <File>.grace/graph/main.xml</File>
+      <File>.grace/verification/main.xml</File>
+      <File>.github/workflows/ci.yml</File>
+      <File>frontend/src/App.tsx</File>
+      <File>frontend/src/lib/format.ts</File>
+      <File>frontend/src/lib/format.test.ts</File>
+      <Glob>frontend/src/components/ui/**</Glob>
+      <Glob>frontend/src/components/order/**</Glob>
+      <Glob>frontend/src/components/hint/**</Glob>
+      <File>frontend/src/components/overlay/Sheet.tsx</File>
+      <File>frontend/src/components/overlay/Sheet.test.tsx</File>
+      <File>scripts/check_frontend_structure.py</File>
+      <File>docs/decisions/0028-frontend-structure.md</File>
+      <File>docs/evidence/C-026.md</File>
+      <File>docs/evidence/C-023.md</File>
+      <File>docs/state.md</File>
+    </ObservedWriteScope>
+
+    <ImplementationPlan>
+      <T-001>
+        <Title>
+          Конвенция структуры фронтенда: ADR-0028 с ролями каталогов, правилом направлений зависимостей
+          и оставшимся долгом; ссылка на ADR из technology.xml
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            `docs/decisions/0028-frontend-structure.md` описывает: `components/ui` — единственный дом
+            примитивов, `components/&lt;фича&gt;` — фича с `index.ts` как публичным API, `src/lib` —
+            общий для фич код, `domain`/`hooks` — типы и хуки, направление зависимостей только вниз,
+            запрет импорта во внутренности чужой фичи и запрет второго каталога «общих» компонентов.
+          </Criterion>
+          <Criterion>
+            Там же назван долг: со-локация CSS (`ui.css`, `HintCard.css`) рядом с Tailwind и отсутствие
+            алиасов путей; долг не выдаётся за правило.
+          </Criterion>
+          <Criterion>
+            `.grace/context/technology.xml` называет конвенцию одной строкой и ссылается на ADR-0028,
+            не дублируя правила.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>python3 scripts/check_no_advice.py &amp;&amp; grep -q "0028" docs/decisions/0028-frontend-structure.md .grace/context/technology.xml</Command>
+        </Verification>
+      </T-001>
+
+      <T-002>
+        <Title>
+          Примитивы в одном доме: `Sheet` и его тест переезжают из `components/overlay` в
+          `components/ui`, `overlay` удаляется, `ui` получает `index.ts`
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            `frontend/src/components/ui/Sheet.tsx` и `Sheet.test.tsx` существуют, каталога
+            `frontend/src/components/overlay` нет; `Sheet` не знает про домен заявки — его props
+            остаются `open`, `onClose`, `label`, `children`.
+          </Criterion>
+          <Criterion>
+            `frontend/src/components/ui/index.ts` публикует примитивы, которыми пользуются снаружи, и
+            ничего сверх этого; внутри `ui` импорт остаётся относительным (`./Sheet`).
+          </Criterion>
+          <Criterion>
+            Импорт `../../hooks/useMediaQuery` в `Sheet` не меняется: `ui` и `overlay` на одной глубине.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd frontend &amp;&amp; npx vitest run src/components/ui</Command>
+        </Verification>
+      </T-002>
+
+      <T-003>
+        <Title>
+          Общий код из внутренностей фичи: `formatLots` → `src/lib/format.ts` с тестом склонений,
+          форматтеры с единственным потребителем → `order/format.ts`
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            `frontend/src/lib/format.ts` содержит `formatLots`; `frontend/src/lib/format.test.ts`
+            покрывает 1 лот, 2 лота, 5 лотов, 11 лотов, 21 лот, 0 лотов и отрицательное число.
+          </Criterion>
+          <Criterion>
+            `formatCoverageShort` и `formatPercentValue` живут в `order/format.ts` (единственный
+            потребитель — живая строка), а `hint/format.ts` больше их не содержит; `formatLots` из
+            `hint/format.ts` тоже убран.
+          </Criterion>
+          <Criterion>
+            `hint/format.ts` сохраняет свои функции (`formatSnapshot`, `formatCoverage`, `formatNumber`,
+            `formatFlagValue`, `currencyUnit`) с прежним поведением: тесты секций проходят без правки
+            ожиданий.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd frontend &amp;&amp; npx vitest run src/lib src/components/hint</Command>
+        </Verification>
+      </T-003>
+
+      <T-004>
+        <Title>
+          Импорты через публичный API: `index.ts` у `order` и `hint`, `App.tsx` входит в фичу через
+          barrel, кросс-импорт `order` → `hint/format` исчезает
+        </Title>
+        <DependsOn>T-002, T-003</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            `frontend/src/components/order/index.ts` существует и публикует `OrderScreen` (единственный
+            внешний потребитель — `App.tsx`); `hint/index.ts` остаётся публичным API карточки.
+          </Criterion>
+          <Criterion>
+            `frontend/src/App.tsx` импортирует экран через `./components/order`, а не через файл внутри
+            фичи.
+          </Criterion>
+          <Criterion>
+            Ни один файл вне `components/order` не импортирует `order/format`, и ни один файл вне
+            `components/hint` не импортирует `hint/format`; `order` берёт `formatLots` из
+            `../../lib/format`.
+          </Criterion>
+          <Criterion>
+            Поведение не изменилось: 120 прежних тестов зелёные без правки ожиданий.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd frontend &amp;&amp; npx vitest run src/App.test.tsx src/components/order src/components/hint</Command>
+        </Verification>
+      </T-004>
+
+      <T-005>
+        <Title>
+          Ворота структуры `scripts/check_frontend_structure.py` и шаг в задании «Ворота» CI
+        </Title>
+        <DependsOn>T-004</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Скрипт возвращает 0 на приведённом дереве и печатает находки с файлом и строкой на каждом
+            из четырёх классов нарушений: посторонний каталог в `components` (не `ui` и не фича),
+            фича без `index.ts`, импорт вглубь чужой фичи в обход barrel'а, импорт из `lib`/`domain` в
+            `components` (зависимость вверх).
+          </Criterion>
+          <Criterion>
+            Каждое из четырёх нарушений проверено синтетически и вывод скрипта попал в доказательство;
+            ложных срабатываний на тестах внутри своей фичи нет.
+          </Criterion>
+          <Criterion>
+            Шаг добавлен в job «Ворота» в `.github/workflows/ci.yml` с quoted именем (двоеточие в имени
+            шага ломало YAML), workflow валиден по PyYAML.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>python3 scripts/check_frontend_structure.py</Command>
+        </Verification>
+      </T-005>
+
+      <T-006>
+        <Title>
+          Durable GRACE: владение путями в графе (`M-ORDER-SCREEN` → `components/order`, новые
+          `M-UI-KIT` и `M-FE-FORMAT`) и verification-записи с существующими путями и командами
+        </Title>
+        <DependsOn>T-004</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            `M-ORDER-SCREEN` владеет `frontend/src/components/order` (а не всем `frontend/src`),
+            `M-HINT-SHEET` — `frontend/src/components/hint`; добавлены `M-UI-KIT`
+            (`frontend/src/components/ui`) и `M-FE-FORMAT` (`frontend/src/lib`).
+          </Criterion>
+          <Criterion>
+            `V-M-ORDER-SCREEN` больше не указывает на `components/overlay`; добавлены `V-M-UI-KIT`
+            (`npx vitest run src/components/ui`) и `V-M-FE-FORMAT` (`npx vitest run src/lib`); все
+            `TestFiles` указывают на существующие файлы.
+          </Criterion>
+          <Criterion>
+            `grace lint --path . --failOn errors` — 0 ошибок; фантомных путей в записях нет.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>grace lint --path . --failOn errors</Command>
+        </Verification>
+      </T-006>
+
+      <T-007>
+        <Title>
+          Документы и доказательство: `docs/evidence/C-026.md` с таблицей переездов и выводом ворот,
+          `docs/state.md`, уточнение строки C-023 про байт-идентичность секций
+        </Title>
+        <DependsOn>T-005, T-006</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            `docs/evidence/C-026.md` содержит таблицу «что откуда куда», вывод `check_frontend_structure.py`
+            на каждом из четырёх синтетических нарушений, прогон тестов и замеры размеров сборки; дата,
+            владелец и статус на месте.
+          </Criterion>
+          <Criterion>
+            `docs/state.md` отражает структуру (роли каталогов одной строкой) и актуальное число тестов;
+            файл не длиннее 150 строк.
+          </Criterion>
+          <Criterion>
+            В `docs/evidence/C-023.md` строка про байт-идентичность секций уточнена: она относится к
+            текстам и разметке, а строки импорта `formatLots` изменены в C-026.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>python3 scripts/check_no_advice.py &amp;&amp; python3 scripts/check_frontend_structure.py</Command>
+        </Verification>
+      </T-007>
+    </ImplementationPlan>
+  </C-026-FE-STRUCTURE>
+</GraceChangePlan>

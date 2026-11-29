@@ -2,7 +2,7 @@ import type { ReactElement } from "react";
 
 import type { Account } from "../../api/types";
 import { brandColors, logoText, type InstrumentView } from "../../domain/instrument";
-import Dropdown from "../ui/Dropdown";
+import { Dropdown } from "../ui";
 import { price } from "./format";
 
 export interface OrderHeaderProps {

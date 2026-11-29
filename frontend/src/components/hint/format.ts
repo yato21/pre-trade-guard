@@ -15,39 +15,8 @@ export function formatSnapshot(snapshotAt: string): string {
   return SNAPSHOT_FORMATTER.format(date);
 }
 
-export function formatLots(quantity: number): string {
-  const absolute = Math.abs(quantity);
-  const lastDigit = absolute % 10;
-  const lastTwoDigits = absolute % 100;
-  if (lastDigit === 1 && lastTwoDigits !== 11) {
-    return `${quantity} лот`;
-  }
-  if (lastDigit >= 2 && lastDigit <= 4 && (lastTwoDigits < 12 || lastTwoDigits > 14)) {
-    return `${quantity} лота`;
-  }
-  return `${quantity} лотов`;
-}
-
 export function formatCoverage(coverage: number): string {
   return `${(coverage * 100).toFixed(1)}%`;
-}
-
-const PERCENT_INT = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
-
-/**
- * Проценты исполнения для живой строки: целые и округление вниз — лучше
- * показать меньше, чем пообещать полноту, которой нет.
- */
-export function formatCoverageShort(coverage: number): string {
-  return `${PERCENT_INT.format(Math.floor(coverage * 100))} %`;
-}
-
-/** Проценты, которые уже пришли в процентах: 18.4 → «18,4 %». */
-export function formatPercentValue(value: number): string {
-  return `${new Intl.NumberFormat("ru-RU", {
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  }).format(value)} %`;
 }
 
 export function formatNumber(value: number): string {

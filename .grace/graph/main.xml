@@ -103,15 +103,27 @@
     </M-ORDER-SEND>
     <M-ORDER-SCREEN>
       <Summary>Экран заявки в их интерфейсе: шапка бумаги, лист полей, живая строка последствий и нижняя кнопка отправки</Summary>
-      <Path>frontend/src</Path>
+      <Path>frontend/src/components/order</Path>
       <M-CHECK-API />
       <M-ORDER-SEND />
       <M-HINT-SHEET />
+      <M-UI-KIT />
+      <M-FE-FORMAT />
     </M-ORDER-SCREEN>
     <M-HINT-SHEET>
       <Summary>Лист деталей: карточка чисел из проверки, отказ без чисел, текст модели и расследование по требованию</Summary>
       <Path>frontend/src/components/hint</Path>
       <M-CHECK-API />
+      <M-UI-KIT />
+      <M-FE-FORMAT />
     </M-HINT-SHEET>
+    <M-UI-KIT>
+      <Summary>Примитивы интерфейса: бейдж, кнопка, выпадающий список и шторка; единственный дом переиспользуемых компонентов (ADR-0028)</Summary>
+      <Path>frontend/src/components/ui</Path>
+    </M-UI-KIT>
+    <M-FE-FORMAT>
+      <Summary>Форматтеры, общие для нескольких фич: склонение лотов для экрана заявки и карточки (ADR-0028)</Summary>
+      <Path>frontend/src/lib</Path>
+    </M-FE-FORMAT>
   </GD-MAIN>
 </GraceGraphDocument>

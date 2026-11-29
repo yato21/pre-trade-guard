@@ -228,7 +228,7 @@
     </V-M-ORDER-SEND>
     <V-M-ORDER-SCREEN>
       <Priority>critical</Priority>
-      <Command>cd frontend &amp;&amp; npx vitest run src/components/order src/App.test.tsx src/hooks/useLiveHint.test.ts src/hooks/useCheckFlow.test.ts src/components/overlay/Sheet.test.tsx</Command>
+      <Command>cd frontend &amp;&amp; npx vitest run src/components/order src/App.test.tsx src/hooks/useLiveHint.test.ts src/hooks/useCheckFlow.test.ts</Command>
       <Scenario>Пустая форма: строка ждёт количества, кнопка «Купить» выключена и запрос не уходит</Scenario>
       <Scenario>Ввод количества даёт один запрос через 400 мс, строка показывает покрытие и издержки, кнопка включается</Scenario>
       <Scenario>Быстрые правки не чаще одного запроса в две секунды, прошлые ответы отменяются</Scenario>
@@ -246,7 +246,6 @@
         <File>frontend/src/components/order/LiveHintLine.test.tsx</File>
         <File>frontend/src/hooks/useLiveHint.test.ts</File>
         <File>frontend/src/hooks/useCheckFlow.test.ts</File>
-        <File>frontend/src/components/overlay/Sheet.test.tsx</File>
       </TestFiles>
     </V-M-ORDER-SCREEN>
     <V-M-HINT-SHEET>
@@ -266,5 +265,28 @@
         <File>frontend/src/domain/hint.test.ts</File>
       </TestFiles>
     </V-M-HINT-SHEET>
+    <V-M-UI-KIT>
+      <Priority>critical</Priority>
+      <Command>cd frontend &amp;&amp; npx vitest run src/components/ui</Command>
+      <Scenario>Список открывается нажатием, показывает выбранное и закрывается по Escape и клику вне</Scenario>
+      <Scenario>Список выбирается стрелками и Enter, активный пункт объявлен с кнопки, выбранный помечен</Scenario>
+      <Scenario>Tab закрывает список, выключенный список не открывается</Scenario>
+      <Scenario>Закрытая шторка ничего не рисует; открытая — диалог с подписью, содержимым и удержанием фокуса</Scenario>
+      <Scenario>Шторка закрывается крестиком, Escape, кликом по затемнению и свайпом вниз; короткий жест не закрывает</Scenario>
+      <Scenario>До 1024 рисуется ручка, от 1024 — крестик; прокрутка фона удерживается и возвращается после закрытия</Scenario>
+      <TestFiles>
+        <File>frontend/src/components/ui/ui.test.tsx</File>
+        <File>frontend/src/components/ui/Sheet.test.tsx</File>
+      </TestFiles>
+    </V-M-UI-KIT>
+    <V-M-FE-FORMAT>
+      <Priority>high</Priority>
+      <Command>cd frontend &amp;&amp; npx vitest run src/lib</Command>
+      <Scenario>Лоты склоняются по-русски: 1 лот, 2 лота, 5 лотов, 11 лотов, 21 лот, 100 лотов</Scenario>
+      <Scenario>Ноль даёт «лотов», знак числа склонение не меняет</Scenario>
+      <TestFiles>
+        <File>frontend/src/lib/format.test.ts</File>
+      </TestFiles>
+    </V-M-FE-FORMAT>
   </VD-MAIN>
 </GraceVerificationDocument>

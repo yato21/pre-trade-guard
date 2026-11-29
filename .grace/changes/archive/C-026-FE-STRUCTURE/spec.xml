@@ -1,0 +1,153 @@
+<GraceChangeSpec graceVersion="4.0" status="applied">
+  <C-026-FE-STRUCTURE>
+    <Summary>
+      Структура фронтенда фиксируется письменной конвенцией и приводится к ней: `components/ui` —
+      единственный дом переиспользуемых примитивов, `components/&lt;фича&gt;` — фича с обязательным
+      `index.ts` как публичным API, общий для нескольких фич код живёт в `src/lib`, зависимости идут
+      только вниз (`components` → `lib`, `domain`, `hooks`), а импорт во внутренности чужой фичи
+      запрещён. Конвенция проверяется воротами в CI, а не честным словом.
+    </Summary>
+    <Problem>
+      Правила структуры фронта в репозитории нет ни одного: ни ADR, ни раздела в `CONTRIBUTING.md`,
+      ни строки в `.grace/context/technology.xml`. Пока правила нет, раскладку выбирает каждое
+      изменение само, и это не архитектура, а зафиксированный случайный выбор. C-023 так и сделал:
+      появился второй каталог примитивов `components/overlay` из одного файла `Sheet.tsx`, у которого
+      единственный потребитель — `order/OrderScreen`; фича `order` импортирует внутренний файл чужой
+      фичи (`hint/format`) в обход её barrel'а; barrel есть только у `hint`, потому что он был там
+      исторически; `M-ORDER-SCREEN` в графе владеет всем `frontend/src`. Каждое следующее изменение
+      (C-024 — выбор бумаги, экран стакана) продолжит изобретать раскладку заново, а переезд после
+      слияния C-023 будет дороже: файлы разъедутся по импортам.
+    </Problem>
+    <Goals>
+      <Goal>
+        У структуры фронта есть одно записанное правило: ADR объясняет роли каталогов, а
+        `technology.xml` называет их как принятую технологию. Разные правила в разных местах не
+        заводим: ADR — источник, `technology.xml` — ссылка на него.
+      </Goal>
+      <Goal>
+        Переиспользуемые примитивы живут в одном каталоге: `Sheet` переезжает из `components/overlay`
+        в `components/ui`, `overlay` удаляется, `ui` получает `index.ts`. Второго каталога «общих»
+        компонентов не существует.
+      </Goal>
+      <Goal>
+        Общий код не живёт во внутренностях фичи: `formatLots` переезжает в `src/lib/format.ts` с
+        тестом склонений, а форматтеры с единственным потребителем (`formatCoverageShort`,
+        `formatPercentValue`) — в `order/format.ts`. После переезда `order` не импортирует
+        `hint/format` ни одной строкой.
+      </Goal>
+      <Goal>
+        У каждой фичи есть публичный API: `index.ts` у `order`, `hint` и `ui`, наружу — только через
+        него. Внутренние файлы фичи (`format.ts`, `fields/`, `sections/`) снаружи не импортируются.
+      </Goal>
+      <Goal>
+        Правило проверяется воротами `scripts/check_frontend_structure.py` в задании «Ворота»:
+        посторонний каталог в `components`, фича без `index.ts`, импорт вглубь чужой фичи и импорт из
+        `lib`/`domain` в `components` валят сборку.
+      </Goal>
+    </Goals>
+    <Constraints>
+      <Constraint>
+        Изменение не меняет поведение: тексты, классы, размеры и метрики C-023 остаются как есть, у
+        файлов меняются только строки импорта и расположение.
+      </Constraint>
+      <Constraint>
+        Тесты остаются с прежними ожиданиями: доказательство переезда — все прежние тесты зелёные без
+        правки ожиданий. Новые тесты пишутся только на вынесенный код (`formatLots`).
+      </Constraint>
+      <Constraint>
+        Только относительные импорты: алиасы путей не вводим, переезд не должен менять конфигурацию
+        сборки и тестов.
+      </Constraint>
+      <Constraint>
+        Стилевая стратегия этим изменением не меняется: со-локация CSS (`ui.css`, `HintCard.css`) и
+        Tailwind остаются как есть, это отдельный долг.
+      </Constraint>
+      <Constraint>
+        Ворота проверяют только то, что видно статически: каталоги, наличие `index.ts`, пути импортов и
+        направление зависимостей. Проверок «на вкус» в воротах нет.
+      </Constraint>
+    </Constraints>
+    <NonGoals>
+      <NonGoal>
+        Раскладка feature-first (`src/features/*`, `src/shared/*`) — другое решение, к нему не
+        переходим: переезд ради переезда здесь не нужен.
+      </NonGoal>
+      <NonGoal>
+        Переписывание секций карточки подсказки, их текстов, классов и форматов чисел.
+      </NonGoal>
+      <NonGoal>
+        Смена стратегии стилей, перенос CSS из компонентов в тему и правка токенов.
+      </NonGoal>
+      <NonGoal>
+        Любая функциональность: выбор бумаги (C-024), стакан, суммы в рублях.
+      </NonGoal>
+    </NonGoals>
+    <AcceptanceCriteria>
+      <Criterion>
+        Каталога `frontend/src/components/overlay` нет; `Sheet.tsx` и `Sheet.test.tsx` лежат в
+        `frontend/src/components/ui`, `Sheet` импортируется из `order` через barrel `../ui`.
+      </Criterion>
+      <Criterion>
+        `frontend/src/lib/format.ts` содержит `formatLots` и покрыт `frontend/src/lib/format.test.ts`
+        на склонения (1 лот, 2 лота, 5 лотов, 11 лотов, 21 лот, 0 лотов, отрицательное число).
+      </Criterion>
+      <Criterion>
+        Ни один файл вне `components/hint` не импортирует `hint/format`, и ни один файл вне
+        `components/order` не импортирует `order/format`.
+      </Criterion>
+      <Criterion>
+        `order`, `hint` и `ui` содержат `index.ts`, и внешние импорты (`App.tsx`, фича в фичу) идут
+        через него; `index.ts` экспортирует только то, что реально используется снаружи.
+      </Criterion>
+      <Criterion>
+        `python3 scripts/check_frontend_structure.py` возвращает 0 на приведённом дереве и 1 на каждом
+        из четырёх синтетических нарушений (посторонний каталог, фича без barrel, импорт вглубь чужой
+        фичи, импорт из `lib` в `components`); проверка каждого нарушения показана в доказательстве.
+      </Criterion>
+      <Criterion>
+        `cd frontend &amp;&amp; npx vitest run` — прежние 120 тестов зелёные без правки ожиданий плюс
+        новые на `formatLots`; `npx tsc -p tsconfig.json` — 0 ошибок; `npm run build` собирается.
+      </Criterion>
+      <Criterion>
+        Граф и verification не расходятся с деревом: `M-ORDER-SCREEN` владеет
+        `frontend/src/components/order`, добавлены `M-UI-KIT` и `M-FE-FORMAT`, все команды и `TestFiles`
+        указывают на существующие пути; `grace lint --path . --failOn errors` — 0 ошибок.
+      </Criterion>
+      <Criterion>
+        ADR-0028 описывает роли каталогов, правило направлений зависимостей и оставшийся долг;
+        `docs/state.md` отражает структуру и новые числа тестов.
+      </Criterion>
+    </AcceptanceCriteria>
+    <AffectedAreas>
+      <M-ORDER-SCREEN />
+      <M-HINT-SHEET />
+      <M-UI-KIT />
+      <M-FE-FORMAT />
+    </AffectedAreas>
+    <VerificationIntent>
+      <ExpectedCommand>cd frontend &amp;&amp; npx vitest run src/lib src/components/ui src/components/order src/components/hint</ExpectedCommand>
+      <ExpectedCommand>python3 scripts/check_frontend_structure.py</ExpectedCommand>
+      <ExpectedEvidence>
+        `docs/evidence/C-026.md`: таблица переездов (что откуда куда), вывод ворот на каждом
+        синтетическом нарушении, прогон тестов до и после без правки ожиданий, обновлённые пути графа.
+      </ExpectedEvidence>
+    </VerificationIntent>
+    <Assumptions>
+      <Assumption>
+        Решение владельца от 29.11.2026 (выбор варианта B: `ui/`, `src/lib/format.ts`, barrel'ы, ворота
+        — в этом же PR) считается утверждением этого текста.
+      </Assumption>
+      <Assumption>
+        `formatLots` — единственный форматтер, которым пользуются две фичи. `rub`, `price`, `bps`,
+        `currencySign` остаются в `order/format.ts`, `formatCoverageShort` и `formatPercentValue` уходят
+        туда же: у них один потребитель — живая строка.
+      </Assumption>
+      <Assumption>
+        Секции карточки подсказки не переписываются: у `Header.tsx` и `AlternativeSection.tsx`
+        меняется только строка импорта `formatLots`. Прежнее утверждение C-023 «секции байт-в-байт с
+        `origin/main`» после этого относится к текстам и разметке; в доказательстве C-023 оно уточняется
+        одной строкой, потому что иначе становится неверным.
+      </Assumption>
+    </Assumptions>
+  </C-026-FE-STRUCTURE>
+</GraceChangeSpec>

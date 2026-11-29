@@ -24,6 +24,8 @@
         <M-ORDER-SEND />
         <M-ORDER-SCREEN />
         <M-HINT-SHEET />
+        <M-UI-KIT />
+        <M-FE-FORMAT />
       </Owns>
     </GD-MAIN>
   </GraphDocuments>

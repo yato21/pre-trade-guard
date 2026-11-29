@@ -22,3 +22,21 @@ export function bps(value: number): string {
 export function currencySign(currency: string): string {
   return currency.toLowerCase() === "rub" ? "\u20bd" : currency.toUpperCase();
 }
+
+const PERCENT_INT = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
+
+/**
+ * Проценты исполнения для живой строки: целые и округление вниз — лучше
+ * показать меньше, чем пообещать полноту, которой нет.
+ */
+export function formatCoverageShort(coverage: number): string {
+  return `${PERCENT_INT.format(Math.floor(coverage * 100))} %`;
+}
+
+/** Проценты, которые уже пришли в процентах: 18.4 → «18,4 %». */
+export function formatPercentValue(value: number): string {
+  return `${new Intl.NumberFormat("ru-RU", {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  }).format(value)} %`;
+}

@@ -24,6 +24,8 @@
         <V-M-ORDER-SEND />
         <V-M-ORDER-SCREEN />
         <V-M-HINT-SHEET />
+        <V-M-UI-KIT />
+        <V-M-FE-FORMAT />
       </Owns>
     </VD-MAIN>
   </VerificationDocuments>

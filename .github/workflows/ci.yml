@@ -111,6 +111,10 @@ jobs:
       - name: "Tailwind: только токены вместо произвольных значений"
         run: python3 scripts/check_tailwind_tokens.py
 
+      # Правило ADR-0028: один дом примитивов, публичный API у фич, зависимости вниз.
+      - name: "Структура фронта: каталоги, barrel'ы и направление импортов"
+        run: python3 scripts/check_frontend_structure.py --self-test && python3 scripts/check_frontend_structure.py
+
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: "1.3.14"

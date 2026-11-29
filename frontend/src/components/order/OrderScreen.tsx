@@ -12,9 +12,9 @@ import {
 import { instrumentView } from "../../domain/instrument";
 import { useCheckFlow, type CheckApi } from "../../hooks/useCheckFlow";
 import { useLiveHint, type LiveHintApi } from "../../hooks/useLiveHint";
+import { formatLots } from "../../lib/format";
 import HintCard, { type HintBlockedView } from "../hint";
-import { formatLots } from "../hint/format";
-import Sheet from "../overlay/Sheet";
+import { Sheet } from "../ui";
 import CtaBar from "./CtaBar";
 import LiveHintLine from "./LiveHintLine";
 import OrderHeader from "./OrderHeader";

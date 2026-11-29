@@ -2,7 +2,7 @@ import type { ReactElement } from "react";
 
 import type { OrderType } from "../../../api/types";
 import { ORDER_TYPE_OPTIONS } from "../../../domain/order";
-import Dropdown from "../../ui/Dropdown";
+import { Dropdown } from "../../ui";
 
 const CHIP_LABELS: Record<OrderType, string> = {
   limit: "Лимитная заявка",

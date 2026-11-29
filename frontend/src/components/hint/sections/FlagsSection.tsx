@@ -1,7 +1,7 @@
 import { useId } from "react";
 import type { ReactElement } from "react";
 
-import Badge from "../../ui/Badge";
+import { Badge } from "../../ui";
 import type { Flag } from "../../../api/types";
 import { FLAG_TITLES, SEVERITY, humanizeKey } from "../../../domain/check";
 import { formatFlagValue } from "../format";
