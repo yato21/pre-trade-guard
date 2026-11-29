@@ -83,6 +83,7 @@
 
   --shadow-s: 0 5px 20px 0 #0000001a;
   --shadow-popup: 0 8px 28px 0 #00000029;
+  --shadow-panel: -12px 0 40px rgba(0, 0, 0, 0.16);
 
   --radius-s: 8px;
   --radius-m: 12px;
@@ -99,6 +100,7 @@
   --spacing-unit: 60px;
   --spacing-cta: 56px;
   --spacing-sheet: 16px;
+  --spacing-panel: 400px;
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────
@@ -172,4 +174,18 @@ button {
 
 .num {
   font-variant-numeric: tabular-nums;
+}
+
+/* Геометрия, которую утилиты выражают плохо: высота листа и запрет прокрутки фона. */
+@layer components {
+  .sheet-panel {
+    max-height: 88vh;
+    overscroll-behavior: contain;
+  }
+
+  @media (min-width: 1024px) {
+    .sheet-panel {
+      max-height: none;
+    }
+  }
 }
