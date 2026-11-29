@@ -1,0 +1,254 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-028-REVIEW-FIXES>
+    <IntentSummary>
+      Закрыть замечания ревью по C-026/C-027: ворота структуры начинают проверять внешнюю границу у
+      всех файлов (включая `App.tsx` и слои), ловить импорт, не разрешающийся в существующий файл, и
+      форматтеры с расширением `.tsx`; в граф добавляются модули `M-FE-CLIENT`, `M-FE-DOMAIN`,
+      `M-FE-FLOW` с verification-записями; исправляются утверждение `docs/state.md` про CI и ссылка на
+      отменённый ADR в комментарии шага CI; добавляется тест отмены запроса `useLiveHint` при
+      размонтировании. Поведение приложения не меняется.
+    </IntentSummary>
+
+    <BaselineAssertions>
+      <MustExist>
+        <Value>.grace/changes/active/C-028-REVIEW-FIXES/spec.xml</Value>
+        <Value>scripts/check_frontend_structure.py</Value>
+        <Value>docs/state.md</Value>
+        <Value>.github/workflows/ci.yml</Value>
+        <Value>frontend/src/hooks/useLiveHint.test.ts</Value>
+        <Value>frontend/src/api/instruments.ts</Value>
+      </MustExist>
+      <MustNotExist>
+        <Value>docs/evidence/C-028.md</Value>
+      </MustNotExist>
+      <MustContain>
+        <File>scripts/check_frontend_structure.py</File>
+        <Text>if source_owner is None and not in_layer:</Text>
+      </MustContain>
+      <MustContain>
+        <File>.github/workflows/ci.yml</File>
+        <Text>ADR-0028</Text>
+      </MustContain>
+      <MustContain>
+        <File>docs/state.md</File>
+        <Text>CI проверяет только `vitest`</Text>
+      </MustContain>
+      <MustNotContain>
+        <File>.grace/graph/main.xml</File>
+        <Text>M-FE-CLIENT</Text>
+      </MustNotContain>
+    </BaselineAssertions>
+
+    <TargetAssertions>
+      <MustVerify>
+        <Module>M-ORDER-SCREEN</Module>
+      </MustVerify>
+      <MustVerify>
+        <Module>M-FE-FORMAT</Module>
+      </MustVerify>
+      <MustVerify>
+        <Module>M-FE-CLIENT</Module>
+      </MustVerify>
+      <MustVerify>
+        <Module>M-FE-DOMAIN</Module>
+      </MustVerify>
+      <MustVerify>
+        <Module>M-FE-FLOW</Module>
+      </MustVerify>
+      <MustExist>
+        <Value>docs/evidence/C-028.md</Value>
+      </MustExist>
+      <MustNotContain>
+        <File>scripts/check_frontend_structure.py</File>
+        <Text>if source_owner is None and not in_layer:</Text>
+      </MustNotContain>
+      <MustContain>
+        <File>scripts/check_frontend_structure.py</File>
+        <Text>"R9"</Text>
+      </MustContain>
+      <MustContain>
+        <File>.github/workflows/ci.yml</File>
+        <Text>ADR-0029</Text>
+      </MustContain>
+      <MustNotContain>
+        <File>docs/state.md</File>
+        <Text>CI проверяет только</Text>
+      </MustNotContain>
+      <MustContain>
+        <File>.grace/graph/main.xml</File>
+        <Text>M-FE-CLIENT</Text>
+      </MustContain>
+      <MustContain>
+        <File>.grace/graph/main.xml</File>
+        <Text>M-FE-DOMAIN</Text>
+      </MustContain>
+      <MustContain>
+        <File>.grace/graph/main.xml</File>
+        <Text>M-FE-FLOW</Text>
+      </MustContain>
+      <MustContain>
+        <File>.grace/verification/main.xml</File>
+        <Text>V-M-FE-CLIENT</Text>
+      </MustContain>
+      <MustPassCommand>
+        <Command budgetSeconds="600">cd frontend &amp;&amp; npx vitest run</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="180">cd frontend &amp;&amp; npx tsc -p tsconfig.json</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="300">cd frontend &amp;&amp; npm run build</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="60">python3 scripts/check_frontend_structure.py --self-test</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="60">python3 scripts/check_no_advice.py</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+
+    <DurableScope>
+      <GraphAnchors>
+        <M-ORDER-SCREEN />
+        <M-FE-FORMAT />
+        <M-FE-CLIENT />
+        <M-FE-DOMAIN />
+        <M-FE-FLOW />
+      </GraphAnchors>
+      <VerificationAnchors>
+        <V-M-ORDER-SCREEN />
+        <V-M-FE-FORMAT />
+        <V-M-FE-CLIENT />
+        <V-M-FE-DOMAIN />
+        <V-M-FE-FLOW />
+      </VerificationAnchors>
+      <ContextArtifact>technology.xml</ContextArtifact>
+    </DurableScope>
+
+    <ObservedWriteScope>
+      <File>.grace/changes/active/C-028-REVIEW-FIXES/spec.xml</File>
+      <File>.grace/changes/active/C-028-REVIEW-FIXES/plan.xml</File>
+      <File>.grace/changes/active/C-028-REVIEW-FIXES/design-context.xml</File>
+      <File>.grace/graph/index.xml</File>
+      <File>.grace/graph/main.xml</File>
+      <File>.grace/verification/index.xml</File>
+      <File>.grace/verification/main.xml</File>
+      <File>.github/workflows/ci.yml</File>
+      <File>scripts/check_frontend_structure.py</File>
+      <File>frontend/src/hooks/useLiveHint.test.ts</File>
+      <File>docs/evidence/C-028.md</File>
+      <File>docs/state.md</File>
+    </ObservedWriteScope>
+
+    <ImplementationPlan>
+      <T-001>
+        <Title>
+          Ворота: проверять внешнюю границу у всех файлов, ловить импорт без существующего файла,
+          покрыть `.tsx` у форматтеров и добавить три ловушки в самопроверку
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Ранний пропуск файлов вне `components` и слоёв убран: импорт в фичу в обход `index.ts` из
+            `App.tsx`, `main.tsx`, `test/**` — нарушение (правило R3), проверено той же пробой, что
+            воспроизвёл ревьюер.
+          </Criterion>
+          <Criterion>
+            Новое правило R9: относительный или `@/` импорт, который не разрешается ни в файл
+            (`*.ts`, `*.tsx`, `*.css`, `*.json`), ни в каталог с `index.ts`/`index.tsx`, — нарушение;
+            `@/components/ui` (удалённый баррель) валит ворота, `@/components/ui/Badge` проходит.
+          </Criterion>
+          <Criterion>
+            Правило R8 ловит и `.ts`, и `.tsx`; `--self-test` содержит ловушки на обход barrel'а из
+            корневого файла, на удалённый баррель `ui` и на `formatNumbers.tsx`.
+          </Criterion>
+          <Criterion>
+            Законные импорты не задеты: `@/lib/format`, `@/domain/order`, `@/api/types`, внешние
+            пакеты, `./ui.css` и фикстуры — ворота на текущем дереве дают 0 находок.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>python3 scripts/check_frontend_structure.py --self-test &amp;&amp; python3 scripts/check_frontend_structure.py</Command>
+        </Verification>
+      </T-001>
+
+      <T-002>
+        <Title>
+          Durable: модули `M-FE-CLIENT`, `M-FE-DOMAIN`, `M-FE-FLOW` с verification-записями; `V-M-FE-FORMAT`
+          описывает все форматтеры; метрический сценарий назван своим способом проверки
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Граф описывает `frontend/src/api`, `frontend/src/domain`, `frontend/src/hooks` модулями с
+            путями и связями; каждый новый модуль есть в индексе графа.
+          </Criterion>
+          <Criterion>
+            `V-M-FE-CLIENT` (`npx vitest run src/api`), `V-M-FE-DOMAIN` (`npx vitest run src/domain`),
+            `V-M-FE-FLOW` (`npx vitest run src/hooks`) существуют, перечислены в индексе verification и
+            прогоняют тесты своих каталогов.
+          </Criterion>
+          <Criterion>
+            `V-M-FE-FORMAT` описывает склонения, деньги, проценты, базисные пункты и валюту, а не только
+            лоты; его команда по-прежнему прогоняет `src/lib`.
+          </Criterion>
+          <Criterion>
+            Метрический сценарий `V-M-ORDER-SCREEN` не выдаёт замер за проверку командой: названо, что
+            геометрию проверяет `scripts/measure_frontend_metrics.py` (нужны dev-сервер и chromium), а
+            сценарии команды описывают поведение.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>grace lint --path . --failOn errors</Command>
+        </Verification>
+      </T-002>
+
+      <T-003>
+        <Title>
+          Тест отмены запроса `useLiveHint` при размонтировании: поведение подтверждается тестом, а не
+          чтением кода
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Тест размонтирует хук во время ожидания ответа и проверяет, что запрос отменён
+            (`AbortSignal.aborted`), а состояние после размонтирования не обновляется — без предупреждений
+            React в выводе.
+          </Criterion>
+          <Criterion>
+            Полный прогон остаётся зелёным; прежние ожидания не правятся.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd frontend &amp;&amp; npx vitest run src/hooks/useLiveHint.test.ts</Command>
+        </Verification>
+      </T-003>
+
+      <T-004>
+        <Title>
+          Документы: `docs/state.md` про CI, комментарий шага структуры в CI про ADR-0029, доказательство
+          `docs/evidence/C-028.md` с тремя пробами
+        </Title>
+        <DependsOn>T-001, T-002</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            `docs/state.md` не утверждает, что CI проверяет только `vitest`; строка описывает фактические
+            шаги задания «Фронт» (тесты, типы, сборка) и остаётся не длиннее 150 строк в файле.
+          </Criterion>
+          <Criterion>
+            Комментарий шага «Структура фронта» в `.github/workflows/ci.yml` ссылается на действующий
+            ADR-0029, а не на отменённый ADR-0028.
+          </Criterion>
+          <Criterion>
+            `docs/evidence/C-028.md` содержит три воспроизведённые пробы (обход barrel'а из `App.tsx`,
+            удалённый баррель `ui`, `formatNumbers.tsx`) с выводом ворот, вывод самопроверки, список
+            новых модулей графа и прогон тестов.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>python3 scripts/check_no_advice.py &amp;&amp; python3 -c "import yaml; yaml.safe_load(open('.github/workflows/ci.yml'))"</Command>
+        </Verification>
+      </T-004>
+    </ImplementationPlan>
+  </C-028-REVIEW-FIXES>
+</GraceChangePlan>

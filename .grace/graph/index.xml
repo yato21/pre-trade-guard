@@ -22,7 +22,13 @@
         <M-CHECK-API />
         <M-ACTION-JOURNAL />
         <M-ORDER-SEND />
-        <M-CHECK-UI />
+        <M-ORDER-SCREEN />
+        <M-HINT-SHEET />
+        <M-UI-KIT />
+        <M-FE-FORMAT />
+        <M-FE-CLIENT />
+        <M-FE-DOMAIN />
+        <M-FE-FLOW />
       </Owns>
     </GD-MAIN>
   </GraphDocuments>

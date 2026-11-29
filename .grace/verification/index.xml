@@ -22,7 +22,13 @@
         <V-M-CHECK-API />
         <V-M-ACTION-JOURNAL />
         <V-M-ORDER-SEND />
-        <V-M-CHECK-UI />
+        <V-M-ORDER-SCREEN />
+        <V-M-HINT-SHEET />
+        <V-M-UI-KIT />
+        <V-M-FE-FORMAT />
+        <V-M-FE-CLIENT />
+        <V-M-FE-DOMAIN />
+        <V-M-FE-FLOW />
       </Owns>
     </VD-MAIN>
   </VerificationDocuments>

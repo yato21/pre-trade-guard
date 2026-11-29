@@ -1,0 +1,296 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-023-ORDER-SCREEN-HINT>
+    <IntentSummary>
+      Перевести экран заявки на интерфейс клиента T-Invest по измеренным метрикам: шапка, белый лист
+      полей, живая строка подсказки, нижняя кнопка отправки; результат проверки — в листе до 1024 и в
+      панели от 1024, без кнопок в подвале; живой пересчёт по вводу с дебаунсом и отменой запросов;
+      стили на Tailwind с токенами их дизайн-системы; модуль M-CHECK-UI разделяется на экран и лист.
+    </IntentSummary>
+
+    <BaselineAssertions>
+      <MustExist>
+        <Value>.grace/changes/active/C-023-ORDER-SCREEN-HINT/spec.xml</Value>
+        <Value>frontend/package.json</Value>
+        <Value>frontend/src/App.tsx</Value>
+        <Value>frontend/src/hooks/useCheckFlow.ts</Value>
+        <Value>frontend/src/components/OrderForm.tsx</Value>
+        <Value>frontend/src/components/CheckCard/CheckCard.tsx</Value>
+        <Value>frontend/src/styles/tokens.css</Value>
+        <Value>.grace/context/technology.xml</Value>
+      </MustExist>
+      <MustContain>
+        <File>frontend/src/hooks/useCheckFlow.ts</File>
+        <Text>stale</Text>
+      </MustContain>
+      <MustContain>
+        <File>frontend/src/api/client.ts</File>
+        <Text>postCheck</Text>
+      </MustContain>
+      <MustContain>
+        <File>frontend/src/components/CheckCard/CheckCard.tsx</File>
+        <Text>NarrativeSection</Text>
+      </MustContain>
+    </BaselineAssertions>
+
+    <TargetAssertions>
+      <MustVerify>
+        <Module>M-ORDER-SCREEN</Module>
+      </MustVerify>
+      <MustVerify>
+        <Module>M-HINT-SHEET</Module>
+      </MustVerify>
+      <MustExist>
+        <Value>frontend/src/components/order/OrderScreen.tsx</Value>
+        <Value>frontend/src/components/order/OrderHeader.tsx</Value>
+        <Value>frontend/src/components/order/LiveHintLine.tsx</Value>
+        <Value>frontend/src/components/order/CtaBar.tsx</Value>
+        <Value>frontend/src/components/overlay/Sheet.tsx</Value>
+        <Value>frontend/src/components/hint/HintCard.tsx</Value>
+        <Value>frontend/src/domain/hint.ts</Value>
+        <Value>frontend/src/hooks/useLiveHint.ts</Value>
+        <Value>frontend/src/styles/theme.css</Value>
+        <Value>docs/decisions/0027-ui-integration.md</Value>
+        <Value>docs/evidence/C-023.md</Value>
+      </MustExist>
+      <MustContain>
+        <File>frontend/package.json</File>
+        <Text>tailwindcss</Text>
+      </MustContain>
+      <MustContain>
+        <File>frontend/src/styles/theme.css</File>
+        <Text>#faa805</Text>
+      </MustContain>
+      <MustContain>
+        <File>frontend/src/hooks/useLiveHint.ts</File>
+        <Text>AbortController</Text>
+      </MustContain>
+      <MustContain>
+        <File>frontend/src/domain/hint.ts</File>
+        <Text>qualification</Text>
+      </MustContain>
+      <MustContain>
+        <File>.grace/context/technology.xml</File>
+        <Text>Tailwind</Text>
+      </MustContain>
+      <MustContain>
+        <File>docs/evidence/C-023.md</File>
+        <Text>230</Text>
+      </MustContain>
+      <MustPassCommand>
+        <Command budgetSeconds="900">cd frontend &amp;&amp; npx vitest run</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="300">cd frontend &amp;&amp; npx tsc -p tsconfig.json</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="600">cd frontend &amp;&amp; npm run build</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="900">cd backend &amp;&amp; pytest -q</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+
+    <DurableScope>
+      <GraphAnchors>
+        <M-ORDER-SCREEN />
+        <M-HINT-SHEET />
+      </GraphAnchors>
+      <VerificationAnchors>
+        <V-M-ORDER-SCREEN />
+        <V-M-HINT-SHEET />
+      </VerificationAnchors>
+      <ContextArtifact>technology.xml</ContextArtifact>
+    </DurableScope>
+
+    <ObservedWriteScope>
+      <File>frontend/package.json</File>
+      <File>frontend/package-lock.json</File>
+      <File>frontend/vite.config.ts</File>
+      <File>frontend/src/main.tsx</File>
+      <File>frontend/src/App.tsx</File>
+      <File>frontend/src/App.css</File>
+      <File>frontend/src/styles/tokens.css</File>
+      <File>frontend/src/styles/theme.css</File>
+      <File>frontend/src/api/client.ts</File>
+      <File>frontend/src/api/client.test.ts</File>
+      <File>frontend/src/domain/hint.ts</File>
+      <File>frontend/src/domain/instrument.ts</File>
+      <File>frontend/src/domain/order.ts</File>
+      <File>frontend/src/hooks/useLiveHint.ts</File>
+      <File>frontend/src/hooks/useLiveHint.test.ts</File>
+      <File>frontend/src/hooks/useCheckFlow.ts</File>
+      <File>frontend/src/hooks/useCheckFlow.test.ts</File>
+      <File>frontend/src/hooks/useOverlay.ts</File>
+      <File>frontend/src/hooks/useMediaQuery.ts</File>
+      <Glob>frontend/src/components/order/**</Glob>
+      <Glob>frontend/src/components/overlay/**</Glob>
+      <Glob>frontend/src/components/hint/**</Glob>
+      <Glob>frontend/src/components/ui/**</Glob>
+      <File>frontend/src/components/CheckCard/CheckCard.tsx</File>
+      <File>frontend/src/components/CheckCard/CheckCard.css</File>
+      <File>frontend/src/components/CheckCard/index.ts</File>
+      <Glob>frontend/src/components/CheckCard/sections/**</Glob>
+      <File>frontend/src/components/OrderForm.tsx</File>
+      <File>frontend/src/components/OrderForm.css</File>
+      <File>frontend/src/components/OrderForm.test.tsx</File>
+      <File>frontend/src/App.test.tsx</File>
+      <File>.grace/context/technology.xml</File>
+      <File>.grace/graph/main.xml</File>
+      <File>.grace/verification/main.xml</File>
+      <File>docs/research/pre-trade-hint-ux.md</File>
+      <File>docs/decisions/0027-ui-integration.md</File>
+      <File>docs/evidence/C-023.md</File>
+      <File>docs/state.md</File>
+      <File>docs/board.md</File>
+    </ObservedWriteScope>
+
+    <ImplementationPlan>
+      <T-001>
+        <Title>
+          Tailwind v4 в сборке и токены их дизайн-системы в @theme: цвета, радиусы, размеры полей,
+          шрифты, тени; tokens.css переезжает в theme.css
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            `npm run build` собирает проект с `@tailwindcss/vite`; в `theme.css` объявлены токены их
+            системы, включая warning `#faa805`, пале-цвета, радиусы 8/12/16/24, шрифты Neue Haas Unica и
+            Tinkoff Sans с их CDN.
+          </Criterion>
+          <Criterion>
+            Существующие тесты фронтенда зелёные; ни один компонент не остался без стилей после
+            включения preflight.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd frontend &amp;&amp; npm test &amp;&amp; npx tsc -p tsconfig.json &amp;&amp; npm run build</Command>
+        </Verification>
+      </T-001>
+
+      <T-002>
+        <Title>
+          Отмена запросов: AbortSignal в клиенте проверки и текстов, отдельный код отмены, чтобы отмена
+          не показывалась как ошибка
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            `postCheck`, `fetchNarrative`, `fetchInvestigation` принимают сигнал; отменённый запрос
+            даёт `ApiError` с кодом `ABORTED`, и хук не переводит экран в состояние ошибки.
+          </Criterion>
+          <Criterion>
+            Тесты клиента проверяют и отмену, и то, что сетевой сбой по-прежнему даёт `NETWORK`.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd frontend &amp;&amp; npx vitest run src/api</Command>
+        </Verification>
+      </T-002>
+
+      <T-003>
+        <Title>
+          Модель подсказки и живой пересчёт: HintState (idle, checking, ok, warn, blocked с причиной),
+          useLiveHint с дебаунсом 400 мс, не чаще одного запроса в 2 с и отменой предыдущего
+        </Title>
+        <DependsOn>T-002</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            `HintState` выводится из ответа проверки и ошибок: отказ по профилю и отказ по
+            квалификации — разные причины, обе без чисел.
+          </Criterion>
+          <Criterion>
+            Быстрый ввод 30 → 100 → 500 даёт не больше одного запроса в две секунды; промежуточные
+            отменяются; состояние `stale` из модели исчезает.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd frontend &amp;&amp; npx vitest run src/hooks</Command>
+        </Verification>
+      </T-003>
+
+      <T-004>
+        <Title>
+          Примитив листа: Sheet для нижнего листа до 1024 и панели от 1024 — скрим, ручка, крестик,
+          Escape, свайп вниз, блокировка прокрутки, возврат фокуса
+        </Title>
+        <DependsOn>T-001</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Один компонент обслуживает оба режима по медиазапросу; закрытие любым из четырёх способов
+            вызывает один и тот же колбэк; панель от 1024 занимает 400 px от верха окна до низа.
+          </Criterion>
+          <Criterion>
+            Скрим гасит всё содержимое, включая нижнюю кнопку; фокус возвращается на элемент, который
+            открыл лист.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd frontend &amp;&amp; npx vitest run src/components/overlay</Command>
+        </Verification>
+      </T-004>
+
+      <T-005>
+        <Title>
+          Экран заявки: шапка с бумагой и двумя точками входа, белый лист полей с их метриками,
+          живая строка подсказки, нижняя кнопка отправки вместо «Отправить в песочницу»
+        </Title>
+        <DependsOn>T-003, T-004</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Метрики совпадают с измеренными: шапка до листа 230±4 CSS px, поле 948×56 при ширине 980,
+            радиус 16, фон поля rgba(36,74,127,.06), степпер 44×44, юнит 60×56, кнопка 948×56.
+          </Criterion>
+          <Criterion>
+            «Проверка» открывает лист; живая строка показывает ok, warn, checking, empty и blocked;
+            «Купить» отправляет заявку, сценарий «проверка → отправка → статус» проходит.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd frontend &amp;&amp; npx vitest run src/components/order src/App.test.tsx</Command>
+        </Verification>
+      </T-005>
+
+      <T-006>
+        <Title>
+          Карточка подсказки: CheckCard переезжает в HintCard без правки секций и текстов, получает
+          состояние отказа с причиной и живёт внутри листа
+        </Title>
+        <DependsOn>T-004</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Секции и их тексты не изменены: тесты секций проходят без правок ожиданий; пометки «текст
+            модели» остаются видимыми.
+          </Criterion>
+          <Criterion>
+            Отказ по профилю и по квалификации показывают разные тексты, без чисел, с одним действием.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd frontend &amp;&amp; npx vitest run src/components/hint</Command>
+        </Verification>
+      </T-006>
+
+      <T-007>
+        <Title>
+          Документы и граф: ADR-0027 об интеграции UI и Tailwind, разделение M-CHECK-UI на
+          M-ORDER-SCREEN и M-HINT-SHEET, сценарии V-M-ORDER-SCREEN и V-M-HINT-SHEET, Tailwind в
+          technology.xml, доказательство C-023 с замерами, состояние и доска
+        </Title>
+        <DependsOn>T-001, T-005, T-006</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            ADR-0027 фиксирует интеграцию в их экран, отсутствие десктопной раскладки и правило
+            произвольных значений Tailwind; technology.xml объявляет Tailwind.
+          </Criterion>
+          <Criterion>
+            В графе два модуля вместо одного, у каждого свои сценарии верификации; доказательство
+            содержит таблицу замеров и команды воспроизведения.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd frontend &amp;&amp; npm test &amp;&amp; npx tsc -p tsconfig.json &amp;&amp; npm run build</Command>
+        </Verification>
+      </T-007>
+    </ImplementationPlan>
+  </C-023-ORDER-SCREEN-HINT>
+</GraceChangePlan>

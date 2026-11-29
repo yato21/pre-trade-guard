@@ -66,6 +66,56 @@ describe("api client", () => {
 
     await expect(listAccounts()).rejects.toMatchObject({ code: "NETWORK", status: 0 });
   });
+
+  it("передаёт сигнал отмены в fetch", async () => {
+    const controller = new AbortController();
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(checkResponse), { status: 200, headers: { "Content-Type": "application/json" } }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await postCheck(
+      {
+        accountId: "acc-1",
+        instrument: { ticker: "RNFT", classCode: "TQBR" },
+        direction: "buy",
+        quantity: 1,
+        orderType: "market",
+      },
+      { signal: controller.signal },
+    );
+
+    const [, init] = fetchMock.mock.calls[0];
+    expect(init.signal).toBe(controller.signal);
+  });
+
+  it("отмена — отдельный код, а не сетевая ошибка", async () => {
+    const controller = new AbortController();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((_url: string, init: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init.signal?.addEventListener("abort", () =>
+            reject(new DOMException("The operation was aborted.", "AbortError")),
+          );
+        }),
+      ),
+    );
+
+    const pending = postCheck(
+      {
+        accountId: "acc-1",
+        instrument: { ticker: "RNFT", classCode: "TQBR" },
+        direction: "buy",
+        quantity: 1,
+        orderType: "market",
+      },
+      { signal: controller.signal },
+    );
+    controller.abort();
+
+    await expect(pending).rejects.toMatchObject({ code: "ABORTED", status: 0 });
+  });
 });
 
 describe("api client: сессия журнала", () => {

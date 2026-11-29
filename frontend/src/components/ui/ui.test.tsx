@@ -6,96 +6,79 @@ import { describe, expect, it, vi } from "vitest";
 import Badge from "./Badge";
 import Button from "./Button";
 import Dropdown from "./Dropdown";
-import SegmentedControl from "./SegmentedControl";
 
-const TICKERS = [
-  { value: "RNFT", label: "RNFT", hint: "TQBR" },
-  { value: "SBER", label: "SBER", hint: "TQBR" },
-  { value: "GAZP", label: "GAZP", hint: "TQBR" },
+const ACCOUNTS = [
+  { value: "acc-1", label: "Брокерский счёт" },
+  { value: "acc-2", label: "ИИС" },
 ];
 
-function TickerHarness() {
-  const [value, setValue] = useState("RNFT");
-  return <Dropdown id="ticker" value={value} options={TICKERS} onChange={setValue} searchable />;
-}
-
-function AccountHarness() {
+function AccountHarness({ onChange }: { onChange?: (value: string) => void } = {}) {
   const [value, setValue] = useState("acc-1");
   return (
     <Dropdown
-      id="account"
       value={value}
-      options={[
-        { value: "acc-1", label: "Брокерский счёт" },
-        { value: "acc-2", label: "ИИС" },
-      ]}
-      onChange={setValue}
+      options={ACCOUNTS}
+      onChange={(next) => {
+        setValue(next);
+        onChange?.(next);
+      }}
+      label="Счёт"
+      triggerClassName="chip"
     />
   );
 }
 
 describe("ui primitives", () => {
-  it("searchable dropdown показывает все подсказки на фокусе и фильтрует по вводу", async () => {
-    const user = userEvent.setup();
-    render(<TickerHarness />);
-    const input = screen.getByRole("combobox");
-
-    await user.click(input);
-    expect(within(screen.getByRole("listbox")).getAllByRole("option")).toHaveLength(3);
-
-    await user.clear(input);
-    await user.type(input, "sb");
-    const filtered = within(screen.getByRole("listbox")).getAllByRole("option");
-    expect(filtered).toHaveLength(1);
-    expect(filtered[0]).toHaveTextContent("SBER");
-  });
-
-  it("searchable dropdown выбирает подсказку стрелками и Enter", async () => {
-    const user = userEvent.setup();
-    render(<TickerHarness />);
-    const input = screen.getByRole("combobox");
-
-    await user.click(input);
-    await user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
-
-    expect(input).toHaveValue("SBER");
-    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
-  });
-
-  it("обычный dropdown показывает подпись, открывается и выбирает значение", async () => {
+  it("dropdown показывает выбранное и открывает список нажатием", async () => {
     const user = userEvent.setup();
     render(<AccountHarness />);
-    const input = screen.getByRole("combobox");
+    const trigger = screen.getByRole("combobox", { name: "Счёт" });
 
-    expect(input).toHaveValue("Брокерский счёт");
-    expect(input).toHaveAttribute("readonly");
+    expect(trigger).toHaveTextContent("Брокерский счёт");
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
 
-    await user.click(input);
-    await user.click(screen.getByRole("option", { name: "ИИС" }));
+    await user.click(trigger);
 
-    expect(input).toHaveValue("ИИС");
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    const options = within(screen.getByRole("listbox")).getAllByRole("option");
+    expect(options).toHaveLength(2);
+    expect(options[0]).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("dropdown выбирает стрелками и Enter, выбранный пункт помечен", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<AccountHarness onChange={onChange} />);
+
+    await user.click(screen.getByRole("combobox", { name: "Счёт" }));
+    await user.keyboard("{ArrowDown}{Enter}");
+
+    expect(onChange).toHaveBeenCalledWith("acc-2");
+    expect(screen.getByRole("combobox", { name: "Счёт" })).toHaveTextContent("ИИС");
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 
-  it("segmented control сообщает выбранное значение", async () => {
+  it("dropdown закрывается по Escape и по клику вне", async () => {
     const user = userEvent.setup();
-    const onChange = vi.fn();
     render(
-      <SegmentedControl
-        label="Направление"
-        value="buy"
-        options={[
-          { value: "buy", label: "Купить" },
-          { value: "sell", label: "Продать" },
-        ]}
-        onChange={onChange}
-      />,
+      <div>
+        <AccountHarness />
+        <button type="button">Снаружи</button>
+      </div>,
     );
+    const trigger = screen.getByRole("combobox", { name: "Счёт" });
 
-    expect(screen.getByRole("button", { name: "Купить" })).toHaveAttribute("aria-pressed", "true");
-    await user.click(screen.getByRole("button", { name: "Продать" }));
-    expect(onChange).toHaveBeenCalledWith("sell");
+    await user.click(trigger);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+
+    await user.click(trigger);
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Снаружи" }));
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
+
 
   it("button и badge используют общие классы", () => {
     render(
@@ -111,5 +94,54 @@ describe("ui primitives", () => {
     expect(button).toHaveClass("ui-button", "ui-button--secondary", "ui-button--block");
     expect(button).toBeDisabled();
     expect(screen.getByText("оценка")).toHaveClass("ui-badge");
+  });
+});
+
+describe("dropdown: клавиатура и состояния", () => {
+  it("активный пункт объявляется с кнопки, выбранный помечен", async () => {
+    const user = userEvent.setup();
+    render(<AccountHarness />);
+    const trigger = screen.getByRole("combobox", { name: "Счёт" });
+
+    await user.click(trigger);
+    const active = screen.getByRole("option", { name: /Брокерский/ });
+    expect(trigger).toHaveAttribute("aria-activedescendant", active.id);
+
+    await user.keyboard("{ArrowDown}");
+    const next = screen.getByRole("option", { name: /ИИС/ });
+    expect(trigger).toHaveAttribute("aria-activedescendant", next.id);
+    expect(next).toHaveAttribute("aria-selected", "false");
+    expect(screen.getByRole("option", { name: /Брокерский/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("Tab закрывает список, выключенный список не открывается", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(
+      <div>
+        <AccountHarness />
+        <button type="button">Снаружи</button>
+      </div>,
+    );
+    const trigger = screen.getByRole("combobox", { name: "Счёт" });
+
+    await user.click(trigger);
+    await user.tab();
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+
+    unmount();
+    render(
+      <Dropdown
+        value="acc-1"
+        options={ACCOUNTS}
+        onChange={() => undefined}
+        label="Счёт"
+        disabled
+      />,
+    );
+    await user.click(screen.getByRole("combobox", { name: "Счёт" }));
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 });

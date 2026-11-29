@@ -1,6 +1,4 @@
-import type {
-  InvestigationResponse,
-  NarrativeResponse, Account, CheckRequest, CheckResponse, OrderRequest, OrderResponse } from "./types";
+import { type InvestigationResponse, type NarrativeResponse, type Account, type CheckRequest, type CheckResponse, type OrderRequest, type OrderResponse } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -20,6 +18,11 @@ const API_PREFIX = "/v1";
 // Сессия живёт столько же, сколько вкладка: по ней сервер собирает шаги одного разбора.
 const SESSION_KEY = "pretrade-session-id";
 
+/** Отмена запроса: живая проверка по вводу отменяет предыдущий расчёт, чтобы ответ не догнал новый. */
+export interface RequestOptions {
+  signal?: AbortSignal;
+}
+
 function sessionId(): string {
   const existing = window.sessionStorage.getItem(SESSION_KEY);
   if (existing) {
@@ -32,11 +35,12 @@ function sessionId(): string {
   return created;
 }
 
-async function request<T>(path: string, init: RequestInit): Promise<T> {
+async function request<T>(path: string, init: RequestInit, options: RequestOptions = {}): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`${API_PREFIX}${path}`, {
       ...init,
+      signal: options.signal,
       headers: {
         "Content-Type": "application/json",
         "X-Session-Id": sessionId(),
@@ -44,6 +48,10 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
       },
     });
   } catch (error) {
+    // Отмена — не сбой: экран не должен показывать ошибку из-за того, что клиент продолжил ввод.
+    if (options.signal?.aborted || (error instanceof DOMException && error.name === "AbortError")) {
+      throw new ApiError("ABORTED", "Запрос отменён.", 0);
+    }
     throw new ApiError("NETWORK", "Сервер проверки недоступен.", 0);
   }
   const payload = await response.json().catch(() => null);
@@ -59,22 +67,24 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
   return payload as T;
 }
 
-export function postCheck(body: CheckRequest): Promise<CheckResponse> {
-  return request<CheckResponse>("/check", { method: "POST", body: JSON.stringify(body) });
+export function postCheck(body: CheckRequest, options: RequestOptions = {}): Promise<CheckResponse> {
+  return request<CheckResponse>("/check", { method: "POST", body: JSON.stringify(body) }, options);
 }
 
-export function fetchInvestigation(body: CheckRequest): Promise<InvestigationResponse> {
-  return request<InvestigationResponse>("/check/investigate", {
-    method: "POST",
-    body: JSON.stringify(body),
-  });
+export function fetchInvestigation(body: CheckRequest, options: RequestOptions = {}): Promise<InvestigationResponse> {
+  return request<InvestigationResponse>(
+    "/check/investigate",
+    { method: "POST", body: JSON.stringify(body) },
+    options,
+  );
 }
 
-export function fetchNarrative(body: CheckRequest): Promise<NarrativeResponse> {
-  return request<NarrativeResponse>("/check/narrative", {
-    method: "POST",
-    body: JSON.stringify(body),
-  });
+export function fetchNarrative(body: CheckRequest, options: RequestOptions = {}): Promise<NarrativeResponse> {
+  return request<NarrativeResponse>(
+    "/check/narrative",
+    { method: "POST", body: JSON.stringify(body) },
+    options,
+  );
 }
 
 export function postOrder(body: OrderRequest): Promise<OrderResponse> {

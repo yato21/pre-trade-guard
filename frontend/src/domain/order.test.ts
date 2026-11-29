@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { buildCheckRequest, validateForm } from "@/domain/order";
 import { accountLabel } from "./account";
-import { buildCheckRequest, validateForm } from "./order";
 
 describe("account labels", () => {
   it("replaces the broker enum with a human label", () => {

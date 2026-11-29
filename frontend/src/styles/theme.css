@@ -1,0 +1,237 @@
+@import "tailwindcss";
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Шрифты Т-Банка: Neue Haas Unica для текста, Tinkoff Sans для чисел.
+   Файлы не копируются в репозиторий — берутся с их CDN (ADR-0027).
+   ───────────────────────────────────────────────────────────────────────────── */
+@font-face {
+  font-family: dsText;
+  src: url(https://cdn.tbank.ru/frontend-libraries/npm/react-kit-font/1.0.0/NeueHaasUnicaW1G-Regular.woff2) format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: dsText;
+  src: url(https://cdn.tbank.ru/frontend-libraries/npm/react-kit-font/1.0.0/NeueHaasUnicaW1G-Medium.woff2) format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: dsText;
+  src: url(https://cdn.tbank.ru/frontend-libraries/npm/react-kit-font/1.0.0/NeueHaasUnicaW1G-Bold.woff2) format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: dsHeading;
+  src: url(https://cdn.tbank.ru/frontend-libraries/npm/react-kit-font/1.0.0/TinkoffSans.woff2) format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: dsHeading;
+  src: url(https://cdn.tbank.ru/frontend-libraries/npm/react-kit-font/1.0.0/TinkoffSans_Medium.woff2) format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: dsHeading;
+  src: url(https://cdn.tbank.ru/frontend-libraries/npm/react-kit-font/1.0.0/TinkoffSans_Bold.woff2) format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Токены их дизайн-системы. Значения сняты с их экрана (C-023, ADR-0027).
+   Правило: произвольное значение вида h-[56px] допустимо только там, где для
+   метрики нет токена, и тогда токен добавляется первым.
+   ───────────────────────────────────────────────────────────────────────────── */
+@theme {
+  /* фирменный жёлтый — цвет действия */
+  --color-brand: #ffdd2d;
+  --color-brand-hover: #ffcd33;
+  --color-brand-press: #fab619;
+
+  /* синий — ссылки и акцентные подписи (в их системе это accent) */
+  --color-link: #428bf9;
+  --color-link-hover: #126df7;
+  --color-link-press: #156ed4;
+
+  --color-positive: #00b92d;
+  --color-positive-text: #00a328;
+  --color-positive-pale: #00b92d29;
+
+  --color-negative: #f52222;
+  --color-negative-pale: #f5222224;
+
+  --color-warning: #faa805;
+  --color-warning-pale: #ffdd2d3d;
+
+  --color-info: #428bf9;
+  --color-info-pale: #428bf929;
+
+  --color-text: #000000cc;
+  --color-text-2: #0000008a;
+  --color-text-3: #00000066;
+
+  --color-field: rgba(36, 74, 127, 0.06);
+  --color-field-hover: rgba(36, 74, 127, 0.1);
+  --color-base: #ffffff;
+  --color-base-alt: #f6f7f8;
+  --color-border: #0010241f;
+  --color-border-focus: #00102470;
+
+  /* подложки поверх фирменного градиента шапки и затемнение листа */
+  --color-veil: rgba(255, 255, 255, 0.12);
+  --color-veil-hover: rgba(255, 255, 255, 0.2);
+  --color-veil-ring: rgba(255, 255, 255, 0.6);
+  --color-scrim: rgba(0, 0, 0, 0.45);
+
+  --shadow-s: 0 5px 20px 0 #0000001a;
+  --shadow-popup: 0 8px 28px 0 #00000029;
+  --shadow-panel: -12px 0 40px rgba(0, 0, 0, 0.16);
+
+  /* Имена по роли, а не по букве шкалы: в Tailwind `rounded-l` и `rounded-s` —
+     это стороны (левая и начальная), их ключи перебивают токен, и вместо 16 px
+     поле, кнопка и строка получали 4 px. Проверено замером (C-023, находка). */
+  --radius-chip: 8px;
+  --radius-inner: 12px;
+  --radius-field: 16px;
+  --radius-sheet: 24px;
+  --radius-pill: 30px;
+
+  /* их брейкпоинты: 600 — телефон, 1024 — планшет и панель */
+  --breakpoint-xs: 600px;
+
+  --font-text: dsText, -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", sans-serif;
+  --font-numbers: dsHeading, dsText, -apple-system, "Segoe UI", sans-serif;
+
+  /* их типографика: тело 15/24, подпись 13/16, заголовок 17/24, цена 36/40 */
+  --text-body: 15px;
+  --text-body--line-height: 24px;
+  --text-caption: 13px;
+  --text-caption--line-height: 16px;
+  --text-label: 13px;
+  --text-label--line-height: 16px;
+  --text-title: 17px;
+  --text-title--line-height: 24px;
+  --text-price: 36px;
+  --text-price--line-height: 40px;
+  /* цена на телефоне: у них она мельче (их же брейкпоинт 600) */
+  --text-price-sm: 32px;
+  --text-price-sm--line-height: 36px;
+  /* блок единицы «лот» 60×56 из их дампа: 19/28 */
+  --text-unit: 19px;
+  --text-unit--line-height: 28px;
+  /* глиф шага ±1 и стрелка «назад»: 22/22 */
+  --text-glyph: 22px;
+  --text-glyph--line-height: 22px;
+  /* монограмма бумаги в шапке */
+  --text-logo: 11px;
+  --text-logo--line-height: 16px;
+
+  /* метрики их экрана: поле, степпер, юнит, кнопка, отступ листа */
+  --spacing-field: 56px;
+  --spacing-stepper: 44px;
+  --spacing-unit: 60px;
+  --spacing-cta: 56px;
+  --spacing-sheet: 16px;
+  --spacing-panel: 400px;
+  /* место под нижнюю кнопку: лист не должен уезжать под неё */
+  --spacing-cta-room: 132px;
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Прежние имена: на них живут UI-кит и секции карточки до их перевода на
+   утилиты (C-023, T-005 и T-006). Значения приведены к их системе.
+   ───────────────────────────────────────────────────────────────────────────── */
+:root {
+  --accent: var(--color-brand);
+  --accent-hover: var(--color-brand-hover);
+  --accent-pressed: var(--color-brand-press);
+  --info: var(--color-info);
+  --positive: var(--color-positive);
+  --warning: var(--color-warning);
+  --negative: var(--color-negative);
+  --text-primary: var(--color-text);
+  --text-secondary: var(--color-text-2);
+  --text-tertiary: var(--color-text-3);
+  --surface: var(--color-base);
+  --surface-muted: var(--color-base-alt);
+  --border: var(--color-border);
+  --radius-xs: 8px;
+  --radius-s: var(--radius-chip);
+  --radius-m: var(--radius-inner);
+  --radius-l: var(--radius-field);
+  --radius-xl: var(--radius-sheet);
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --font: var(--font-text);
+  --shadow-card: var(--shadow-popup);
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   База: как в их приложении — без полос прокрутки, серый фон не просвечивает.
+   ───────────────────────────────────────────────────────────────────────────── */
+/* База лежит в @layer base: иначе `font: inherit` на кнопках и полях
+   перебивает утилиты типографики (утилиты живут в более сильном слое). */
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+    html {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  html::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
+  body {
+    margin: 0;
+    background: var(--color-base-alt);
+    color: var(--color-text);
+    font-family: var(--font-text);
+    font-size: 16px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  button,
+  input,
+  select {
+    font: inherit;
+    color: inherit;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Геометрия, которую утилиты выражают плохо: высота листа и запрет прокрутки фона. */
+@layer components {
+  .sheet-panel {
+    max-height: 88vh;
+    overscroll-behavior: contain;
+  }
+
+  @media (min-width: 1024px) {
+    .sheet-panel {
+      max-height: none;
+    }
+  }
+}

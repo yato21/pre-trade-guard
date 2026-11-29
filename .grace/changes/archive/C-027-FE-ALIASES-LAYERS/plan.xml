@@ -1,0 +1,319 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-027-FE-ALIASES-LAYERS>
+    <IntentSummary>
+      Ввести алиас `@/*` (tsconfig + vite), переписать все внешние импорты на него, разложить форматтеры,
+      тексты, оформление и заглушку списка бумаг по ролям, оставить у `ui` файл как единицу API и у фич
+      `index.ts` как публичный вход. Ворота структуры расширяются до восьми правил с самопроверкой,
+      ADR-0029 заменяет ADR-0028 и называет основание каждого пункта. Поведение и метрики C-023 не
+      меняются: прежние тесты проходят без правки ожиданий.
+    </IntentSummary>
+
+    <BaselineAssertions>
+      <MustExist>
+        <Value>.grace/changes/active/C-027-FE-ALIASES-LAYERS/spec.xml</Value>
+        <Value>frontend/tsconfig.json</Value>
+        <Value>frontend/vite.config.ts</Value>
+        <Value>frontend/src/components/ui/index.ts</Value>
+        <Value>frontend/src/components/hint/format.ts</Value>
+        <Value>frontend/src/components/order/format.ts</Value>
+        <Value>frontend/src/domain/instrument.ts</Value>
+        <Value>frontend/src/domain/order.ts</Value>
+        <Value>scripts/check_frontend_structure.py</Value>
+        <Value>docs/decisions/0028-frontend-structure.md</Value>
+      </MustExist>
+      <MustNotExist>
+        <Value>frontend/src/lib/labels.ts</Value>
+        <Value>frontend/src/lib/brand.ts</Value>
+        <Value>frontend/src/api/instruments.ts</Value>
+        <Value>frontend/src/components/order/instrument.ts</Value>
+        <Value>docs/decisions/0029-frontend-structure.md</Value>
+        <Value>docs/research/frontend-structure.md</Value>
+      </MustNotExist>
+      <MustNotContain>
+        <File>frontend/tsconfig.json</File>
+        <Text>paths</Text>
+      </MustNotContain>
+      <MustNotContain>
+        <File>frontend/vite.config.ts</File>
+        <Text>resolve</Text>
+      </MustNotContain>
+      <MustContain>
+        <File>frontend/src/domain/order.ts</File>
+        <Text>TICKERS</Text>
+      </MustContain>
+      <MustContain>
+        <File>frontend/src/components/order/OrderScreen.tsx</File>
+        <Text>../../domain</Text>
+      </MustContain>
+    </BaselineAssertions>
+
+    <TargetAssertions>
+      <MustVerify>
+        <Module>M-ORDER-SCREEN</Module>
+      </MustVerify>
+      <MustVerify>
+        <Module>M-HINT-SHEET</Module>
+      </MustVerify>
+      <MustVerify>
+        <Module>M-UI-KIT</Module>
+      </MustVerify>
+      <MustVerify>
+        <Module>M-FE-FORMAT</Module>
+      </MustVerify>
+      <MustExist>
+        <Value>frontend/src/lib/format.ts</Value>
+        <Value>frontend/src/lib/labels.ts</Value>
+        <Value>frontend/src/lib/brand.ts</Value>
+        <Value>frontend/src/api/instruments.ts</Value>
+        <Value>frontend/src/api/instruments.test.ts</Value>
+        <Value>frontend/src/components/order/instrument.ts</Value>
+        <Value>docs/decisions/0029-frontend-structure.md</Value>
+        <Value>docs/research/frontend-structure.md</Value>
+        <Value>docs/evidence/C-027.md</Value>
+      </MustExist>
+      <MustNotExist>
+        <Value>frontend/src/components/ui/index.ts</Value>
+        <Value>frontend/src/components/hint/format.ts</Value>
+        <Value>frontend/src/components/order/format.ts</Value>
+        <Value>frontend/src/domain/instrument.ts</Value>
+      </MustNotExist>
+      <MustContain>
+        <File>frontend/tsconfig.json</File>
+        <Text>"@/*"</Text>
+      </MustContain>
+      <MustContain>
+        <File>frontend/vite.config.ts</File>
+        <Text>resolve</Text>
+      </MustContain>
+      <MustContain>
+        <File>frontend/src/domain/order.ts</File>
+        <Text>validateForm</Text>
+      </MustContain>
+      <MustNotContain>
+        <File>frontend/src/domain/order.ts</File>
+        <Text>TICKERS</Text>
+      </MustNotContain>
+      <MustNotContain>
+        <File>frontend/src/domain/order.ts</File>
+        <Text>DIRECTION_LABELS</Text>
+      </MustNotContain>
+      <MustNotContain>
+        <File>frontend/src/components/order/OrderScreen.tsx</File>
+        <Text>../../</Text>
+      </MustNotContain>
+      <MustContain>
+        <File>frontend/src/components/order/OrderScreen.tsx</File>
+        <Text>@/lib/format</Text>
+      </MustContain>
+      <MustContain>
+        <File>frontend/src/components/order/OrderScreen.tsx</File>
+        <Text>@/components/ui/Sheet</Text>
+      </MustContain>
+      <MustContain>
+        <File>frontend/src/App.tsx</File>
+        <Text>@/components/order</Text>
+      </MustContain>
+      <MustPassCommand>
+        <Command budgetSeconds="600">cd frontend &amp;&amp; npx vitest run</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="180">cd frontend &amp;&amp; npx tsc -p tsconfig.json</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="300">cd frontend &amp;&amp; npm run build</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="60">python3 scripts/check_frontend_structure.py --self-test</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="60">python3 scripts/check_tailwind_tokens.py</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="60">python3 scripts/check_no_advice.py</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+
+    <DurableScope>
+      <GraphAnchors>
+        <M-ORDER-SCREEN />
+        <M-HINT-SHEET />
+        <M-UI-KIT />
+        <M-FE-FORMAT />
+      </GraphAnchors>
+      <VerificationAnchors>
+        <V-M-ORDER-SCREEN />
+        <V-M-HINT-SHEET />
+        <V-M-UI-KIT />
+        <V-M-FE-FORMAT />
+      </VerificationAnchors>
+      <ContextArtifact>technology.xml</ContextArtifact>
+    </DurableScope>
+
+    <ObservedWriteScope>
+      <File>.grace/changes/active/C-027-FE-ALIASES-LAYERS/spec.xml</File>
+      <File>.grace/changes/active/C-027-FE-ALIASES-LAYERS/plan.xml</File>
+      <File>.grace/changes/active/C-027-FE-ALIASES-LAYERS/design-context.xml</File>
+      <File>.grace/context/technology.xml</File>
+      <File>.grace/graph/main.xml</File>
+      <File>.github/workflows/ci.yml</File>
+      <File>frontend/tsconfig.json</File>
+      <File>frontend/vite.config.ts</File>
+      <File>frontend/src/App.tsx</File>
+      <File>frontend/src/App.test.tsx</File>
+      <File>frontend/src/api/instruments.ts</File>
+      <File>frontend/src/api/instruments.test.ts</File>
+      <File>frontend/src/lib/format.ts</File>
+      <File>frontend/src/lib/format.test.ts</File>
+      <File>frontend/src/lib/labels.ts</File>
+      <File>frontend/src/lib/brand.ts</File>
+      <File>frontend/src/domain/order.ts</File>
+      <File>frontend/src/components/order/instrument.ts</File>
+      <Glob>frontend/src/components/**</Glob>
+      <Glob>frontend/src/hooks/**</Glob>
+      <Glob>frontend/src/domain/**</Glob>
+      <Glob>frontend/src/api/**</Glob>
+      <Glob>frontend/src/test/**</Glob>
+      <File>scripts/check_frontend_structure.py</File>
+      <File>docs/decisions/0028-frontend-structure.md</File>
+      <File>docs/decisions/0029-frontend-structure.md</File>
+      <File>docs/research/frontend-structure.md</File>
+      <File>docs/evidence/C-027.md</File>
+      <File>docs/state.md</File>
+    </ObservedWriteScope>
+
+    <ImplementationPlan>
+      <T-001>
+        <Title>
+          Алиас `@/*` в двух местах: `compilerOptions.paths` в `frontend/tsconfig.json` (без `baseUrl`) и
+          абсолютный `resolve.alias` в `frontend/vite.config.ts`
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            `npx tsc -p tsconfig.json` не падает на импортах вида `@/domain/order`, а `npx vitest run`
+            резолвит тот же путь — то есть алиас объявлен там, где его читают и компилятор, и сборщик.
+          </Criterion>
+          <Criterion>
+            В `vite.config.ts` алиас задан абсолютным путём (`fileURLToPath(new URL("./src", ...))`):
+            относительное значение Vite использует как есть и в путь файловой системы не превращает.
+          </Criterion>
+          <Criterion>
+            `baseUrl` не добавляется: `paths` считается от каталога tsconfig, а `baseUrl` в TypeScript
+            признан устаревающим.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd frontend &amp;&amp; npx tsc -p tsconfig.json</Command>
+        </Verification>
+      </T-001>
+
+      <T-002>
+        <Title>
+          Модули по ролям: `lib/format.ts` (все форматтеры), `lib/labels.ts` (тексты), `lib/brand.ts`
+          (оформление), `api/instruments.ts` (заглушка списка бумаг), `components/order/instrument.ts`
+          (view-модель шапки); удаление `domain/instrument.ts`, `hint/format.ts`, `order/format.ts`,
+          `ui/index.ts`
+        </Title>
+        <DependsOn>T-001</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Все форматтеры проекта (лоты, деньги, базисные пункты, проценты, числа, флаги, дата) лежат в
+            `lib/format.ts`; реализации не изменены, включая точку в процентах карточки и оба форматтера
+            валюты.
+          </Criterion>
+          <Criterion>
+            `domain/order.ts` содержит только типы и чистые правила; подписи — в `lib/labels.ts`, список
+            бумаг и `classCodeFor` — в `api/instruments.ts`, фирменные цвета и логотип — в `lib/brand.ts`,
+            `InstrumentView` — в `components/order/instrument.ts`.
+          </Criterion>
+          <Criterion>
+            Добавлены тесты: `lib/format.test.ts` покрывает переехавшие форматтеры (деньги, проценты,
+            валюта, базисные пункты), `api/instruments.test.ts` — поиск класса бумаги и бумагу по
+            умолчанию.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd frontend &amp;&amp; npx vitest run src/lib src/api</Command>
+        </Verification>
+      </T-002>
+
+      <T-003>
+        <Title>
+          Все внешние импорты — через `@/`; примитивы `ui` импортируются файлом, фичи — через `index.ts`;
+          относительными остаются только `./` и `../` внутри своей области
+        </Title>
+        <DependsOn>T-002</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            В `frontend/src` нет импортов, начинающихся с `../..`; `App.tsx`, хуки, домен, тесты и фичи
+            ходят через алиас.
+          </Criterion>
+          <Criterion>
+            `components/ui` импортируется файлами (`@/components/ui/Dropdown`), фичи — через barrel
+            (`@/components/hint`).
+          </Criterion>
+          <Criterion>
+            Ни один не-импортный код не изменён: сравнение с `HEAD` по содержимому без импортов совпадает
+            везде, кроме намеренно переписанных `domain/order.ts` и `lib/format.ts`.
+          </Criterion>
+          <Criterion>
+            Прежние тесты зелёные без правки ожиданий.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd frontend &amp;&amp; npx vitest run &amp;&amp; npx tsc -p tsconfig.json</Command>
+        </Verification>
+      </T-003>
+
+      <T-004>
+        <Title>
+          Ворота структуры: восемь правил (включая глубокий относительный импорт и форматтер внутри
+          `components`), резолв `@/`, кит `ui` без barrel и самопроверка на восьми ловушках
+        </Title>
+        <DependsOn>T-003</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Ворота понимают алиас `@/` при разборе импортов и требуют barrel только от фич; `ui` без
+            `index.ts` нарушением не считается.
+          </Criterion>
+          <Criterion>
+            `--self-test` ловит все восемь правил на дереве-ловушке и возвращает 0 на дереве без
+            нарушений; вывод попал в доказательство.
+          </Criterion>
+          <Criterion>
+            Проверка дерева на репозитории даёт 0; шаг в CI обновлён под новое правило.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>python3 scripts/check_frontend_structure.py --self-test</Command>
+        </Verification>
+      </T-004>
+
+      <T-005>
+        <Title>
+          ADR-0029 заменяет ADR-0028 и называет основание каждого пункта; согласовать `technology.xml`,
+          граф, `docs/state.md` и доказательство C-027
+        </Title>
+        <DependsOn>T-004</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            ADR-0029 существует, ссылается на исследование и помечает каждый пункт как правило
+            инструмента, рекомендацию первоисточника или соглашение проекта; в ADR-0028 добавлена
+            пометка об отмене с причиной и ссылкой.
+          </Criterion>
+          <Criterion>
+            `technology.xml` называет новую конвенцию, граф описывает `M-UI-KIT` без barrel'а и
+            `M-FE-FORMAT` как все форматтеры, `docs/state.md` отражает структуру и число тестов.
+          </Criterion>
+          <Criterion>
+            Доказательство `docs/evidence/C-027.md` содержит таблицу переездов, вывод ворот, прогон
+            тестов и замер метрик; активных документов длиннее 150 строк нет.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>grace lint --path . --failOn errors</Command>
+        </Verification>
+      </T-005>
+    </ImplementationPlan>
+  </C-027-FE-ALIASES-LAYERS>
+</GraceChangePlan>

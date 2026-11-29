@@ -1,4 +1,4 @@
-import type { Account } from "../api/types";
+import { type Account } from "@/api/types";
 
 const ACCOUNT_LABELS: Record<string, string> = {
   ACCOUNT_TYPE_TINKOFF: "Брокерский счёт",

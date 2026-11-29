@@ -1,4 +1,4 @@
-import type { CheckResponse } from "../../api/types";
+import { type CheckResponse } from "@/api/types";
 
 export const checkFixture: CheckResponse = {
   contractVersion: 1,

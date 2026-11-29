@@ -1,4 +1,12 @@
-import type { CheckRequest, Direction, OrderType } from "../api/types";
+import { classCodeFor, DEFAULT_TICKER } from "@/api/instruments";
+import { type CheckRequest, type Direction, type OrderType } from "@/api/types";
+
+/**
+ * Домен заявки: типы формы и чистые правила — валидация, разбор количества,
+ * сборка запроса. Никаких подписей для экрана (они в `@/lib/labels`) и никаких
+ * зашитых списков бумаг (они в `@/api/instruments`): файл отвечает за одну роль
+ * (ADR-0029).
+ */
 
 export interface OrderFormValue {
   ticker: string;
@@ -10,19 +18,8 @@ export interface OrderFormValue {
   price: string;
 }
 
-export interface TickerOption {
-  ticker: string;
-  classCode: string;
-}
-
-export const TICKERS: readonly TickerOption[] = [
-  { ticker: "RNFT", classCode: "TQBR" },
-  { ticker: "SBER", classCode: "TQBR" },
-  { ticker: "GAZP", classCode: "TQBR" },
-];
-
 export const DEFAULT_FORM: OrderFormValue = {
-  ticker: "RNFT",
+  ticker: DEFAULT_TICKER,
   classCode: "TQBR",
   accountId: "",
   direction: "buy",
@@ -31,37 +28,13 @@ export const DEFAULT_FORM: OrderFormValue = {
   price: "",
 };
 
-export const DIRECTION_OPTIONS: { value: Direction; label: string }[] = [
-  { value: "buy", label: "Купить" },
-  { value: "sell", label: "Продать" },
-];
-
-export const ORDER_TYPE_OPTIONS: { value: OrderType; label: string }[] = [
-  { value: "limit", label: "Лимитная" },
-  { value: "market", label: "Рыночная" },
-  { value: "bestprice", label: "Лучшая цена" },
-];
-
-export const DIRECTION_LABELS: Record<Direction, string> = {
-  buy: "Покупка",
-  sell: "Продажа",
-};
-
-export const ORDER_TYPE_LABELS = Object.fromEntries(
-  ORDER_TYPE_OPTIONS.map((option) => [option.value, option.label]),
-) as Record<OrderType, string>;
-
-export const ORDER_STATUS_LABELS: Record<string, string> = {
-  EXECUTION_REPORT_STATUS_NEW: "принята",
-  EXECUTION_REPORT_STATUS_FILL: "исполнена",
-  EXECUTION_REPORT_STATUS_PARTIALLYFILL: "исполнена частично",
-  EXECUTION_REPORT_STATUS_REJECTED: "отклонена",
-  EXECUTION_REPORT_STATUS_CANCELLED: "отменена",
-};
-
-export function classCodeFor(ticker: string): string | undefined {
-  const normalized = ticker.trim().toUpperCase();
-  return TICKERS.find((item) => item.ticker === normalized)?.classCode;
+/** Ввод количества: пустая строка — «ещё не введено», а не ноль. */
+export function parseQuantity(raw: string): number | "" {
+  if (raw.trim() === "") {
+    return "";
+  }
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? parsed : "";
 }
 
 export function validateForm(form: OrderFormValue): Partial<Record<keyof OrderFormValue, string>> {

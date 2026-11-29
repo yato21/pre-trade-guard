@@ -1,15 +1,15 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { checkFixture } from "./test/fixtures/check";
+import { checkFixture } from "@/test/fixtures/check";
 
 const postCheck = vi.fn();
 const postOrder = vi.fn();
 const listAccounts = vi.fn();
 
-vi.mock("./api/client", async () => {
-  const actual = await vi.importActual<typeof import("./api/client")>("./api/client");
+vi.mock("@/api/client", async () => {
+  const actual = await vi.importActual<typeof import("@/api/client")>("@/api/client");
   return {
     ...actual,
     listAccounts: (...args: unknown[]) => listAccounts(...args),
@@ -20,7 +20,7 @@ vi.mock("./api/client", async () => {
 
 import App from "./App";
 
-describe("App", () => {
+describe("экран заявки", () => {
   beforeEach(() => {
     postCheck.mockReset().mockResolvedValue(checkFixture);
     postOrder.mockReset().mockResolvedValue({
@@ -34,78 +34,69 @@ describe("App", () => {
       createdAt: "2026-11-17T13:00:00Z",
       warnings: [],
     });
-    listAccounts.mockReset().mockResolvedValue([{ id: "acc-1", name: "Брокерский", type: "BROKER", status: "OPEN" }]);
+    listAccounts
+      .mockReset()
+      .mockResolvedValue([{ id: "acc-1", name: "Брокерский", type: "BROKER", status: "OPEN" }]);
   });
 
-  it("renders the form and waits for a check", async () => {
+  it("пустая форма: строка ждёт количества, кнопка выключена", async () => {
     render(<App />);
 
-    expect(screen.getByRole("heading", { name: "Проверка заявки" })).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByLabelText("Счёт")).toHaveValue("Брокерский"));
-    expect(screen.getByText("Карточка появится после проверки заявки.")).toBeInTheDocument();
+    expect(screen.getByText("Покупка")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Проверка" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Стакан" })).toBeInTheDocument();
+    expect(await screen.findByText(/посчитаем последствия заявки/)).toBeInTheDocument();
+    const cta = screen.getByTestId("order-cta");
+    expect(cta).toBeDisabled();
+    expect(cta).toHaveTextContent("Купить");
+    expect(postCheck).not.toHaveBeenCalled();
   });
 
-  it("runs the check and renders the card", async () => {
-    render(<App />);
-    await waitFor(() => expect(listAccounts).toHaveBeenCalled());
-
-    await userEvent.click(screen.getByRole("button", { name: "Проверить" }));
-
-    await waitFor(() => expect(postCheck).toHaveBeenCalledTimes(1));
-    expect(await screen.findByText("RNFT")).toBeInTheDocument();
-    expect(postCheck.mock.calls[0][0]).toMatchObject({ accountId: "acc-1", orderType: "market", quantity: 10 });
-  });
-
-  it("sends only after the check and shows the order id", async () => {
+  it("считает по вводу: строка показывает числа, кнопка включается", async () => {
     render(<App />);
     await waitFor(() => expect(listAccounts).toHaveBeenCalled());
 
-    const send = screen.getByRole("button", { name: /Отправить в песочницу/ });
-    expect(send).toBeDisabled();
+    await userEvent.type(screen.getByLabelText("Количество"), "100");
 
-    await userEvent.click(screen.getByRole("button", { name: "Проверить" }));
-    await waitFor(() => expect(send).toBeEnabled());
+    await waitFor(() => expect(postCheck).toHaveBeenCalledTimes(1), { timeout: 3000 });
+    expect(postCheck.mock.calls[0][0]).toMatchObject({ accountId: "acc-1", quantity: 100 });
+    expect(await screen.findByText(/издержки/)).toBeInTheDocument();
+    expect(screen.getByTestId("order-cta")).toBeEnabled();
+  });
 
-    await userEvent.click(send);
+  it("открывает детали листом и показывает карточку", async () => {
+    render(<App />);
+    await waitFor(() => expect(listAccounts).toHaveBeenCalled());
+    await userEvent.type(screen.getByLabelText("Количество"), "5");
+    await waitFor(() => expect(postCheck).toHaveBeenCalled(), { timeout: 3000 });
+
+    await userEvent.click(screen.getByRole("button", { name: "Проверка" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: "Последствия заявки" })).toBeInTheDocument();
+    expect(within(dialog).getByText("Исполнение")).toBeInTheDocument();
+  });
+
+  it("отправляет заявку и показывает номер", async () => {
+    render(<App />);
+    await waitFor(() => expect(listAccounts).toHaveBeenCalled());
+    await userEvent.type(screen.getByLabelText("Количество"), "3");
+
+    const cta = screen.getByTestId("order-cta");
+    await waitFor(() => expect(cta).toBeEnabled(), { timeout: 3000 });
+    await userEvent.click(cta);
 
     await waitFor(() => expect(postOrder).toHaveBeenCalledTimes(1));
-    expect(postOrder.mock.calls[0][0].idempotencyKey).toMatch(/[0-9a-z-]{8,}/i);
     expect(await screen.findByText(/ord-1/)).toBeInTheDocument();
-    expect(screen.getByText("принята")).toBeInTheDocument();
-    expect(screen.queryByText("EXECUTION_REPORT_STATUS_NEW")).not.toBeInTheDocument();
   });
 
-  it("marks the card stale when the form changes", async () => {
+  it("степпер меняет количество и пересчитывает заявку", async () => {
     render(<App />);
     await waitFor(() => expect(listAccounts).toHaveBeenCalled());
-    await userEvent.click(screen.getByRole("button", { name: "Проверить" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: /Отправить в песочницу/ })).toBeEnabled());
+    await userEvent.type(screen.getByLabelText("Количество"), "10");
 
-    await userEvent.clear(screen.getByLabelText("Количество лотов"));
-    await userEvent.type(screen.getByLabelText("Количество лотов"), "20");
+    await userEvent.click(screen.getByRole("button", { name: "Больше" }));
 
-    expect(await screen.findByRole("status")).toHaveTextContent("Заявка изменилась после проверки");
-    expect(screen.getByRole("button", { name: /Отправить в песочницу/ })).toBeDisabled();
+    expect(screen.getByLabelText("Количество")).toHaveValue("11");
   });
 });
-
-
-  it("блокирует «Применить», пока идёт пересчёт", async () => {
-    let resolveCheck: ((value: typeof checkFixture) => void) | undefined;
-    postCheck
-      .mockReset()
-      .mockResolvedValueOnce(checkFixture)
-      .mockReturnValueOnce(new Promise((resolve) => {
-        resolveCheck = resolve;
-      }));
-    render(<App />);
-    await waitFor(() => expect(listAccounts).toHaveBeenCalled());
-
-    await userEvent.click(screen.getByRole("button", { name: "Проверить" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Применить" })).toBeEnabled());
-    await userEvent.click(screen.getByRole("button", { name: "Проверить" }));
-
-    expect(screen.getByRole("button", { name: "Применить" })).toBeDisabled();
-    resolveCheck?.(checkFixture);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Применить" })).toBeEnabled());
-  });
