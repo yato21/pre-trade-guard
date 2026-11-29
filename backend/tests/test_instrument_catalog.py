@@ -15,12 +15,20 @@ import pytest
 
 from app.instruments.service import (
     ALLOWED_KINDS,
+    MAX_CARD_CACHE_ENTRIES,
+    MAX_SEARCH_CACHE_ENTRIES,
+    SEARCH_TTL_SECONDS,
     InstrumentCatalog,
     InstrumentNotFound,
     InstrumentNotTradable,
 )
-from app.mcp.budget import InstrumentsBudget, InstrumentsBudgetExhausted
-from app.mcp.client import MCPError, MCPUnavailable, ToolResult
+from app.mcp.budget import CHECK, SEARCH, InstrumentsBudget, InstrumentsBudgetExhausted
+from app.mcp.client import (
+    INSTRUMENT_SERVICE_PREFIXES,
+    MCPError,
+    MCPUnavailable,
+    ToolResult,
+)
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "instruments"
 
@@ -30,24 +38,35 @@ def fixture(name: str) -> Any:
 
 
 class FakeCaller:
-    """Фиктивный MCP: отдаёт записанные ответы и считает вызовы инструментов."""
+    """Фиктивный MCP: отдаёт записанные ответы, считает вызовы и, как клиент, тратит бюджет.
+
+    Списание повторяет `MCPClient`: только методы сервиса инструментов и только до вызова
+    обработчика, поэтому отказ по бюджету виден тесту как отсутствие вызова.
+    """
 
     def __init__(
         self,
         handlers: Mapping[str, Any] | None = None,
         errors: Mapping[str, Exception] | None = None,
+        budget: InstrumentsBudget | None = None,
     ) -> None:
         self.handlers = dict(handlers or {})
         self.errors = dict(errors or {})
+        self.budget = budget
         self.calls: list[tuple[str, dict[str, Any]]] = []
+        self.priorities: list[tuple[str, str]] = []
 
     async def call_tool(
         self,
         name: str,
         arguments: Mapping[str, Any] | None = None,
         ttl_seconds: float | None = None,
+        priority: str = CHECK,
     ) -> ToolResult:
         payload = dict(arguments or {})
+        self.priorities.append((name, priority))
+        if self.budget is not None and name.startswith(INSTRUMENT_SERVICE_PREFIXES):
+            self.budget.spend(priority)
         self.calls.append((name, payload))
         if name in self.errors:
             raise self.errors[name]
@@ -63,13 +82,15 @@ class FakeCaller:
 
 
 def find_handler(arguments: Mapping[str, Any]) -> Any:
-    """Ответ поиска зависит от запрошенного класса: так же, как у настоящего каталога."""
-    kind = arguments.get("instrumentKind")
-    if kind == "INSTRUMENT_TYPE_ETF":
-        return fixture("find-etf.json")
-    if kind == "INSTRUMENT_TYPE_BOND":
-        return fixture("find-bond.json")
-    return fixture("find-share.json")
+    """Ответ поиска: один вызов без instrumentKind отдаёт инструменты всех разрешённых классов."""
+    del arguments
+    return {
+        "instruments": (
+            fixture("find-share.json")["instruments"]
+            + fixture("find-etf.json")["instruments"]
+            + fixture("find-bond.json")["data"]
+        )
+    }
 
 
 def catalog_handlers() -> dict[str, Any]:
@@ -84,7 +105,9 @@ def catalog_handlers() -> dict[str, Any]:
 
 
 def catalog(caller: FakeCaller, budget: InstrumentsBudget | None = None) -> InstrumentCatalog:
-    return InstrumentCatalog(call=caller, budget=budget)
+    shared = budget if budget is not None else InstrumentsBudget()
+    caller.budget = shared
+    return InstrumentCatalog(call=caller)
 
 
 async def test_search_applies_availability_filters() -> None:
@@ -108,15 +131,36 @@ async def test_search_applies_availability_filters() -> None:
 
 
 async def test_search_returns_only_requested_kinds() -> None:
-    """Фильтр kinds ограничивает выдачу и запросы к MCP: лишние классы не запрашиваются."""
+    """Фильтр kinds ограничивает выдачу в коде: лишние классы не попадают в ответ."""
     caller = FakeCaller(catalog_handlers())
     found = await catalog(caller).search("SBER", kinds=("etf",))
 
     assert [item.ticker for item in found] == ["TMOS"]
     assert found[0].kind == "etf"
-    assert [arguments["instrumentKind"] for arguments in caller.arguments_for("invest_find_instrument")] == [
-        "INSTRUMENT_TYPE_ETF"
-    ]
+    assert len(caller.arguments_for("invest_find_instrument")) == 1
+
+
+async def test_search_makes_one_call_without_kind_filter() -> None:
+    """Один вызов поиска вместо трёх: instrumentKind не сужает выдачу, классы фильтруются в коде."""
+    caller = FakeCaller(catalog_handlers())
+    found = await catalog(caller).search("SBER")
+
+    assert caller.names() == ["invest_find_instrument"], "поиск не должен ходить в MCP по классам"
+    arguments = caller.arguments_for("invest_find_instrument")[0]
+    assert "instrumentKind" not in arguments, "класс фильтруется по ответу, а не аргументом"
+    assert [item.ticker for item in found] == ["SBER", "QUAL", "NFL", "TMOS", "SU26238RMFS4"]
+
+
+async def test_search_and_card_spend_the_search_share() -> None:
+    """Каталожный слой помечает свои вызовы приоритетом SEARCH: бюджет списывает клиент."""
+    caller = FakeCaller(catalog_handlers())
+    service = catalog(caller)
+
+    await service.search("SBER")
+    await service.card("uid-sber")
+
+    assert caller.priorities, "вызовы должны доходить до клиента"
+    assert {priority for _, priority in caller.priorities} == {SEARCH}
 
 
 async def test_search_ignores_forbidden_kinds() -> None:
@@ -170,11 +214,7 @@ async def test_repeated_search_does_not_call_mcp_twice() -> None:
 async def test_search_accepts_bare_list_response() -> None:
     """Голый список в ответе (клиент оборачивает массив в data) разбирается так же."""
     caller = FakeCaller(
-        {
-            "invest_find_instrument": lambda arguments: fixture("find-bond.json")["data"]
-            if arguments.get("instrumentKind") == "INSTRUMENT_TYPE_BOND"
-            else {}
-        }
+        {"invest_find_instrument": lambda arguments: fixture("find-bond.json")["data"]}
     )
 
     found = await catalog(caller).search("ОФЗ", kinds=("bond",))
@@ -293,12 +333,92 @@ async def test_exhausted_budget_refuses_search_before_mcp() -> None:
 async def test_search_cached_result_does_not_spend_budget() -> None:
     """Повторный поиск из кэша не занимает бюджет: он не тратит запрос сервиса инструментов."""
     caller = FakeCaller(catalog_handlers())
-    budget = InstrumentsBudget(per_minute=1, search_per_minute=1)
+    budget = InstrumentsBudget(per_minute=2, search_per_minute=1)
     service = catalog(caller, budget)
     await service.search("SBER", kinds=("share",))
 
     assert budget.remaining("search") == 0
     assert await service.search("SBER", kinds=("share",)) != []
+
+
+async def test_search_share_leaves_the_check_reserve() -> None:
+    """30 поисков из 90 оставляют проверке 60 вызовов, а 31-й поиск отклоняется доменной ошибкой."""
+    caller = FakeCaller(catalog_handlers())
+    budget = InstrumentsBudget(per_minute=90, search_per_minute=30)
+    service = catalog(caller, budget)
+
+    for number in range(30):
+        await service.search(f"бумага-{number}")
+
+    assert budget.remaining(CHECK) == 60
+    with pytest.raises(InstrumentsBudgetExhausted) as failure:
+        await service.search("бумага-31")
+    assert failure.value.scope == SEARCH
+    assert budget.remaining(CHECK) == 60, "поиск не вытесняет резерв проверки"
+
+
+async def test_search_cache_is_bounded() -> None:
+    """Кэш поиска ограничен по числу записей: старые ключи вытесняются, а не растут бесконечно."""
+    caller = FakeCaller(catalog_handlers())
+    budget = InstrumentsBudget(per_minute=10_000, search_per_minute=9_000)
+    service = catalog(caller, budget)
+
+    for number in range(MAX_SEARCH_CACHE_ENTRIES + 5):
+        await service.search(f"бумага-{number}")
+
+    assert len(service._searches) == MAX_SEARCH_CACHE_ENTRIES
+    assert "бумага-0|share,etf,bond" not in service._searches, "самая старая запись вытеснена"
+    assert f"бумага-{MAX_SEARCH_CACHE_ENTRIES + 4}|share,etf,bond" in service._searches
+
+
+async def test_card_cache_is_bounded() -> None:
+    """Кэш карточек тоже ограничен: uid — сырой ключ, и без предела он рос бы бесконечно."""
+
+    def card_handler(arguments: Mapping[str, Any]) -> Any:
+        uid = arguments["instrumentId"]
+        return {
+            "instrumentUid": uid,
+            "ticker": uid,
+            "name": uid,
+            "instrumentKind": "INSTRUMENT_TYPE_SHARE",
+            "apiTradeAvailableFlag": True,
+            "tradingStatus": "SECURITY_TRADING_STATUS_NORMAL_TRADING",
+            "lot": 1,
+            "currency": "rub",
+        }
+
+    handler = card_handler
+    caller = FakeCaller(
+        {"invest_get_share": handler, "invest_get_etf": handler, "invest_get_bond": handler}
+    )
+    budget = InstrumentsBudget(per_minute=10_000, search_per_minute=9_000)
+    service = catalog(caller, budget)
+
+    for number in range(MAX_CARD_CACHE_ENTRIES + 3):
+        await service.card(f"uid-{number}")
+
+    assert len(service._cards) == MAX_CARD_CACHE_ENTRIES
+    assert "uid-0" not in service._cards, "самая старая карточка вытеснена"
+    assert f"uid-{MAX_CARD_CACHE_ENTRIES + 2}" in service._cards
+
+
+async def test_expired_search_cache_is_dropped(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Истёкшие записи удаляются при обращении, а не остаются в памяти процесса."""
+    from app.instruments import service as instruments_service
+
+    clock = {"now": 0.0}
+    monkeypatch.setattr(instruments_service, "_now", lambda: clock["now"])
+    caller = FakeCaller(catalog_handlers())
+    service = catalog(caller)
+
+    await service.search("старая")
+    assert "старая|share,etf,bond" in service._searches
+
+    clock["now"] = SEARCH_TTL_SECONDS + 1
+    await service.search("новая")
+
+    assert len(service._searches) == 1, "истёкшая запись удалена"
+    assert "старая|share,etf,bond" not in service._searches
 
 
 def test_allowed_kinds_are_declared_in_catalog_order() -> None:

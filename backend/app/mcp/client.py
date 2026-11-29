@@ -9,7 +9,8 @@
 # START_MODULE_MAP
 #   MCPClient - клиент MCP с одной инициализацией на процесс
 #   call_with_source - вызов инструмента с записью источника
-#   MCPClient.call_tool - вызвать инструмент, вернуть ToolResult и записать источник
+#   MCPClient.call_tool - вызвать инструмент, списав бюджет сервиса инструментов, и записать источник
+#   INSTRUMENT_SERVICE_PREFIXES - методы сервиса инструментов, чьи вызовы тратят бюджет
 #   MCPClient.sources - журнал фактических вызовов tool, at, cached
 #   ToolResult - данные ответа и признак попадания в кэш
 #   TTLCache - кэш в памяти процесса по ключу инструмент плюс аргументы
@@ -43,8 +44,14 @@ from typing import Any, Awaitable, Callable, Mapping
 import httpx
 
 from app.config import Settings
+from app.mcp.budget import CHECK, InstrumentsBudget
 
 PROTOCOL_VERSION = "2024-11-05"
+
+# Префиксы методов сервиса инструментов T-Invest: лимит брокера (100 REST-запросов в минуту)
+# считается суммарно по ним и по всем счетам, поэтому бюджет списывает любой такой вызов,
+# а не только поиск бумаги.
+INSTRUMENT_SERVICE_PREFIXES: tuple[str, ...] = ("invest_get_", "invest_find_", "invest_list_")
 
 # TTL из раздела Thresholds спеки C-001-R2, в секундах.
 TTL_BY_TOOL: dict[str, float] = {
@@ -135,7 +142,8 @@ class TTLCache:
 
 # START_CONTRACT: MCPClient
 #   PURPOSE: Одна сессия MCP на процесс: initialize, tools/call, кэш и журнал источников.
-#   INPUTS: { settings: Settings - токен, адрес, бандл TLS, таймаут; transport: httpx.AsyncBaseTransport | None - подмена транспорта в тестах }
+#   INPUTS: { settings: Settings - токен, адрес, бандл TLS, таймаут; transport: httpx.AsyncBaseTransport | None - подмена транспорта в тестах;
+#             budget: InstrumentsBudget | None - общий счётчик сервиса инструментов, без него счёт не ведётся }
 #   OUTPUTS: { MCPClient - клиент }
 #   SIDE_EFFECTS: [держит httpx.AsyncClient и кэш в памяти, пишет журнал вызовов]
 # END_CONTRACT: MCPClient
@@ -166,12 +174,16 @@ class MCPClient:
         ttl_by_tool: Mapping[str, float] | None = None,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        budget: InstrumentsBudget | None = None,
     ) -> None:
         self._settings = settings
         self._transport = transport
         self._ttl_by_tool = dict(ttl_by_tool or TTL_BY_TOOL)
         self._cache = TTLCache(clock=clock)
         self._sleep = sleep
+        # Без переданного бюджета клиент не считает вызовы: так живут инструменты командной строки
+        # и тесты. В приложении бюджет приходит из app.state и общий с проверкой.
+        self._budget = budget
         self._client: httpx.AsyncClient | None = None
         self._url: str = settings.base_url.rstrip("/")
         self._session_id: str | None = None
@@ -221,16 +233,19 @@ class MCPClient:
             self._client = None
 
     # START_CONTRACT: MCPClient.call_tool
-    #   PURPOSE: Вызвать инструмент по имени; попадание в кэш не ходит в сеть, каждый фактический вызов пишется в sources.
-    #   INPUTS: { name: str - имя инструмента, arguments: dict - аргументы, ttl_seconds: float | None - переопределить TTL }
+    #   PURPOSE: Вызвать инструмент по имени; попадание в кэш не ходит в сеть, каждый фактический вызов пишется в sources,
+    #     а вызов метода сервиса инструментов списывает общий бюджет до сети.
+    #   INPUTS: { name: str - имя инструмента, arguments: dict - аргументы, ttl_seconds: float | None - переопределить TTL,
+    #             priority: str - "check" (по умолчанию) или "search" }
     #   OUTPUTS: { ToolResult - данные и признак кэша }
-    #   SIDE_EFFECTS: [сетевой вызов MCP, запись в кэш и в журнал источников]
+    #   SIDE_EFFECTS: [сетевой вызов MCP, запись в кэш и в журнал источников, расход бюджета]
     # END_CONTRACT: MCPClient.call_tool
     async def call_tool(
         self,
         name: str,
         arguments: Mapping[str, Any] | None = None,
         ttl_seconds: float | None = None,
+        priority: str = CHECK,
     ) -> ToolResult:
         payload = dict(arguments or {})
         key = self._cache_key(name, payload)
@@ -241,11 +256,19 @@ class MCPClient:
             record = self._record(name, cached=True)
             return ToolResult(tool=name, data=cached, cached=True, at=record["at"])
 
+        # Кэш не ходит в брокера, поэтому и бюджет не тратит: платим только за фактический вызов.
+        self._spend_budget(name, priority)
         await self.ensure_initialized()
         data = await self._request("tools/call", {"name": name, "arguments": payload}, tool=name)
         self._cache.put(key, data)
         record = self._record(name, cached=False)
         return ToolResult(tool=name, data=data, cached=False, at=record["at"])
+
+    def _spend_budget(self, name: str, priority: str) -> None:
+        """Списать вызов метода сервиса инструментов из общего бюджета до обращения к сети."""
+        if self._budget is None or not name.startswith(INSTRUMENT_SERVICE_PREFIXES):
+            return
+        self._budget.spend(priority)
 
     # START_CONTRACT: MCPClient.ensure_initialized
     #   PURPOSE: Один initialize на процесс плюс notifications/initialized.

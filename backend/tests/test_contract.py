@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 from decimal import Decimal
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 from pydantic import ValidationError
@@ -261,8 +261,7 @@ def test_error_codes_match_schema_enum() -> None:
     from app.api.schemas import ErrorCode
     from app.service.errors import STATUS_BY_CODE
 
-    from typing import get_args
-
+    
     declared = set(get_args(ErrorCode))
     in_schema = set(load("check.schema.json")["$defs"]["ErrorCode"]["enum"])
 
@@ -303,6 +302,7 @@ async def test_instruments_responses_from_service_match_schema() -> None:
     """Схема проверяет реальные ответы сервиса, собранные из записанных ответов MCP."""
     from app.api.routes import instrument_card_payload, instrument_summary_payload
     from app.instruments.service import InstrumentCatalog
+    from app.mcp.budget import InstrumentsBudget
     from test_instrument_catalog import FakeCaller, catalog_handlers
 
     service = InstrumentCatalog(call=FakeCaller(catalog_handlers()))
@@ -345,3 +345,31 @@ def test_instruments_error_codes_are_in_schema() -> None:
 
     assert own <= codes, f"в схеме каталога нет кодов: {sorted(own - codes)}"
     assert shared <= codes, f"в схеме каталога нет общих кодов: {sorted(shared - codes)}"
+
+def test_instruments_examples_match_schema() -> None:
+    """Примеры ответов каталога проходят схему каталога — как принято для остальных контрактов."""
+    schema = load("instruments.schema.json")
+
+    assert_valid(load("examples/instruments-response.json"), schema)
+    assert_valid(load("examples/instrument-card-response.json"), schema)
+
+
+def test_error_codes_agree_everywhere() -> None:
+    """Коды ошибок совпадают в трёх местах: контракт проверки, контракт каталога и модель API.
+
+    Иначе клиент, собранный по одному контракту, не разберёт ошибку другого: одинаковый конверт
+    описан дважды, и расхождение между ними не ловил ни один тест.
+    """
+    from app.api.schemas import ErrorCode
+
+    check_codes = set(load("check.schema.json")["$defs"]["ErrorCode"]["enum"])
+    instruments_codes = set(load("instruments.schema.json")["$defs"]["ErrorCode"]["enum"])
+    model_codes = set(get_args(ErrorCode))
+
+    assert instruments_codes <= check_codes, (
+        f"в контракте проверки нет кодов каталога: {sorted(instruments_codes - check_codes)}"
+    )
+    assert model_codes == check_codes, (
+        f"модель и контракт расходятся: модель {sorted(model_codes - check_codes)}, "
+        f"контракт {sorted(check_codes - model_codes)}"
+    )

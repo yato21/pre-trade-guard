@@ -15,7 +15,7 @@ from httpx import ASGITransport, AsyncClient
 from app.api.contract_schema import load_schema, validate
 from app.instruments.service import InstrumentCatalog
 from app.main import create_app
-from app.mcp.budget import InstrumentsBudget
+from app.mcp.budget import InstrumentsBudget, InstrumentsBudgetExhausted
 from app.mcp.client import MCPError, MCPUnavailable
 from test_instrument_catalog import FakeCaller, catalog_handlers, fixture
 
@@ -25,7 +25,9 @@ SCHEMA = load_schema("instruments.schema.json")
 def build_app(caller: FakeCaller, budget: InstrumentsBudget | None = None) -> Any:
     """Приложение с подставленным каталогом: ручки проверяются без сети и без токена."""
     app = create_app()
-    app.state.instrument_catalog = InstrumentCatalog(call=caller, budget=budget)
+    shared = budget if budget is not None else InstrumentsBudget()
+    caller.budget = shared
+    app.state.instrument_catalog = InstrumentCatalog(call=caller)
     return app
 
 
@@ -33,6 +35,12 @@ async def get(app: Any, path: str) -> Any:
     transport = ASGITransport(app=app, raise_app_exceptions=False)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         return await client.get(path)
+
+
+async def post(app: Any, path: str, body: dict[str, Any]) -> Any:
+    transport = ASGITransport(app=app, raise_app_exceptions=False)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        return await client.post(path, json=body)
 
 
 def assert_contract(payload: dict[str, Any]) -> None:
@@ -109,6 +117,27 @@ async def test_unknown_kind_is_invalid_request() -> None:
     payload = response.json()
     assert payload["error"]["code"] == "INVALID_REQUEST"
     assert_contract(payload)
+
+
+async def test_query_longer_than_limit_is_invalid_request() -> None:
+    """Длина строки поиска ограничена: она же ключ кэша, поэтому 65 символов — 422."""
+    response = await get(
+        build_app(FakeCaller(catalog_handlers())), "/v1/instruments?query=" + "A" * 65
+    )
+
+    assert response.status_code == 422
+    payload = response.json()
+    assert payload["error"]["code"] == "INVALID_REQUEST"
+    assert_contract(payload)
+
+
+async def test_query_at_the_limit_still_searches() -> None:
+    response = await get(
+        build_app(FakeCaller(catalog_handlers())), "/v1/instruments?query=" + "A" * 64
+    )
+
+    assert response.status_code == 200
+    assert_contract(response.json())
 
 
 async def test_card_returns_contract_instrument() -> None:
@@ -197,3 +226,58 @@ def test_catalog_and_budget_come_from_settings() -> None:
     assert catalog is app.state.instrument_catalog
     assert app.state.instruments_budget.remaining() == 7
     assert app.state.instruments_budget.remaining("search") == 3
+
+
+def test_check_client_owns_the_only_budget() -> None:
+    """Один владелец: бюджет живёт в клиенте MCP, каталог его не заводит и не хранит.
+
+    Списывает только клиент, поэтому каталогу счётчик не нужен: он лишь помечает свои вызовы
+    приоритетом поиска. Второго счётчика быть не должно — иначе лимит брокера считается дважды.
+    """
+    from app.api.routes import instrument_catalog, instruments_budget
+    from app.config import Settings
+
+    app = create_app(
+        Settings(
+            token="test-token",
+            cors_origins=(),
+            instruments_per_minute=8,
+            instruments_search_per_minute=2,
+        )
+    )
+    budget = instruments_budget(app)
+    catalog = instrument_catalog(app)
+    client = app.state.resolve_client()
+
+    assert client._budget is budget, "проверка и поиск делят один лимит"
+    assert not hasattr(catalog, "_budget"), "каталог не заводит второй счётчик"
+
+
+class BudgetExhaustedClient:
+    """Клиент проверки, у которого бюджет сервиса инструментов уже исчерпан."""
+
+    async def call_tool(
+        self,
+        name: str,
+        arguments: Any = None,
+        ttl_seconds: float | None = None,
+        priority: str = "check",
+    ) -> Any:
+        raise InstrumentsBudgetExhausted(7.0, "check")
+
+
+async def test_check_budget_exhaustion_returns_contract_429() -> None:
+    """Проверка тоже платит из бюджета: её отказ — наш 429 с Retry-After, а не 500."""
+    from app.service.check_service import CheckService
+
+    app = create_app()
+    app.state.check_service = CheckService(client=BudgetExhaustedClient(), clock=lambda: 0.0)
+
+    from test_api import request_body
+
+    response = await post(app, "/v1/check", request_body())
+
+    assert response.status_code == 429
+    payload = response.json()
+    assert payload["error"]["code"] == "INSTRUMENTS_BUDGET_EXHAUSTED"
+    assert response.headers["Retry-After"] == "7"

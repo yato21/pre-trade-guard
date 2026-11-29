@@ -27,6 +27,7 @@
 #   INSTRUMENT_KINDS - классы каталога, которые принимает ручка
 #   DEFAULT_INSTRUMENTS_LIMIT - предел выдачи списка по умолчанию
 #   MAX_INSTRUMENTS_LIMIT - максимальный предел выдачи списка
+#   MAX_INSTRUMENTS_QUERY_LENGTH - предел длины строки поиска: длиннее — 422 INVALID_REQUEST
 #   validate_instruments_response - проверить ответ каталога схемой
 #   instrument_summary_payload - строка каталога в JSON контракта
 #   instrument_card_payload - карточка инструмента в JSON контракта
@@ -474,6 +475,10 @@ INSTRUMENTS_SCHEMA = "instruments.schema.json"
 INSTRUMENT_KINDS = ("share", "etf", "bond")
 DEFAULT_INSTRUMENTS_LIMIT = 20
 MAX_INSTRUMENTS_LIMIT = 50
+# Строка поиска — это ещё и ключ кэша каталога (`_searches`), поэтому её длина ограничена:
+# тикер или имя бумаги много короче 64 символов, а неограниченный ключ даёт неограниченный рост
+# памяти на публичном адресе. Всё длиннее — 422 INVALID_REQUEST нашим конвертом ошибок.
+MAX_INSTRUMENTS_QUERY_LENGTH = 64
 
 
 # START_CONTRACT: validate_instruments_response
@@ -564,7 +569,7 @@ def instrument_catalog(app: Any) -> InstrumentCatalog:
     cached = getattr(app.state, "instrument_catalog", None)
     if cached is not None:
         return cached
-    catalog = InstrumentCatalog(call=app.state.resolve_client(), budget=instruments_budget(app))
+    catalog = InstrumentCatalog(call=app.state.resolve_client())
     app.state.instrument_catalog = catalog
     return catalog
 
@@ -600,7 +605,7 @@ def instruments_error(error: Exception) -> ApiError:
 @router.get("/instruments")
 async def list_instruments(
     http_request: Request,
-    query: str = "",
+    query: str = Query(default="", max_length=MAX_INSTRUMENTS_QUERY_LENGTH),
     kinds: list[Literal["share", "etf", "bond"]] | None = Query(default=None),
     limit: int = Query(default=DEFAULT_INSTRUMENTS_LIMIT, ge=1, le=MAX_INSTRUMENTS_LIMIT),
 ) -> dict[str, Any]:

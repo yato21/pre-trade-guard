@@ -222,10 +222,10 @@ class Settings:
         search_per_minute = _positive_int(
             source, "TINVEST_INSTRUMENTS_SEARCH_PER_MINUTE", DEFAULT_SEARCH_PER_MINUTE
         )
-        if search_per_minute > per_minute:
+        if search_per_minute >= per_minute:
             raise ConfigError(
-                "TINVEST_INSTRUMENTS_SEARCH_PER_MINUTE не может быть больше TINVEST_INSTRUMENTS_PER_MINUTE: "
-                "поиск бумаги не должен занимать бюджет проверки целиком"
+                "TINVEST_INSTRUMENTS_SEARCH_PER_MINUTE должен быть строго меньше "
+                "TINVEST_INSTRUMENTS_PER_MINUTE: иначе поиск занимает бюджет проверки целиком"
             )
         return cls(
             token=token,

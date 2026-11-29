@@ -9,12 +9,14 @@
 #
 # START_MODULE_MAP
 #   ALLOWED_KINDS - разрешённые классы каталога: акции, фонды, облигации
-#   KIND_TO_INSTRUMENT_TYPE - класс каталога в значение instrumentKind для MCP
 #   INSTRUMENT_TYPE_TO_KIND - значение instrumentKind в класс каталога
 #   KIND_TO_TOOL - класс каталога в инструмент карточки
 #   SEARCH_TTL_SECONDS - время жизни кэша поиска и избранного в секундах
 #   FAVORITES_TTL_SECONDS - время жизни кэша избранного в секундах
 #   CARD_TTL_SECONDS - время жизни кэша карточки в секундах
+#   MAX_SEARCH_CACHE_ENTRIES - предел числа записей кэша поиска
+#   MAX_CARD_CACHE_ENTRIES - предел числа записей кэша карточек
+#   MAX_KIND_CACHE_ENTRIES - предел числа записей памяти о классах инструментов
 #   SEARCH_VIEW - набор полей ответа поиска: идентификаторы, статика и флаги торговли
 #   CARD_VIEW - набор полей ответа карточки: идентификаторы, статика, флаги торговли, рыночные данные
 #   CARD_TOOLS - порядок инструментов карточки, когда класс инструмента ещё неизвестен
@@ -46,17 +48,14 @@ import time
 from dataclasses import dataclass
 from typing import Any, Mapping, Protocol, Sequence
 
-from app.mcp.budget import SEARCH, InstrumentsBudget
+from app.mcp.budget import CHECK, SEARCH
 from app.mcp.client import MCPError, MCPTimeout, MCPUnavailable, ToolResult
 
 ALLOWED_KINDS: tuple[str, ...] = ("share", "etf", "bond")
-KIND_TO_INSTRUMENT_TYPE: dict[str, str] = {
-    "share": "INSTRUMENT_TYPE_SHARE",
-    "etf": "INSTRUMENT_TYPE_ETF",
-    "bond": "INSTRUMENT_TYPE_BOND",
-}
 INSTRUMENT_TYPE_TO_KIND: dict[str, str] = {
-    value: key for key, value in KIND_TO_INSTRUMENT_TYPE.items()
+    "INSTRUMENT_TYPE_SHARE": "share",
+    "INSTRUMENT_TYPE_ETF": "etf",
+    "INSTRUMENT_TYPE_BOND": "bond",
 }
 KIND_TO_TOOL: dict[str, str] = {
     "share": "invest_get_share",
@@ -67,6 +66,12 @@ KIND_TO_TOOL: dict[str, str] = {
 SEARCH_TTL_SECONDS = 600.0
 FAVORITES_TTL_SECONDS = 300.0
 CARD_TTL_SECONDS = 3600.0
+
+# Ключи кэшей — сырые строка запроса и uid инструмента, поэтому у каждого кэша есть предел
+# записей: истёкшие удаляются при обращении, самые старые вытесняются первыми.
+MAX_SEARCH_CACHE_ENTRIES = 128
+MAX_CARD_CACHE_ENTRIES = 256
+MAX_KIND_CACHE_ENTRIES = 512
 
 # Без responseView MCP отдаёт только имя и uid: он режет ответ до BASE.
 SEARCH_VIEW = ["BASE", "IDENTIFIERS", "STATIC_DATA", "TRADING_FLAGS"]
@@ -80,7 +85,7 @@ CARD_TOOLS: tuple[str, ...] = ("invest_get_share", "invest_get_etf", "invest_get
 # START_CONTRACT: Caller
 #   PURPOSE: Описать минимум клиента MCP, который нужен каталогу: вызов инструмента по имени.
 #   INPUTS: { name: str - имя инструмента, arguments: Mapping | None - аргументы,
-#             ttl_seconds: float | None - время жизни кэша ответа }
+#             ttl_seconds: float | None - время жизни кэша ответа, priority: str - доля бюджета }
 #   OUTPUTS: { ToolResult - данные ответа и признак кэша }
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: Caller
@@ -90,6 +95,7 @@ class Caller(Protocol):
         name: str,
         arguments: Mapping[str, Any] | None = None,
         ttl_seconds: float | None = None,
+        priority: str = CHECK,
     ) -> ToolResult: ...
 
 
@@ -132,6 +138,16 @@ class InstrumentNotFound(LookupError):
 
 class InstrumentNotTradable(RuntimeError):
     """Инструмент найден, но торги через API по нему недоступны."""
+
+
+# START_CONTRACT: _now
+#   PURPOSE: Одно монотонное время для всех кэшей каталога: тесты двигают его и проверяют истечение.
+#   INPUTS: {}
+#   OUTPUTS: { float - монотонные секунды }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: _now
+def _now() -> float:
+    return time.monotonic()
 
 
 # START_CONTRACT: _pick
@@ -292,29 +308,28 @@ def _wanted_kinds(kinds: Sequence[str]) -> tuple[str, ...]:
 
 # START_CONTRACT: InstrumentCatalog
 #   PURPOSE: Дать HTTP-слою поиск, избранное и карточку, не выпуская наружу форму ответов MCP.
-#   INPUTS: { call: Caller - вызывающий MCP, budget: InstrumentsBudget | None - бюджет сервиса инструментов }
+#   INPUTS: { call: Caller - вызывающий MCP (бюджет сервиса живёт в клиенте: он один списывает) }
 #   OUTPUTS: { InstrumentCatalog - каталог }
-#   SIDE_EFFECTS: [держит кэш поиска, избранного и карточек в памяти процесса, расходует бюджет]
+#   SIDE_EFFECTS: [держит кэш поиска, избранного и карточек в памяти процесса]
 # END_CONTRACT: InstrumentCatalog
 class InstrumentCatalog:
-    def __init__(self, call: Caller, budget: InstrumentsBudget | None = None) -> None:
+    def __init__(self, call: Caller) -> None:
         self._call = call
-        # Без переданного бюджета каталог заводит свой: лимит сервиса инструментов общий,
-        # и поиск не должен уходить в брокера без счётчика.
-        self._budget = budget if budget is not None else InstrumentsBudget()
+        # Счётчик — не наш: каталог только помечает вызовы приоритетом SEARCH, а списывает их
+        # MCPClient. Параметр обязателен, чтобы рядом молча не завёлся второй владелец бюджета.
         self._searches: dict[str, tuple[float, list[InstrumentSummary]]] = {}
         self._favorites: tuple[float, list[InstrumentSummary]] | None = None
         self._cards: dict[str, tuple[float, InstrumentCard]] = {}
         # Класс, уже известный по поиску или карточке: он выбирает инструмент карточки без промахов.
-        self._kinds: dict[str, str] = {}
+        self._kinds: dict[str, tuple[float, str]] = {}
 
     # START_CONTRACT: InstrumentCatalog.search
-    #   PURPOSE: Найти доступные бумаги по запросу: отдельный вызов на класс, фильтры доступности,
-    #     лотность только из уже полученной карточки.
+    #   PURPOSE: Найти доступные бумаги одним вызовом поиска: фильтры классов, доступности и лотность
+    #     из уже полученной карточки.
     #   INPUTS: { query: str - свободный запрос, kinds: Sequence[str] - классы,
     #             limit: int - предел выдачи }
     #   OUTPUTS: { list[InstrumentSummary] - найденные бумаги }
-    #   SIDE_EFFECTS: [вызовы MCP, расход бюджета, запись в кэш]
+    #   SIDE_EFFECTS: [вызов MCP, расход бюджета, запись в кэш]
     # END_CONTRACT: InstrumentCatalog.search
     async def search(
         self,
@@ -331,26 +346,27 @@ class InstrumentCatalog:
         if cached is not None:
             return cached[:limit]
 
+        # Один вызов без instrumentKind: брокер не сужает выдачу по классу, а лишние вызовы тратят
+        # общий бюджет поиска. Классы фильтруются ниже, по полю instrumentKind ответа.
+        payload = await self._request(
+            "invest_find_instrument",
+            {
+                "query": text,
+                "apiTradeAvailableFlag": True,
+                "responseView": SEARCH_VIEW,
+            },
+            SEARCH_TTL_SECONDS,
+        )
+
         found: list[InstrumentSummary] = []
         seen: set[str] = set()
-        for kind in wanted:
-            payload = await self._request(
-                "invest_find_instrument",
-                {
-                    "query": text,
-                    "apiTradeAvailableFlag": True,
-                    "instrumentKind": KIND_TO_INSTRUMENT_TYPE[kind],
-                    "responseView": SEARCH_VIEW,
-                },
-                SEARCH_TTL_SECONDS,
-            )
-            for raw in _instruments(payload):
-                summary = self._summary(raw, default_kind=kind)
-                if summary is None or summary.instrument_uid in seen:
-                    continue
-                seen.add(summary.instrument_uid)
-                found.append(summary)
-        self._searches[key] = (time.monotonic(), found)
+        for raw in _instruments(payload):
+            summary = self._summary(raw)
+            if summary is None or summary.kind not in wanted or summary.instrument_uid in seen:
+                continue
+            seen.add(summary.instrument_uid)
+            found.append(summary)
+        self._cache_put(self._searches, key, found, SEARCH_TTL_SECONDS, MAX_SEARCH_CACHE_ENTRIES)
         return found[:limit]
 
     # START_CONTRACT: InstrumentCatalog.favorites
@@ -364,7 +380,7 @@ class InstrumentCatalog:
             return []
         if self._favorites is not None:
             stored_at, items = self._favorites
-            if time.monotonic() - stored_at < FAVORITES_TTL_SECONDS:
+            if _now() - stored_at < FAVORITES_TTL_SECONDS:
                 return items[:limit]
         payload = await self._request("invest_get_favorite_instruments", {}, FAVORITES_TTL_SECONDS)
         found: list[InstrumentSummary] = []
@@ -375,7 +391,7 @@ class InstrumentCatalog:
                 continue
             seen.add(summary.instrument_uid)
             found.append(summary)
-        self._favorites = (time.monotonic(), found)
+        self._favorites = (_now(), found)
         return found[:limit]
 
     # START_CONTRACT: InstrumentCatalog.card
@@ -413,8 +429,8 @@ class InstrumentCatalog:
             card = await self._card_from_payload(payload, key, tool)
             if card is None:
                 continue
-            self._cards[key] = (time.monotonic(), card)
-            self._kinds[key] = card.kind
+            self._cache_put(self._cards, key, card, CARD_TTL_SECONDS, MAX_CARD_CACHE_ENTRIES)
+            self._cache_put(self._kinds, key, card.kind, CARD_TTL_SECONDS, MAX_KIND_CACHE_ENTRIES)
             return card
         raise InstrumentNotFound(f"Инструмент {key} не найден в каталоге T-Invest.")
 
@@ -480,35 +496,31 @@ class InstrumentCatalog:
         return _trading_status(payload)
 
     # START_CONTRACT: InstrumentCatalog._request
-    #   PURPOSE: Вызвать сервис инструментов, заняв долю поиска в общем бюджете.
+    #   PURPOSE: Вызвать сервис инструментов с приоритетом поиска: списание бюджета делает клиент.
     #   INPUTS: { name: str - имя инструмента, arguments: Mapping - аргументы, ttl_seconds: float - TTL }
     #   OUTPUTS: { dict - разобранный ответ }
-    #   SIDE_EFFECTS: [расход бюджета, сетевой вызов MCP, запись в TTL-кэш клиента]
+    #   SIDE_EFFECTS: [сетевой вызов MCP, расход бюджета в клиенте, запись в TTL-кэш клиента]
     # END_CONTRACT: InstrumentCatalog._request
     async def _request(
         self, name: str, arguments: Mapping[str, Any], ttl_seconds: float | None
     ) -> dict[str, Any]:
-        self._budget.spend(SEARCH)
-        result = await self._call.call_tool(name, dict(arguments), ttl_seconds=ttl_seconds)
+        result = await self._call.call_tool(
+            name, dict(arguments), ttl_seconds=ttl_seconds, priority=SEARCH
+        )
         return result.data if isinstance(result.data, dict) else {"data": result.data}
 
     # START_CONTRACT: InstrumentCatalog._summary
     #   PURPOSE: Собрать строку каталога и отбросить недоступное, заблокированное и чужие классы.
-    #   INPUTS: { raw: Mapping - инструмент из ответа MCP, default_kind: str | None - класс запроса }
+    #   INPUTS: { raw: Mapping - инструмент из ответа MCP }
     #   OUTPUTS: { InstrumentSummary | None - строка или None, если бумага не подходит }
     #   SIDE_EFFECTS: [запоминает класс инструмента для выбора инструмента карточки]
     # END_CONTRACT: InstrumentCatalog._summary
-    def _summary(
-        self, raw: Mapping[str, Any], default_kind: str | None = None
-    ) -> InstrumentSummary | None:
+    def _summary(self, raw: Mapping[str, Any]) -> InstrumentSummary | None:
         if _blocked(raw) or not _api_trade_available(raw):
             return None
-        declared = _kind(raw)
-        if declared == "":
-            # Класс назван, но он вне C-024: опционы, фьючерсы и валюты каталог не отдаёт.
-            return None
-        kind = declared or default_kind
+        kind = _kind(raw)
         if kind not in ALLOWED_KINDS:
+            # Класс не назван или назван вне C-024: опционы, фьючерсы и валюты каталог не отдаёт.
             return None
         uid = _uid(raw)
         if not uid:
@@ -516,7 +528,7 @@ class InstrumentCatalog:
         card = self._cached_card(uid)
         ticker = _ticker(raw)
         currency = _currency_text(_pick(raw, "currency", "priceCurrency", "price_currency"))
-        self._kinds[uid] = kind
+        self._cache_put(self._kinds, uid, kind, CARD_TTL_SECONDS, MAX_KIND_CACHE_ENTRIES)
         return InstrumentSummary(
             ticker=ticker,
             class_code=_class_code(raw),
@@ -532,7 +544,8 @@ class InstrumentCatalog:
 
     def _card_order(self, uid: str) -> tuple[str, ...]:
         """Инструмент карточки по известному классу первым, остальные — запасные."""
-        known = KIND_TO_TOOL.get(self._kinds.get(uid, ""))
+        known_kind = self._cache_get(self._kinds, uid, CARD_TTL_SECONDS)
+        known = KIND_TO_TOOL.get(known_kind or "")
         if known is None:
             return CARD_TOOLS
         return (known,) + tuple(tool for tool in CARD_TOOLS if tool != known)
@@ -548,9 +561,28 @@ class InstrumentCatalog:
         if entry is None:
             return None
         stored_at, value = entry
-        if time.monotonic() - stored_at >= ttl_seconds:
+        if _now() - stored_at >= ttl_seconds:
+            # Истёкшую запись не держим: иначе кэш растёт вместе с числом уникальных ключей.
+            store.pop(key, None)
             return None
         return value
+
+    @staticmethod
+    def _cache_put(
+        store: dict[str, tuple[float, Any]],
+        key: str,
+        value: Any,
+        ttl_seconds: float,
+        limit: int,
+    ) -> None:
+        """Записать значение, вычистив истёкшее и вытеснив самую старую запись при пределе."""
+        now = _now()
+        for expired in [item for item, (stored_at, _) in store.items() if now - stored_at >= ttl_seconds]:
+            store.pop(expired, None)
+        if key not in store and len(store) >= limit:
+            oldest = min(store, key=lambda item: store[item][0])
+            store.pop(oldest, None)
+        store[key] = (now, value)
 
 
 def _kind_of_tool(tool: str) -> str:

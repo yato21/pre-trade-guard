@@ -48,6 +48,7 @@ def test_search_spends_its_share_only() -> None:
     assert 1 <= error.value.retry_after <= int(WINDOW_SECONDS)
 
     # Проверке по-прежнему есть куда потратить бюджет: поиск не занимает окно целиком.
+    assert budget.remaining(CHECK) == 3
     for _ in range(3):
         budget.spend(CHECK)
     assert budget.remaining(CHECK) == 0
@@ -63,22 +64,36 @@ def test_check_is_not_refused_while_search_share_left() -> None:
     assert error.value.scope == CHECK
 
 
-def test_search_cannot_eat_the_whole_window() -> None:
-    """Даже если доля поиска формально больше остатка, он не выходит за общий предел."""
-    budget = InstrumentsBudget(per_minute=3, search_per_minute=3)
-    budget.spend(SEARCH)
-    budget.spend(SEARCH)
-    budget.spend(SEARCH)
-    with pytest.raises(InstrumentsBudgetExhausted):
+def test_search_never_takes_the_check_reserve() -> None:
+    """Доля поиска строго меньше окна: 30 поисков из 90 оставляют проверке 60 запросов."""
+    budget = InstrumentsBudget(per_minute=90, search_per_minute=30)
+    for _ in range(30):
         budget.spend(SEARCH)
-    # проверке места не осталось только потому, что она сама не потратила ни одного запроса
+
+    assert budget.remaining(CHECK) == 60
+
+    with pytest.raises(InstrumentsBudgetExhausted) as error:
+        budget.spend(SEARCH)
+    assert error.value.scope == SEARCH
+    assert budget.remaining(CHECK) == 60, "поиск не может вытеснить резерв проверки"
+
+    for _ in range(60):
+        budget.spend(CHECK)
     assert budget.remaining(CHECK) == 0
+
+
+def test_search_share_must_be_strictly_less_than_window() -> None:
+    """Конфиг `search == total` запрещён: он оставляет проверку без резерва."""
+    with pytest.raises(ValueError):
+        InstrumentsBudget(per_minute=3, search_per_minute=3)
+
+    with pytest.raises(ValueError):
+        InstrumentsBudget(per_minute=3, search_per_minute=4)
 
 
 def test_window_frees_budget_after_a_minute() -> None:
     clock = Clock()
-    budget = InstrumentsBudget(per_minute=2, search_per_minute=2, clock=clock)
-    budget.spend(SEARCH)
+    budget = InstrumentsBudget(per_minute=2, search_per_minute=1, clock=clock)
     budget.spend(SEARCH)
     with pytest.raises(InstrumentsBudgetExhausted):
         budget.spend(SEARCH)
@@ -88,13 +103,13 @@ def test_window_frees_budget_after_a_minute() -> None:
         budget.spend(SEARCH)
 
     clock.advance(1)
-    budget.spend(SEARCH)  # окно сдвинулось, бюджет снова доступен
-    assert budget.remaining(SEARCH) == 1
+    budget.spend(SEARCH)  # окно сдвинулось, доля поиска снова доступна
+    assert budget.remaining(SEARCH) == 0
 
 
 def test_retry_after_follows_the_window() -> None:
     clock = Clock()
-    budget = InstrumentsBudget(per_minute=1, search_per_minute=1, clock=clock)
+    budget = InstrumentsBudget(per_minute=2, search_per_minute=1, clock=clock)
     budget.spend(SEARCH)
     clock.advance(50)
     with pytest.raises(InstrumentsBudgetExhausted) as error:
@@ -108,6 +123,8 @@ def test_invalid_settings_are_rejected() -> None:
         InstrumentsBudget(per_minute=0)
     with pytest.raises(ValueError):
         InstrumentsBudget(per_minute=5, search_per_minute=6)
+    with pytest.raises(ValueError):
+        InstrumentsBudget(per_minute=5, search_per_minute=5)
 
 
 def test_unknown_priority_is_treated_as_check() -> None:

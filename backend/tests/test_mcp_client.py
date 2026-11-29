@@ -12,6 +12,7 @@ import httpx
 import pytest
 
 from app.config import Settings
+from app.mcp.budget import CHECK, SEARCH, InstrumentsBudget, InstrumentsBudgetExhausted
 from app.mcp.client import MCPClient, MCPError, MCPThrottled, MCPTimeout, MCPUnavailable
 
 Handler = Callable[[httpx.Request], Awaitable[httpx.Response]]
@@ -49,7 +50,12 @@ class Recorder:
         return [entry.get("method", "") for entry in self.requests]
 
 
-def make_client(transport: Handler, *, ttl: dict[str, float] | None = None) -> tuple[MCPClient, Recorder]:
+def make_client(
+    transport: Handler,
+    *,
+    ttl: dict[str, float] | None = None,
+    budget: InstrumentsBudget | None = None,
+) -> tuple[MCPClient, Recorder]:
     recorder = Recorder(transport)
     settings = Settings(
         token="secret-token",
@@ -61,6 +67,7 @@ def make_client(transport: Handler, *, ttl: dict[str, float] | None = None) -> t
         transport=httpx.MockTransport(recorder),
         ttl_by_tool=ttl,
         sleep=lambda _seconds: asyncio.sleep(0),
+        budget=budget,
     )
     return client, recorder
 
@@ -133,6 +140,68 @@ async def test_cache_key_includes_arguments() -> None:
     await client.call_tool("invest_get_orderbook", {"depth": 20})
 
     assert recorder.methods().count("tools/call") == 2
+
+
+async def test_check_calls_spend_the_instruments_budget() -> None:
+    """Проверка расходует тот же лимит: после per_minute вызовов инструментов сервиса отказ."""
+    budget = InstrumentsBudget(per_minute=3, search_per_minute=1)
+    client, _ = make_client(default_handler, budget=budget)
+
+    for depth in (1, 2, 3):
+        await client.call_tool("invest_get_orderbook", {"depth": depth}, priority=CHECK)
+
+    assert budget.remaining(CHECK) == 0
+    with pytest.raises(InstrumentsBudgetExhausted) as error:
+        await client.call_tool("invest_get_orderbook", {"depth": 4}, priority=CHECK)
+    assert error.value.scope == CHECK
+
+
+async def test_search_priority_leaves_the_check_reserve() -> None:
+    """Поиск тратит только свою долю, и после её исчерпания проверка продолжает проходить."""
+    budget = InstrumentsBudget(per_minute=90, search_per_minute=1)
+    client, _ = make_client(default_handler, budget=budget)
+
+    await client.call_tool("invest_find_instrument", {"query": "SBER"}, priority=SEARCH)
+
+    assert budget.remaining(CHECK) == 89
+    assert budget.remaining(SEARCH) == 0
+    with pytest.raises(InstrumentsBudgetExhausted) as error:
+        await client.call_tool("invest_find_instrument", {"query": "GAZP"}, priority=SEARCH)
+    assert error.value.scope == SEARCH
+
+    await client.call_tool("invest_get_orderbook", {"depth": 1}, priority=CHECK)
+
+
+async def test_cached_instrument_call_does_not_spend_budget() -> None:
+    """Попадание в TTL-кэш не ходит в брокера и не занимает бюджет."""
+    budget = InstrumentsBudget(per_minute=2, search_per_minute=1)
+    client, _ = make_client(default_handler, ttl={"invest_get_share": 60.0}, budget=budget)
+
+    await client.call_tool("invest_get_share", {"ticker": "SBER"})
+    await client.call_tool("invest_get_share", {"ticker": "SBER"})
+
+    assert budget.remaining(CHECK) == 1
+
+
+async def test_non_instrument_tool_does_not_spend_budget() -> None:
+    """Вызовы вне сервиса инструментов (например, отправка заявки) бюджет не занимают."""
+    budget = InstrumentsBudget(per_minute=1, search_per_minute=0)
+    client, _ = make_client(default_handler, budget=budget)
+
+    await client.call_tool("invest_create_order", {"orderId": 1})
+    await client.call_tool("invest_create_order", {"orderId": 2})
+
+    assert budget.remaining(CHECK) == 1
+
+
+async def test_client_without_budget_counts_nothing() -> None:
+    """Без переданного бюджета клиент работает как раньше: счётчик не подключён."""
+    client, recorder = make_client(default_handler)
+
+    for depth in range(1, 6):
+        await client.call_tool("invest_get_orderbook", {"depth": depth})
+
+    assert recorder.methods().count("tools/call") == 5
 
 
 async def test_timeout_raises_mcp_timeout_without_token() -> None:
