@@ -108,7 +108,7 @@ jobs:
         run: python3 scripts/check_no_advice.py
 
       # Правило ADR-0027: утилита с произвольным значением — только вместе с токеном.
-      - name: Tailwind: только токены вместо произвольных значений
+      - name: "Tailwind: только токены вместо произвольных значений"
         run: python3 scripts/check_tailwind_tokens.py
 
       - uses: oven-sh/setup-bun@v2
