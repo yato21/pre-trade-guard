@@ -8,14 +8,14 @@ export interface MetricRowProps {
 
 export default function MetricRow({ label, value, unit }: MetricRowProps): ReactElement {
   return (
-    <div className="check-card__row">
+    <div className="hint-card__row">
       <dt>{label}</dt>
       <dd>
-        <span className="check-card__value num">{value}</span>
+        <span className="hint-card__value num">{value}</span>
         {unit ? (
           <>
             {" "}
-            <span className="check-card__unit">{unit}</span>
+            <span className="hint-card__unit">{unit}</span>
           </>
         ) : null}
       </dd>

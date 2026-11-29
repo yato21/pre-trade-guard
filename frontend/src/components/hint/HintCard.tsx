@@ -13,10 +13,20 @@ import DividendsSection from "./sections/DividendsSection";
 import InvestigationSection from "./sections/InvestigationSection";
 import NarrativeSection from "./sections/NarrativeSection";
 import WarningsSection from "./sections/WarningsSection";
-import "./CheckCard.css";
+import "./HintCard.css";
 
-export interface CheckCardProps {
-  check: CheckResponse;
+/** Отказ проверки: причина, текст и единственное действие. */
+export interface HintBlockedView {
+  title: string;
+  message: string;
+  actionLabel: string;
+  onRetry: () => void;
+}
+
+export interface HintCardProps {
+  check: CheckResponse | null;
+  /** Заполнен, когда проверка не выполнена: числа не показываем вовсе. */
+  blocked?: HintBlockedView | null;
   onApplyAlternative?: (price: string) => void;
   applying?: boolean;
   narrative?: NarrativeResponse | null;
@@ -26,8 +36,9 @@ export interface CheckCardProps {
   journalError?: string | null;
 }
 
-export default function CheckCard({
+export default function HintCard({
   check,
+  blocked = null,
   onApplyAlternative,
   applying = false,
   narrative = null,
@@ -35,8 +46,27 @@ export default function CheckCard({
   investigation = null,
   investigationLoading = false,
   journalError = null,
-}: CheckCardProps): ReactElement {
+}: HintCardProps): ReactElement | null {
   const titleId = useId();
+
+  if (blocked !== null) {
+    return (
+      <section className="hint-card" aria-labelledby={titleId}>
+        <h2 className="hint-card__title" id={titleId}>
+          {blocked.title}
+        </h2>
+        <p className="hint-card__blocked-text">{blocked.message}</p>
+        <button type="button" className="hint-card__blocked-action" onClick={blocked.onRetry}>
+          {blocked.actionLabel}
+        </button>
+      </section>
+    );
+  }
+
+  if (check === null) {
+    return null;
+  }
+
   const priceUnit = currencyUnit(check.instrument.priceCurrency);
   const estimated = check.execution.asIs.estimated || Boolean(check.alternative?.estimated);
   const orderedFlags = FLAG_ORDER.map((id) => check.flags.find((flag) => flag.id === id)).filter(
@@ -44,7 +74,7 @@ export default function CheckCard({
   );
 
   return (
-    <section className="check-card" aria-labelledby={titleId}>
+    <section className="hint-card" aria-labelledby={titleId}>
       <Header check={check} titleId={titleId} estimated={estimated} />
       <ExecutionSection execution={check.execution.asIs} priceUnit={priceUnit} />
       <IsSection execution={check.execution.is} priceUnit={priceUnit} />
@@ -62,7 +92,7 @@ export default function CheckCard({
         investigation={investigation}
         loading={investigationLoading}
       />
-      {journalError ? <p className="check-card__note">{journalError}</p> : null}
+      {journalError ? <p className="hint-card__note">{journalError}</p> : null}
       <WarningsSection warnings={check.warnings} />
     </section>
   );

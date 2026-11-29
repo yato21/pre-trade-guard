@@ -13,11 +13,11 @@ export default function WarningsSection({ warnings }: WarningsSectionProps): Rea
   }
 
   return (
-    <section className="check-card__section" aria-labelledby={titleId}>
-      <h3 className="check-card__section-title" id={titleId}>
+    <section className="hint-card__section" aria-labelledby={titleId}>
+      <h3 className="hint-card__section-title" id={titleId}>
         Предупреждения
       </h3>
-      <ul className="check-card__warnings">
+      <ul className="hint-card__warnings">
         {warnings.map((warning, index) => (
           <li key={`${index}-${warning}`}>{warning}</li>
         ))}

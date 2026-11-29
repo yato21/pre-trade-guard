@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 
 import type { HintState } from "../../domain/hint";
-import { formatCoverage } from "../CheckCard/format";
+import { formatCoverage } from "../hint/format";
 import { bps, rub } from "./format";
 
 export interface LiveHintLineProps {

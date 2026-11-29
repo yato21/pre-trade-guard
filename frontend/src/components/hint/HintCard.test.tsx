@@ -3,14 +3,15 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { CheckResponse } from "../../api/types";
+import { BLOCKED_TEXT } from "../../domain/hint";
 import { checkFixture, checkWithAnomaly, checkWithDividend } from "../../test/fixtures/check";
 
-import CheckCard, { type CheckCardProps } from "./CheckCard";
+import HintCard, { type HintCardProps } from "./HintCard";
 
-function renderCard(overrides: Partial<CheckCardProps> = {}) {
+function renderCard(overrides: Partial<HintCardProps> = {}) {
   const onApplyAlternative = vi.fn();
   const view = render(
-    <CheckCard
+    <HintCard
       check={checkFixture}
       onApplyAlternative={onApplyAlternative}
       {...overrides}
@@ -21,7 +22,7 @@ function renderCard(overrides: Partial<CheckCardProps> = {}) {
 
 afterEach(cleanup);
 
-describe("CheckCard", () => {
+describe("HintCard", () => {
   it("показывает тикер, параметры заявки и локальное время снимка", () => {
     const { container } = renderCard();
 
@@ -222,7 +223,7 @@ describe("CheckCard", () => {
   it("показывает бейдж оценки в шапке", () => {
     const { container } = renderCard();
 
-    const header = container.querySelector(".check-card__header");
+    const header = container.querySelector(".hint-card__header");
     expect(header).not.toBeNull();
     expect(
       within(header as HTMLElement).getByText("оценка"),
@@ -300,7 +301,7 @@ describe("CheckCard", () => {
     expect(screen.queryByText("Достаточность, %")).not.toBeInTheDocument();
   });
 
-describe("CheckCard: факты стакана", () => {
+describe("HintCard: факты стакана", () => {
   it("предупреждает, что видны не все уровни, когда стакан усечён", () => {
     // Фикстура типизирована как CheckResponse, поэтому альтернативу проверяем явно:
     // спред по nullable-полю сделал бы все её поля необязательными.
@@ -322,7 +323,7 @@ describe("CheckCard: факты стакана", () => {
   });
 });
 
-describe("CheckCard: текст карточки", () => {
+describe("HintCard: текст карточки", () => {
   const narrative = {
     contractVersion: 1,
     requestId: "n-1",
@@ -360,7 +361,7 @@ describe("CheckCard: текст карточки", () => {
   });
 });
 
-describe("CheckCard: расследование аномалий", () => {
+describe("HintCard: расследование аномалий", () => {
   const anomaly = {
     kind: "near_event" as const,
     severity: "warning" as const,
@@ -413,7 +414,7 @@ describe("CheckCard: расследование аномалий", () => {
   });
 });
 
-describe("CheckCard: расследование с шаблоном", () => {
+describe("HintCard: расследование с шаблоном", () => {
   it("показывает шаблон с перечнем проверенного и пометку", () => {
     renderCard({
       check: checkWithAnomaly,
@@ -436,7 +437,7 @@ describe("CheckCard: расследование с шаблоном", () => {
   });
 });
 
-describe("CheckCard: дивиденды", () => {
+describe("HintCard: дивиденды", () => {
   it("не рисует раздел, когда дивидендов нет", () => {
     renderCard();
 
@@ -463,7 +464,7 @@ describe("CheckCard: дивиденды", () => {
   });
 });
 
-describe("CheckCard: внешний клиент и текст флага", () => {
+describe("HintCard: внешний клиент и текст флага", () => {
   it("рисует флаг без текста, когда внешний клиент строит свою формулировку", () => {
     renderCard({
       check: {
@@ -474,5 +475,45 @@ describe("CheckCard: внешний клиент и текст флага", () =
 
     expect(screen.getByRole("region", { name: "Проверки" })).toBeInTheDocument();
     expect(screen.queryByText(/Проскальзывание 31\.39 б\.п\./)).not.toBeInTheDocument();
+  });
+});
+
+describe("HintCard: отказ проверки", () => {
+  const blocked = (message: string, onRetry = vi.fn()) => ({
+    title: "Проверка не выполнена",
+    message,
+    actionLabel: "Повторить проверку",
+    onRetry,
+  });
+
+  it("профиль и квалификация объясняются разными текстами и без чисел", () => {
+    const { rerender } = render(<HintCard check={null} blocked={blocked(BLOCKED_TEXT.profile)} />);
+
+    expect(screen.getByRole("heading", { name: "Проверка не выполнена" })).toBeInTheDocument();
+    expect(screen.getByText(/Профиль счёта не ответил/)).toBeInTheDocument();
+    expect(screen.queryByText(/%/)).toBeNull();
+    expect(screen.queryByText(/₽/)).toBeNull();
+
+    rerender(<HintCard check={null} blocked={blocked(BLOCKED_TEXT.qualification)} />);
+
+    expect(screen.getByText(/требует подтверждённой квалификации/)).toBeInTheDocument();
+    expect(screen.queryByText(/Профиль счёта не ответил/)).toBeNull();
+    expect(screen.queryByText(/%/)).toBeNull();
+  });
+
+  it("у отказа одно действие, и оно повторяет проверку", async () => {
+    const onRetry = vi.fn();
+    render(<HintCard check={null} blocked={blocked(BLOCKED_TEXT.profile, onRetry)} />);
+
+    const buttons = screen.getAllByRole("button");
+    expect(buttons).toHaveLength(1);
+
+    await userEvent.click(buttons[0]);
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("без ответа и без отказа карточка не рисует ничего", () => {
+    const { container } = render(<HintCard check={null} />);
+    expect(container).toBeEmptyDOMElement();
   });
 });

@@ -12,7 +12,7 @@ import {
 import { instrumentView } from "../../domain/instrument";
 import { useCheckFlow, type CheckApi } from "../../hooks/useCheckFlow";
 import { useLiveHint, type LiveHintApi } from "../../hooks/useLiveHint";
-import CheckCard from "../CheckCard";
+import HintCard, { type HintBlockedView } from "../hint";
 import Sheet from "../overlay/Sheet";
 import CtaBar from "./CtaBar";
 import LiveHintLine from "./LiveHintLine";
@@ -72,6 +72,27 @@ export default function OrderScreen({ api, liveApi }: OrderScreenProps): ReactEl
 
   const hint = live.hint;
   const sending = flow.status === "sending";
+
+  // Отказ и сбой объясняются в листе одной карточкой: без чисел и с одним действием.
+  const blockedView = useMemo<HintBlockedView | null>(() => {
+    if (hint.kind === "blocked") {
+      return {
+        title: "Проверка не выполнена",
+        message: hint.message,
+        actionLabel: "Повторить проверку",
+        onRetry: live.refresh,
+      };
+    }
+    if (hint.kind === "error") {
+      return {
+        title: "Проверка не удалась",
+        message: hint.message,
+        actionLabel: "Повторить проверку",
+        onRetry: live.refresh,
+      };
+    }
+    return null;
+  }, [hint, live.refresh]);
 
   const cta = useMemo(() => {
     if (flow.order) {
@@ -184,38 +205,17 @@ export default function OrderScreen({ api, liveApi }: OrderScreenProps): ReactEl
       </OrderSheet>
 
       <Sheet open={sheetOpen} onClose={closeSheet} label="Последствия заявки">
-        {flow.check ? (
-          <CheckCard
-            check={flow.check}
-            applying={flow.status === "checking"}
-            narrative={flow.narrative}
-            narrativeLoading={flow.narrativeLoading}
-            investigation={flow.investigation}
-            investigationLoading={flow.investigationLoading}
-            journalError={flow.journalError}
-            onApplyAlternative={(next) => void flow.applyAlternative(next)}
-          />
-        ) : (
-          <div className="p-sheet pb-6">
-            <h2 className="text-title font-medium text-text">
-              {hint.kind === "blocked" ? "Проверка не выполнена" : "Проверки ещё нет"}
-            </h2>
-            <p className="mt-2 text-body text-text-2">
-              {hint.kind === "blocked" || hint.kind === "error"
-                ? hint.message
-                : "Введите количество — посчитаем последствия заявки."}
-            </p>
-            {hint.kind === "blocked" || hint.kind === "error" ? (
-              <button
-                type="button"
-                onClick={live.refresh}
-                className="mt-4 h-field w-full rounded-l bg-field text-title font-medium text-text"
-              >
-                Повторить проверку
-              </button>
-            ) : null}
-          </div>
-        )}
+        <HintCard
+          check={flow.check}
+          blocked={blockedView}
+          applying={flow.status === "checking"}
+          narrative={flow.narrative}
+          narrativeLoading={flow.narrativeLoading}
+          investigation={flow.investigation}
+          investigationLoading={flow.investigationLoading}
+          journalError={flow.journalError}
+          onApplyAlternative={(next) => void flow.applyAlternative(next)}
+        />
       </Sheet>
     </>
   );

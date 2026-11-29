@@ -19,17 +19,17 @@ export default function NarrativeSection({
   }
 
   return (
-    <section className="check-card__section" aria-labelledby={titleId}>
-      <h3 className="check-card__section-title" id={titleId}>
+    <section className="hint-card__section" aria-labelledby={titleId}>
+      <h3 className="hint-card__section-title" id={titleId}>
         Что это значит
       </h3>
       {loading ? (
-        <p className="check-card__note">Текст готовится…</p>
+        <p className="hint-card__note">Текст готовится…</p>
       ) : (
         <>
-          <p className="check-card__narrative">{narrative?.text}</p>
+          <p className="hint-card__narrative">{narrative?.text}</p>
           {narrative?.degraded ? (
-            <p className="check-card__note">
+            <p className="hint-card__note">
               Текст собран без модели: числа и оценки выше посчитаны кодом.
             </p>
           ) : null}

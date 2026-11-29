@@ -14,43 +14,43 @@ export default function FlagsSection({ flags }: FlagsSectionProps): ReactElement
   const titleId = useId();
 
   return (
-    <section className="check-card__section" aria-labelledby={titleId}>
-      <h3 className="check-card__section-title" id={titleId}>
+    <section className="hint-card__section" aria-labelledby={titleId}>
+      <h3 className="hint-card__section-title" id={titleId}>
         Проверки
       </h3>
       {flags.length === 0 ? (
-        <p className="check-card__empty">Проверки не вернулись</p>
+        <p className="hint-card__empty">Проверки не вернулись</p>
       ) : (
-        <div className="check-card__flags">
+        <div className="hint-card__flags">
           {flags.map((flag) => {
             const severity = SEVERITY[flag.severity];
             const flagTitleId = `${titleId}-${flag.id}`;
             return (
               <article
-                className={`check-card__flag check-card__flag--${flag.severity}`}
+                className={`hint-card__flag hint-card__flag--${flag.severity}`}
                 key={flag.id}
                 aria-labelledby={flagTitleId}
               >
-                <div className="check-card__flag-head">
-                  <h4 className="check-card__flag-title" id={flagTitleId}>
+                <div className="hint-card__flag-head">
+                  <h4 className="hint-card__flag-title" id={flagTitleId}>
                     {FLAG_TITLES[flag.id]}
                   </h4>
-                  <span className={`check-card__severity check-card__severity--${flag.severity}`}>
-                    <span className="check-card__severity-icon" aria-hidden="true">
+                  <span className={`hint-card__severity hint-card__severity--${flag.severity}`}>
+                    <span className="hint-card__severity-icon" aria-hidden="true">
                       {severity.icon}
                     </span>
                     <span>{severity.label}</span>
                   </span>
                   {flag.estimated ? <Badge>оценка</Badge> : null}
                 </div>
-                {flag.message ? <p className="check-card__flag-message">{flag.message}</p> : null}
+                {flag.message ? <p className="hint-card__flag-message">{flag.message}</p> : null}
                 {Object.keys(flag.values).length > 0 ? (
-                  <dl className="check-card__list check-card__flag-values">
+                  <dl className="hint-card__list hint-card__flag-values">
                     {Object.entries(flag.values).map(([name, value]) => (
-                      <div className="check-card__row" key={name}>
+                      <div className="hint-card__row" key={name}>
                         <dt>{humanizeKey(name)}</dt>
                         <dd>
-                          <span className="check-card__value num">{formatFlagValue(name, value)}</span>
+                          <span className="hint-card__value num">{formatFlagValue(name, value)}</span>
                         </dd>
                       </div>
                     ))}

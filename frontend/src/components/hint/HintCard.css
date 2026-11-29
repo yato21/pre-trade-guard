@@ -1,16 +1,39 @@
-.check-card {
+.hint-card {
+  /* Карточка живёт и в листе на телефоне, и в панели 400: раскладку строк
+     выбирает её собственная ширина, а не ширина окна. */
+  container-type: inline-size;
   display: grid;
   gap: var(--space-4);
-  width: min(100%, 560px);
-  padding: var(--space-5);
+  width: 100%;
+  padding: var(--space-4) var(--space-4) var(--space-6);
   color: var(--text-primary);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-l);
-  box-shadow: var(--shadow-card);
 }
 
-.check-card__header {
+/* Отказ: причина без чисел и одно действие — требование ЦБ, не оформление. */
+.hint-card__blocked-text {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 15px;
+  line-height: 24px;
+}
+
+.hint-card__blocked-action {
+  height: 56px;
+  border: 0;
+  border-radius: var(--radius-l);
+  background: var(--color-field);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.hint-card__blocked-action:hover {
+  background: var(--color-field-hover, var(--color-field));
+}
+
+.hint-card__header {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
@@ -18,43 +41,43 @@
   gap: var(--space-4);
 }
 
-.check-card__identity {
+.hint-card__identity {
   min-width: 0;
 }
 
-.check-card__title {
+.hint-card__title {
   margin: 0;
   font-size: 20px;
   line-height: 1.25;
 }
 
-.check-card__instrument {
+.hint-card__instrument {
   display: flex;
   align-items: baseline;
   gap: var(--space-2);
   margin: var(--space-1) 0 0;
 }
 
-.check-card__ticker {
+.hint-card__ticker {
   font-size: 18px;
   font-weight: 700;
   letter-spacing: 0.02em;
 }
 
-.check-card__class-code {
+.hint-card__class-code {
   color: var(--text-secondary);
   font-size: 13px;
   font-weight: 600;
 }
 
-.check-card__meta {
+.hint-card__meta {
   display: grid;
   justify-items: end;
   gap: var(--space-1);
   text-align: right;
 }
 
-.check-card__order {
+.hint-card__order {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -64,97 +87,97 @@
   font-weight: 600;
 }
 
-.check-card__order span[aria-hidden="true"] {
+.hint-card__order span[aria-hidden="true"] {
   color: var(--text-secondary);
   font-weight: 400;
 }
 
-.check-card__snapshot {
+.hint-card__snapshot {
   margin: 0;
   color: var(--text-secondary);
   font-size: 13px;
 }
 
-.check-card__snapshot time {
+.hint-card__snapshot time {
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
 }
 
-.check-card__section {
+.hint-card__section {
   display: grid;
   gap: var(--space-2);
   padding-top: var(--space-4);
   border-top: 1px solid var(--border);
 }
 
-.check-card__section-title {
+.hint-card__section-title {
   margin: 0;
   font-size: 15px;
   font-weight: 600;
   line-height: 1.3;
 }
 
-.check-card__list {
+.hint-card__list {
   display: grid;
   gap: var(--space-2);
   margin: 0;
 }
 
-.check-card__row {
+.hint-card__row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: baseline;
   gap: var(--space-3);
 }
 
-.check-card__row dt {
+.hint-card__row dt {
   min-width: 0;
   color: var(--text-secondary);
   font-size: 14px;
   overflow-wrap: anywhere;
 }
 
-.check-card__row dd {
+.hint-card__row dd {
   margin: 0;
   font-size: 14px;
   font-weight: 600;
   text-align: right;
 }
 
-.check-card__value {
+.hint-card__value {
   color: var(--text-primary);
 }
 
-.check-card__unit {
+.hint-card__unit {
   color: var(--text-secondary);
   font-size: 12px;
   font-weight: 400;
   white-space: nowrap;
 }
 
-.check-card__row--total {
+.hint-card__row--total {
   padding-top: var(--space-2);
   border-top: 1px solid var(--border);
 }
 
-.check-card__row--total dt {
+.hint-card__row--total dt {
   color: var(--text-primary);
   font-weight: 600;
 }
 
-.check-card__total {
+.hint-card__total {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--space-1) var(--space-3);
 }
 
-.check-card__flags {
+.hint-card__flags {
   display: grid;
   gap: var(--space-2);
 }
 
-.check-card__flag {
+.hint-card__flag {
   display: grid;
   gap: var(--space-2);
   padding: var(--space-3);
@@ -164,26 +187,26 @@
   border-radius: var(--radius-s);
 }
 
-.check-card__flag--warning {
+.hint-card__flag--warning {
   border-left-color: var(--warning);
 }
 
-.check-card__flag--info {
+.hint-card__flag--info {
   border-left-color: var(--info);
 }
 
-.check-card__flag--ok {
+.hint-card__flag--ok {
   border-left-color: var(--positive);
 }
 
-.check-card__flag-head {
+.hint-card__flag-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
 }
 
-.check-card__flag-title {
+.hint-card__flag-title {
   flex: 1 1 auto;
   min-width: 0;
   margin: 0;
@@ -191,7 +214,7 @@
   font-weight: 600;
 }
 
-.check-card__severity {
+.hint-card__severity {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
@@ -201,7 +224,7 @@
   white-space: nowrap;
 }
 
-.check-card__severity-icon {
+.hint-card__severity-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -213,51 +236,51 @@
   border-radius: 50%;
 }
 
-.check-card__severity--ok .check-card__severity-icon {
+.hint-card__severity--ok .hint-card__severity-icon {
   color: var(--surface);
   background: var(--positive);
 }
 
-.check-card__severity--info .check-card__severity-icon {
+.hint-card__severity--info .hint-card__severity-icon {
   color: var(--surface);
   background: var(--info);
 }
 
-.check-card__severity--warning .check-card__severity-icon {
+.hint-card__severity--warning .hint-card__severity-icon {
   color: var(--text-primary);
   background: var(--warning);
 }
 
-.check-card__flag-message {
+.hint-card__flag-message {
   margin: 0;
   font-size: 14px;
 }
 
-.check-card__flag-values {
+.hint-card__flag-values {
   gap: var(--space-1);
   padding-top: var(--space-2);
   border-top: 1px solid var(--border);
 }
 
-.check-card__flag-values .check-card__row dt {
+.hint-card__flag-values .hint-card__row dt {
   font-size: 12px;
 }
 
-.check-card__flag-values .check-card__row dd {
+.hint-card__flag-values .hint-card__row dd {
   font-size: 13px;
 }
 
-.check-card__alternative {
+.hint-card__alternative {
   display: grid;
   gap: var(--space-3);
   justify-items: start;
 }
 
-.check-card__alternative .check-card__list {
+.hint-card__alternative .hint-card__list {
   width: 100%;
 }
 
-.check-card__warnings {
+.hint-card__warnings {
   display: grid;
   gap: var(--space-1);
   margin: 0;
@@ -265,25 +288,25 @@
   font-size: 14px;
 }
 
-.check-card__warnings li::marker {
+.hint-card__warnings li::marker {
   color: var(--warning);
 }
 
-.check-card__empty {
+.hint-card__empty {
   margin: 0;
   color: var(--text-secondary);
   font-size: 14px;
 }
 
-.check-card__narrative {
+.hint-card__narrative {
   margin: 0;
   color: var(--text-primary);
   font-size: 14px;
   line-height: 1.5;
 }
 
-.check-card__anomalies,
-.check-card__facts {
+.hint-card__anomalies,
+.hint-card__facts {
   margin: 0 0 8px;
   padding-left: 18px;
   color: var(--text-primary);
@@ -291,53 +314,53 @@
   line-height: 1.5;
 }
 
-.check-card__anomaly--critical {
+.hint-card__anomaly--critical {
   color: var(--danger, #b42318);
 }
 
-.check-card__fact-time {
+.hint-card__fact-time {
   color: var(--text-secondary);
 }
 
-.check-card__note {
+.hint-card__note {
   margin: var(--space-2) 0 0;
   color: var(--text-secondary);
   font-size: 13px;
 }
 
-@media (max-width: 480px) {
-  .check-card {
+@container (max-width: 480px) {
+  .hint-card {
     padding: var(--space-4);
   }
 
-  .check-card__header {
+  .hint-card__header {
     display: grid;
   }
 
-  .check-card__meta {
+  .hint-card__meta {
     justify-items: start;
     text-align: left;
   }
 
-  .check-card__order {
+  .hint-card__order {
     justify-content: flex-start;
   }
 
-  .check-card__row {
+  .hint-card__row {
     grid-template-columns: 1fr;
     gap: 0;
   }
 
-  .check-card__row dd {
+  .hint-card__row dd {
     text-align: left;
   }
 
-  .check-card__total {
+  .hint-card__total {
     justify-content: flex-start;
   }
 }
 
-.check-card__execution-note {
+.hint-card__execution-note {
   margin: 0;
   padding: var(--space-3);
   color: var(--text-primary);

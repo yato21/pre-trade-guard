@@ -31,7 +31,7 @@ function nearestRow(nearest: DividendRecord) {
   const yieldText = nearest.yieldPercent ? `доходность ${nearest.yieldPercent}%` : null;
   const payout = [amount, yieldText].filter(Boolean).join(", ");
   return (
-    <ul className="check-card__dividends">
+    <ul className="hint-card__dividends">
       <li>
         Последний день покупки с дивидендом: {formatDate(nearest.lastBuyDate)}
         {daysLabel(nearest.daysToLastBuy)}
@@ -39,7 +39,7 @@ function nearestRow(nearest: DividendRecord) {
       <li>Отсечка реестра: {formatDate(nearest.recordDate)}{daysLabel(nearest.daysToRecord)}</li>
       <li>Выплата: {formatDate(nearest.paymentDate)}{daysLabel(nearest.daysToPayment)}</li>
       {payout ? <li>{payout}</li> : null}
-      {nearest.estimated ? <li className="check-card__note">Часть дивидендных данных не проверена.</li> : null}
+      {nearest.estimated ? <li className="hint-card__note">Часть дивидендных данных не проверена.</li> : null}
     </ul>
   );
 }
@@ -52,11 +52,11 @@ export default function DividendsSection({ dividends }: DividendsSectionProps): 
   }
   if (!dividends.checked) {
     return (
-      <section className="check-card__section" aria-labelledby={titleId}>
-        <h3 className="check-card__section-title" id={titleId}>
+      <section className="hint-card__section" aria-labelledby={titleId}>
+        <h3 className="hint-card__section-title" id={titleId}>
           Дивиденды
         </h3>
-        <p className="check-card__note">Дивиденды не проверены: данные о них не получены.</p>
+        <p className="hint-card__note">Дивиденды не проверены: данные о них не получены.</p>
       </section>
     );
   }
@@ -65,11 +65,11 @@ export default function DividendsSection({ dividends }: DividendsSectionProps): 
   }
 
   return (
-    <section className="check-card__section" aria-labelledby={titleId}>
-      <h3 className="check-card__section-title" id={titleId}>
+    <section className="hint-card__section" aria-labelledby={titleId}>
+      <h3 className="hint-card__section-title" id={titleId}>
         Дивиденды
       </h3>
-      <p className="check-card__note">
+      <p className="hint-card__note">
         Ближайший дивиденд по данным брокера: последний день покупки, отсечка реестра и выплата.
       </p>
       {nearestRow(dividends.nearest)}
