@@ -10,6 +10,7 @@
 #   router - маршруты API
 #   check - POST /check
 #   narrative - POST /check/narrative: текст карточки поверх посчитанных чисел
+#   narrative_stream - текст карточки потоком (SSE): дельты, готовый ответ, ошибка
 #   investigate - POST /check/investigate: расследование аномалии заявки
 #   cached_state - значение из app.state, созданное не более одного раза
 #   check_service - сервис проверки заявки на процесс
