@@ -13,13 +13,26 @@ import pytest
 
 from app.config import Settings
 from app.mcp.budget import CHECK, SEARCH, InstrumentsBudget, InstrumentsBudgetExhausted
-from app.mcp.client import MCPClient, MCPError, MCPThrottled, MCPTimeout, MCPUnavailable
+from app.mcp.client import MCPClient, MCPError, MCPThrottled, MCPTimeout, MCPToolError, MCPUnavailable
 
 Handler = Callable[[httpx.Request], Awaitable[httpx.Response]]
 
 # Заглушка бандла: require_ca_bundle проверяет только существование файла.
 DUMMY_CA = Path(tempfile.gettempdir()) / "pretrade-test-ca.pem"
 DUMMY_CA.write_text("-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----\n", encoding="utf-8")
+
+
+def rpc_tool_error(kind: str, message: str) -> httpx.Response:
+    """Ответ сервера с isError: тело причины в текстовом блоке, как у живого MCP."""
+    body = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+            "isError": True,
+            "content": [{"type": "text", "text": json.dumps({"type": kind, "message": message})}],
+        },
+    }
+    return httpx.Response(200, json=body)
 
 
 def rpc_result(payload: dict[str, Any], *, sse: bool = False) -> httpx.Response:
@@ -352,3 +365,22 @@ async def test_rate_limit_exhausts_retries() -> None:
 
     with pytest.raises(MCPThrottled):
         await client.call_tool("invest_get_user_info", {})
+
+
+async def test_tool_error_keeps_broker_code() -> None:
+    """isError с кодом NOT_FOUND остаётся типизированной ошибкой инструмента, а не общим MCPError."""
+    async def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        if payload.get("method") == "initialize":
+            return httpx.Response(200, json={"jsonrpc": "2.0", "id": payload["id"], "result": {"capabilities": {}}})
+        if payload.get("method") == "tools/call":
+            return rpc_tool_error("NOT_FOUND", "Instrument not found")
+        return httpx.Response(202)
+
+    client = MCPClient(Settings(token="t", base_url="https://sandbox.example/mcp", ca_bundle=DUMMY_CA), transport=httpx.MockTransport(handler))
+
+    with pytest.raises(MCPToolError) as error:
+        await client.call_tool("invest_get_share", {"instrumentId": "ZZZZ", "classCode": "TQBR"})
+
+    assert error.value.kind == "NOT_FOUND"
+    assert "Instrument not found" in str(error.value)

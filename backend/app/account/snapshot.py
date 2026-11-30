@@ -53,6 +53,7 @@ from typing import Any, Iterable, Mapping, Sequence
 
 from app.checks.thresholds import DEFAULT_SECTOR_LOOKUP_LIMIT
 from app.market.snapshot import MarketError, parse_quotation
+from app.mcp.budget import InstrumentsBudgetExhausted
 from app.mcp.client import MCPError, call_with_source
 from app.scalars import ZERO
 
@@ -676,6 +677,10 @@ async def _call(
             raise
         return {}
     except MarketError:
+        raise
+    except InstrumentsBudgetExhausted:
+        # Исчерпанный бюджет — не «счёт не найден»: клиент обязан получить 429 с задержкой,
+        # а не 404, по которому он пойдёт выбирать другой счёт (замер 30.11.2026).
         raise
     except Exception as error:  # noqa: BLE001 - деградация MCP превращается в пустой ответ или отказ
         if required:

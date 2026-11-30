@@ -256,7 +256,13 @@ class CheckService:
         else:
             ticker = request.instrument.ticker or ""
             class_code = request.instrument.class_code or ""
-            identity = {"instrumentId": f"{ticker}_{class_code}", "idType": "INSTRUMENT_ID_TYPE_TICKER"}
+            # Брокер ждёт тикер и класс отдельными полями: склейка "TICKER_CLASS" проходит
+            # только для акций, а облигация и фонд по ней не находятся (замер 30.11.2026).
+            identity = {
+                "instrumentId": ticker,
+                "classCode": class_code,
+                "idType": "INSTRUMENT_ID_TYPE_TICKER",
+            }
         instrument = await load_instrument_static(
             self.client, identity, request.instrument.class_code, sources
         )

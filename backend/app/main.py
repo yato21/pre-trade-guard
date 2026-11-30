@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import os
 import time
+import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -31,6 +32,8 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+
+import structlog
 
 from app import __version__
 from app.api.routes import (
@@ -151,18 +154,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.middleware("http")
     async def latency_middleware(request: Request, call_next: Any):
+        # Сквозная корреляция: интерфейс присылает X-Request-Id на запрос и X-Check-Id на текст
+        # карточки. Идентификатор попадает в каждую запись этого запроса (включая MCP и модель)
+        # и возвращается заголовком, чтобы браузерный прогон склеивался с серверным логом.
+        cid = (request.headers.get("X-Request-Id") or "").strip() or uuid.uuid4().hex
+        check_id = (request.headers.get("X-Check-Id") or "").strip() or None
+        structlog.contextvars.clear_contextvars()
+        structlog.contextvars.bind_contextvars(cid=cid, checkId=check_id)
         started = time.perf_counter()
-        response = await call_next(request)
-        latency_ms = round((time.perf_counter() - started) * 1000, 3)
-        response.headers["X-Latency-Ms"] = f"{latency_ms}"
-        log.info(
-            "http_request",
-            method=request.method,
-            path=request.url.path,
-            status=response.status_code,
-            latencyMs=latency_ms,
-        )
-        return response
+        try:
+            response = await call_next(request)
+            latency_ms = round((time.perf_counter() - started) * 1000, 3)
+            response.headers["X-Latency-Ms"] = f"{latency_ms}"
+            response.headers["X-Request-Id"] = cid
+            log.info(
+                "http_request",
+                method=request.method,
+                path=request.url.path,
+                status=response.status_code,
+                latencyMs=latency_ms,
+            )
+            return response
+        finally:
+            structlog.contextvars.clear_contextvars()
 
     # START_CONTRACT: health
     #   PURPOSE: Сообщить, что процесс жив; токен и MCP не требуются.

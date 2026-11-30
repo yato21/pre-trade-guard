@@ -21,6 +21,7 @@
 #   MCPThrottled - сервер ограничил частоту запросов
 #   PROTOCOL_VERSION - версия протокола MCP для initialize
 #   MCPError - ошибка протокола или инструмента
+#   MCPToolError - инструмент вернул isError с кодом причины (NOT_FOUND и другие)
 #   MCPTimeout - таймаут вызова
 #   MCPUnavailable - недоступность транспорта
 # END_MODULE_MAP
@@ -81,6 +82,18 @@ class MCPError(RuntimeError):
     """Базовая ошибка MCP: сообщение называет инструмент, но не содержит токен."""
 
 
+class MCPToolError(MCPError):
+    """Инструмент ответил isError: код причины (NOT_FOUND, INVALID_ARGUMENT) отделён от текста.
+
+    Код нужен вызывающему: «бумага не найдена» — это 404, а не недоступность сервиса (503).
+    """
+
+    def __init__(self, tool: str, kind: str | None, message: str) -> None:
+        super().__init__(f"Инструмент {tool} вернул isError: {message}")
+        self.tool = tool
+        self.kind = (kind or "").upper()
+
+
 class MCPTimeout(MCPError):
     """MCP не ответил за отведённое время."""
 
@@ -95,6 +108,19 @@ class MCPThrottled(MCPError):
     def __init__(self, message: str, retry_after: float = THROTTLE_BACKOFF_SECONDS) -> None:
         super().__init__(message)
         self.retry_after = retry_after
+
+
+def _tool_error_kind(reason: str) -> tuple[str | None, str]:
+    """Код и текст причины из тела isError: {"type": "NOT_FOUND", "message": ...}."""
+    try:
+        payload = json.loads(reason)
+    except (json.JSONDecodeError, TypeError):
+        return None, reason
+    if not isinstance(payload, Mapping):
+        return None, reason
+    kind = payload.get("type")
+    detail = payload.get("message") or payload.get("hint") or reason
+    return (str(kind) if kind else None), str(detail)
 
 
 # START_CONTRACT: ToolResult
@@ -366,7 +392,8 @@ class MCPClient:
             reason = " ".join(
                 str(item.get("text", "")) for item in result.get("content") or [] if item.get("type") == "text"
             ).strip()
-            raise MCPError(f"Инструмент {tool} вернул isError: {reason[:300] or 'без описания'}")
+            kind, detail = _tool_error_kind(reason)
+            raise MCPToolError(tool, kind, detail or reason[:300] or "без описания")
 
         content = result.get("content") or []
         for item in content:

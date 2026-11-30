@@ -21,6 +21,8 @@
 #   BOND_CLASS_PREFIXES - классы облигаций, которые грузятся отдельным инструментом
 #   SHARE_VIEW - состав полей для запроса статики акции
 #   BOND_VIEW - состав полей для запроса статики облигации
+#   STATIC_TOOLS - методы статики по классам бумаг: акция, облигация, фонд
+#   KIND_BY_STATIC_TOOL - тип бумаги по методу статики для квалификации
 #   instrument_tool - имя инструмента статики по классу бумаги
 #   load_instrument_static - статика с правильным инструментом и запасным вариантом
 #   TradingStatus - статус и доступность типов заявок
@@ -47,7 +49,7 @@ from statistics import mean
 from typing import Any, Iterable, Mapping, Sequence
 
 from app.clock import utc_now_iso
-from app.mcp.client import MCPClient, MCPError, call_with_source
+from app.mcp.client import MCPClient, MCPError, MCPToolError, call_with_source
 from app.scalars import BPS, ZERO
 
 
@@ -277,6 +279,16 @@ BOND_CLASS_PREFIXES = ("TQOB", "TQCB", "TQOD")
 # сокращать нельзя.
 SHARE_VIEW = {"responseView": ["IDENTIFIERS", "STATIC_DATA", "TRADING_FLAGS", "MARKET_DATA"]}
 BOND_VIEW = {"responseView": ["FULL"]}
+# Методы статики по классам бумаг: акция, облигация и фонд. Порядок задаёт приоритет, а не
+# исчерпывающий список — промах по классу добирается следующими методами.
+STATIC_TOOLS: tuple[str, str, str] = ("invest_get_share", "invest_get_bond", "invest_get_etf")
+# Тип бумаги по методу статики: в ответе брокера поля instrumentKind нет, а от типа зависит
+# квалификационный гейт (облигации и фонды — свои классы допуска).
+KIND_BY_STATIC_TOOL: dict[str, str] = {
+    "invest_get_share": "INSTRUMENT_TYPE_SHARE",
+    "invest_get_bond": "INSTRUMENT_TYPE_BOND",
+    "invest_get_etf": "INSTRUMENT_TYPE_ETF",
+}
 
 
 # START_CONTRACT: instrument_tool
@@ -302,8 +314,8 @@ def is_instrument_uid(value: str | None) -> bool:
 
 
 # START_CONTRACT: load_instrument_static
-#   PURPOSE: Загрузить статику инструмента правильным инструментом, а при промахе — вторым как запасным.
-#     Раньше облигация падала: вызов акции возвращал ошибку, и до запасного варианта дело не доходило.
+#   PURPOSE: Загрузить статику инструмента правильным инструментом, а при промахе — следующими
+#     как запасными: акция, облигация и фонд живут в разных методах брокера.
 #   INPUTS: { client: MCPClient - клиент, identity: Mapping - идентификация бумаги,
 #             class_code: str | None - код класса, sources: list - журнал вызовов }
 #   OUTPUTS: { InstrumentStatic | None - статика или None }
@@ -316,18 +328,27 @@ async def load_instrument_static(
     sources: list[Mapping[str, Any]],
 ) -> "InstrumentStatic | None":
     primary = instrument_tool(class_code)
-    fallback = "invest_get_share" if primary == "invest_get_bond" else "invest_get_bond"
+    # Фонд по классу не отличить от акции (SPBRU — площадка, а не тип бумаги), поэтому после
+    # двух профильных методов пробуем третий: иначе фонд не находится вовсе (замер 30.11.2026).
+    order = [primary]
+    order += [tool for tool in STATIC_TOOLS if tool != primary]
     first_error: MCPError | None = None
-    for tool in (primary, fallback):
+    for tool in order:
         view = BOND_VIEW if tool == "invest_get_bond" else SHARE_VIEW
         try:
             raw = await call_with_source(client, tool, {**identity, **view}, sources)
+        except MCPToolError as error:
+            # NOT_FOUND — «этот метод не знает такую бумагу», а не «сервис лежит»: перебираем
+            # дальше и в конце отвечаем 404. Прочие ошибки инструмента поднимаем, если не найдём.
+            if error.kind != "NOT_FOUND":
+                first_error = first_error or error
+            continue
         except MCPError as error:
-            # Отказ провайдера не равен «бумаги нет»: ошибку запоминаем и поднимем, если и второй
+            # Отказ провайдера не равен «бумаги нет»: ошибку запоминаем и поднимем, если ни один
             # инструмент не ответил. Иначе недоступность MCP выглядела бы как отсутствие инструмента.
             first_error = first_error or error
             continue
-        instrument = parse_instrument(raw) if raw else None
+        instrument = parse_instrument(raw, kind=KIND_BY_STATIC_TOOL.get(tool)) if raw else None
         if instrument is not None and instrument.ticker:
             return instrument
     if first_error is not None:
@@ -336,12 +357,13 @@ async def load_instrument_static(
 
 
 # START_CONTRACT: parse_instrument
-#   PURPOSE: Достать лот, шаг цены и доступность торговли из invest_get_share или invest_get_bond.
-#   INPUTS: { payload: Mapping - ответ статики }
+#   PURPOSE: Достать лот, шаг цены и доступность торговли из invest_get_share, invest_get_bond
+#     или invest_get_etf; тип бумаги приходит от метода статики, потому что в ответе его нет.
+#   INPUTS: { payload: Mapping - ответ статики, kind: str | None - тип бумаги по методу статики }
 #   OUTPUTS: { InstrumentStatic - статика инструмента }
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: parse_instrument
-def parse_instrument(payload: Mapping[str, Any]) -> InstrumentStatic:
+def parse_instrument(payload: Mapping[str, Any], kind: str | None = None) -> InstrumentStatic:
     if isinstance(payload.get("instrument"), Mapping):
         payload = payload["instrument"]
     currency = str(payload.get("currency") or payload.get("priceCurrency") or "rub").lower()
@@ -366,7 +388,7 @@ def parse_instrument(payload: Mapping[str, Any]) -> InstrumentStatic:
         tick_size=tick_size,
         price_currency=currency,
         api_trade_available=bool(payload.get("apiTradeAvailableFlag", True)),
-        instrument_kind=str(payload.get("instrumentKind") or "INSTRUMENT_TYPE_SHARE"),
+        instrument_kind=str(payload.get("instrumentKind") or kind or "INSTRUMENT_TYPE_SHARE"),
         asset_uid=str(payload.get("assetUid") or ""),
     )
 
@@ -438,12 +460,18 @@ async def build_snapshot(
     instrument_id = instrument_uid or f"{ticker}_{class_code}"
 
     if instrument is None:
-        # Статику просим одним инструментом с запасным: класс бумаги решает, share это или bond.
+        # Статику просим профильным инструментом: класс бумаги решает, share это, bond или etf.
         if is_instrument_uid(instrument_uid):
             identity: dict[str, Any] = {"instrumentId": instrument_uid, "idType": "INSTRUMENT_ID_TYPE_UID"}
         else:
+            # Брокер ждёт тикер и класс отдельными полями: склейка "TICKER_CLASS" проходит
+            # только для акций, а облигация и фонд по ней не находятся (замер 30.11.2026).
+            identity = {
+                "instrumentId": ticker or "",
+                "classCode": class_code or "",
+                "idType": "INSTRUMENT_ID_TYPE_TICKER",
+            }
             instrument_id = f"{ticker}_{class_code}" if ticker and class_code else instrument_id
-            identity = {"instrumentId": instrument_id, "idType": "INSTRUMENT_ID_TYPE_TICKER"}
         instrument = await load_instrument_static(client, identity, class_code, sources)
         if instrument is None:
             raise MarketError("Инструмент не найден по переданной идентификации")
