@@ -56,7 +56,7 @@ from app.llm.orchestrator import (
     MODEL_OPTIONS,
     ToolExecutor,
     ToolResult,
-    _sources_entry,
+    sources_entry,
     derived_numbers,
     numbers_in_payload,
     numbers_in_text,
@@ -293,7 +293,7 @@ async def collect_evidence(
             continue
         seen.add(signature)
         if allowed_names is not None and name not in allowed_names:
-            sources.append(_sources_entry(name or "unknown", False, error=True))
+            sources.append(sources_entry(name or "unknown", False, error=True))
             continue
         try:
             parsed = validate_investigation_call(
@@ -301,7 +301,7 @@ async def collect_evidence(
             )
             result = await call_tool(name, parsed)
         except CatalogError as error:
-            sources.append(_sources_entry(name or "unknown", False, error=True))
+            sources.append(sources_entry(name or "unknown", False, error=True))
             # Отказ попадает в пакет: писатель увидит его и скажет, что данные недоступны,
             # вместо того чтобы выдумывать причину.
             evidence.append(
@@ -316,7 +316,7 @@ async def collect_evidence(
             log.warning("investigation_call_rejected", tool=name, error=str(error)[:200])
             continue
         except Exception as error:  # noqa: BLE001 - отказ инструмента виден писателю
-            sources.append(_sources_entry(name or "unknown", False, error=True))
+            sources.append(sources_entry(name or "unknown", False, error=True))
             evidence.append(
                 ToolEvidence(
                     tool=name or "unknown",
@@ -337,7 +337,7 @@ async def collect_evidence(
             content=_bounded(result.data),
         )
         evidence.append(item)
-        sources.append(_sources_entry(name, result.cached))
+        sources.append(sources_entry(name, result.cached))
         messages.append({"role": "assistant", "tool_calls": [call]})
         messages.append({"role": "tool", "tool_call_id": call_id, "content": item.content})
 

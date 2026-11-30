@@ -385,3 +385,20 @@ async def test_sector_lookup_marks_incomplete_when_position_sector_missing() -> 
 
     assert snapshot.sector_totals == {}
     assert snapshot.sectors_complete is False
+
+async def test_sector_falls_back_to_asset_when_brand_has_no_sector() -> None:
+    """Сектор берётся из актива, если у бренда его нет.
+
+    Сведение двух цепочек сектора сделало `_sector_for` мягче: раньше при пустом бренде
+    сектор позиции терялся и `sectors_complete` становился False, теперь используется
+    сектор актива. Тест фиксирует это осознанное расширение охвата.
+    """
+    handlers = default_handlers()
+    handlers["invest_get_asset"] = {"asset": {"ticker": "SBER", "sector": "financial"}}
+    handlers["invest_get_brand"] = {}
+    client = FakeClient(handlers)
+
+    snapshot = await build(client)
+
+    assert snapshot.sector_totals.get("financial") == Decimal("3001.0")
+    assert snapshot.sectors_complete is True

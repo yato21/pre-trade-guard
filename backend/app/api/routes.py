@@ -611,6 +611,10 @@ def instruments_error(error: Exception) -> ApiError:
         return InstrumentNotTradableError(str(error))
     if isinstance(error, InstrumentNotFound):
         return InstrumentMissing(str(error))
+    if isinstance(error, MCPTimeout):
+        return to_api_error(error, label="Каталог не ответил")
+    if isinstance(error, (MCPUnavailable, MCPError)):
+        return to_api_error(error, label="Каталог недоступен")
     return to_api_error(error, label="Каталог")
 
 

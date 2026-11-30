@@ -27,6 +27,7 @@
 #   numbers_in_text - нормализованные числа, которые видит клиент
 #   numbers_in_payload - все числа, которые есть в ответе расчёта
 #   template_text - детерминированный текст без модели
+#   sources_entry - запись источника для карточки и расследования (общая с расследованием)
 #   run_narrative - собрать текст карточки: план, инструменты, проверка чисел
 # END_MODULE_MAP
 """Оркестратор текста карточки.
@@ -206,7 +207,7 @@ def template_text(payload: Mapping[str, Any]) -> str:
     return " ".join(parts)
 
 
-def _sources_entry(tool: str, cached: bool, error: bool = False) -> dict[str, Any]:
+def sources_entry(tool: str, cached: bool, error: bool = False) -> dict[str, Any]:
     """Запись источника: отказ отличается от успешного вызова признаком ошибки.
 
     Единственный владелец формы записи: расследование импортирует её отсюда, чтобы метка времени
@@ -436,20 +437,20 @@ async def run_narrative(
                         name, inject_context_arguments(name, arguments, account_id)
                     )
                 except CatalogError as error:
-                    sources.append(_sources_entry(name or "unknown", False, error=True))
+                    sources.append(sources_entry(name or "unknown", False, error=True))
                     messages.append(_tool_message(call_id, name, {"error": str(error)}))
                     continue
                 executed.add(signature)
                 try:
                     result = await call_tool(name, checked)
                 except Exception as error:  # noqa: BLE001 - ошибка инструмента уходит модели текстом
-                    sources.append(_sources_entry(name, False, error=True))
+                    sources.append(sources_entry(name, False, error=True))
                     log.warning("orchestrator_tool_error", tool=name, error=str(error)[:200])
                     messages.append(
                         _tool_message(call_id, name, {"error": f"Инструмент вернул ошибку: {error}"})
                     )
                     continue
-                sources.append(_sources_entry(name, result.cached))
+                sources.append(sources_entry(name, result.cached))
                 messages.append(_tool_message(call_id, name, result.data))
     except LLMError as error:
         log.warning("orchestrator_model_error", kind=type(error).__name__)

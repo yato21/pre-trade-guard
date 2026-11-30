@@ -141,12 +141,15 @@ describe("useCheckFlow", () => {
 
   describe("устаревшая проверка", () => {
     it("смена поля и упавшая проверка делают прежнюю карточку неотправляемой", async () => {
-      // 1. Смена поля после проверки: прежний ответ больше нельзя отправить.
-      const first = renderHook(() => useCheckFlow(api(), SELECTED));
+      // 1. Смена поля после проверки: прежний ответ больше нельзя отправить,
+      // и брокер не получает заявку со устаревшей карточкой.
+      const postOrderAfterChange = vi.fn();
+      const first = renderHook(() => useCheckFlow(api({ postOrder: postOrderAfterChange }), SELECTED));
       await waitFor(() => expect(first.result.current.form.accountId).toBe("acc-1"));
       await act(() => first.result.current.runCheck());
       act(() => first.result.current.setField({ quantity: 20 }));
       await act(() => first.result.current.send());
+      expect(postOrderAfterChange).not.toHaveBeenCalled();
       expect(first.result.current.status).not.toBe("checked");
       expect(first.result.current.order).toBeNull();
       first.unmount();
@@ -156,11 +159,15 @@ describe("useCheckFlow", () => {
         .fn()
         .mockRejectedValueOnce(new ApiError("MCP_TIMEOUT", "Таймаут.", 504))
         .mockResolvedValueOnce(check);
-      const second = renderHook(() => useCheckFlow(api({ postCheck: failing }), SELECTED));
+      const postOrderAfterFailure = vi.fn();
+      const second = renderHook(() =>
+        useCheckFlow(api({ postCheck: failing, postOrder: postOrderAfterFailure }), SELECTED),
+      );
       await waitFor(() => expect(second.result.current.form.accountId).toBe("acc-1"));
       await act(() => second.result.current.runCheck());
 
       await act(() => second.result.current.send());
+      expect(postOrderAfterFailure).not.toHaveBeenCalled();
       expect(failing).toHaveBeenCalledTimes(1);
       expect(second.result.current.status).toBe("error");
 
@@ -344,7 +351,8 @@ describe("useCheckFlow", () => {
         .mockResolvedValueOnce(check)
         .mockRejectedValueOnce(new ApiError("MCP_TIMEOUT", "Таймаут.", 504))
         .mockResolvedValueOnce(check);
-      const client = api({ postCheck });
+      const postOrder = vi.fn();
+      const client = api({ postCheck, postOrder });
       const { result } = renderHook(() => useCheckFlow(client, SELECTED));
       await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
 
@@ -361,6 +369,8 @@ describe("useCheckFlow", () => {
       await act(() => result.current.runCheck());
       expect(result.current.status).toBe("checked");
       expect(result.current.check).toBe(check);
+      // Ни прежняя, ни стёртая карточка не отправили заявку брокеру.
+      expect(postOrder).not.toHaveBeenCalled();
     });
 
     it("забывает числа и текст и отбрасывает ответ в полёте", async () => {
