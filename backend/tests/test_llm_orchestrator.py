@@ -634,7 +634,11 @@ async def test_narrative_injects_account_id_when_tool_requires_it() -> None:
 
 
 def test_inject_context_arguments_rules() -> None:
-    """Счёт подставляется только туда, где он обязателен, и не перекрывает переданный моделью."""
+    """Счёт подставляется в счётовые инструменты и всегда наш, а не названный моделью.
+
+    Выдуманный моделью идентификатор проходил насквозь, брокер отвечал «Account not found»,
+    и объяснение уходило в «оценку, а не подтверждённую позицию» (разбор 30.11.2026).
+    """
     from app.llm.catalog import inject_context_arguments
 
     injected = inject_context_arguments("invest_get_order_price", {"quantity": 1}, "acc-1")
@@ -643,8 +647,13 @@ def test_inject_context_arguments_rules() -> None:
     untouched = inject_context_arguments("invest_get_candles", {"instrumentId": "SBER_TQBR"}, "acc-1")
     assert "accountId" not in untouched
 
-    preserved = inject_context_arguments("invest_get_order_price", {"accountId": "own"}, "acc-1")
-    assert preserved["accountId"] == "own"
+    # Наш счёт сильнее: иначе модель может сослаться на несуществующий счёт.
+    overridden = inject_context_arguments("invest_get_order_price", {"accountId": "own"}, "acc-1")
+    assert overridden["accountId"] == "acc-1", "счёт заявки не должен подменяться моделью"
+
+    # Если счёта в запросе нет, чужой идентификатор не выдумываем — оставляем как есть.
+    untouched_account = inject_context_arguments("invest_get_order_price", {"accountId": "own"}, None)
+    assert untouched_account["accountId"] == "own"
 
     portfolio = inject_context_arguments("invest_get_portfolio", {}, "acc-1")
     assert portfolio["accountId"] == "acc-1"

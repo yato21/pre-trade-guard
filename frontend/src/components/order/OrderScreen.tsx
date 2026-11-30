@@ -186,11 +186,11 @@ export default function OrderScreen({ api, liveApi }: OrderScreenProps): ReactEl
       };
     }
     if (hint.kind === "error") {
-      // Проверка не удалась: покупку не блокируем (основной сценарий клиента важнее), но
-      // подписываем честно — заявка уйдёт без нашей проверки, её перепроверит брокер.
+      // Проверка — справочное действие: её сбой ничего не меняет для заявки, кнопка остаётся
+      // обычной («Купить»/«Продать»), а причина видна в блоке подсказки.
       return {
-        label: CTA_LABELS.withoutCheck(DIRECTION_ACTIONS[form.direction]),
-        caption: CTA_CAPTIONS.withoutCheck,
+        label: DIRECTION_ACTIONS[form.direction],
+        caption: hint.message,
         disabled: false,
       };
     }

@@ -528,3 +528,26 @@ describe("поток объяснения аномалий", () => {
     expect(client.fetchInvestigation).not.toHaveBeenCalled();
   });
 });
+
+  it("отправляет заявку, не дожидаясь проверки", async () => {
+    // Проверка — справочное действие: если расчёт завис (или отвечает долго), заявка всё
+    // равно уходит. Иначе проверка в коде влияет на исполнение, а она не должна.
+    let resolveCheck: ((value: unknown) => void) | null = null;
+    const postCheck = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          resolveCheck = resolve;
+        }),
+    );
+    const postOrder = vi.fn().mockResolvedValue({ orderId: "o-1", status: "sent" });
+    const client = api({ postCheck, postOrder });
+
+    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
+    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+    await act(() => result.current.send());
+
+    expect(postOrder).toHaveBeenCalledTimes(1);
+    // Расчёт всё ещё идёт — и это не мешает отправке.
+    expect(result.current.status).toBe("sent");
+    resolveCheck?.(check);
+  });
