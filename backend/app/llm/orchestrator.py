@@ -344,6 +344,7 @@ async def run_narrative(
     payload: Mapping[str, Any],
     available_tools: Sequence[str] | None = None,
     account_id: str | None = None,
+    on_delta: Callable[[str], Awaitable[None]] | None = None,
 ) -> NarrativeResult:
     started = time.monotonic()
     request_id = str(payload.get("requestId") or "") or None
@@ -395,12 +396,11 @@ async def run_narrative(
     try:
         while model_calls < MAX_MODEL_CALLS:
             model_calls += 1
-            response: LLMResponse = await llm.complete(
-                messages,
-                tools=tools or None,
-                options=dict(MODEL_OPTIONS),
-                stream=True,
-            )
+            call_options: dict[str, Any] = {"options": dict(MODEL_OPTIONS), "stream": True}
+            if on_delta is not None:
+                # Двойники модели в тестах не знают про колбэк: передаём его только реальному клиенту.
+                call_options["on_delta"] = on_delta
+            response: LLMResponse = await llm.complete(messages, tools=tools or None, **call_options)
             if ttft_ms is None:
                 ttft_ms = response.ttft_ms
 

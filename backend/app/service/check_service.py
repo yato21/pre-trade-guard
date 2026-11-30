@@ -33,7 +33,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from typing import Any, Callable, Mapping, Sequence
+from typing import Any, Awaitable, Callable, Mapping, Sequence
 
 from app.account.snapshot import (
     AccountError,
@@ -271,7 +271,12 @@ class CheckService:
     #   OUTPUTS: { NarrativeResult - текст, деградация, источники и метрики времени }
     #   SIDE_EFFECTS: [сетевые вызовы MCP и модели]
     # END_CONTRACT: CheckService.narrative
-    async def narrative(self, request: CheckRequest, llm: Any) -> NarrativeResult:
+    async def narrative(
+        self,
+        request: CheckRequest,
+        llm: Any,
+        on_delta: Callable[[str], Awaitable[None]] | None = None,
+    ) -> NarrativeResult:
         response = await self.check(request)
         payload = response.model_dump(by_alias=True, mode="json")
 
@@ -279,7 +284,9 @@ class CheckService:
             result = await self.client.call_tool(name, dict(arguments))
             return ToolResult(data=result.data, cached=result.cached)
 
-        return await run_narrative(llm, call_tool, payload, account_id=str(request.account_id))
+        return await run_narrative(
+            llm, call_tool, payload, account_id=str(request.account_id), on_delta=on_delta
+        )
 
     # START_CONTRACT: CheckService.investigate
     #   PURPOSE: Расследовать аномалию заявки: аномалии берутся из проверки, доказательства — из

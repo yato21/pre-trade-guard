@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, fetchInstrument, listAccounts, listInstruments, postCheck, postOrder } from "./client";
+import { ApiError, fetchInstrument, listAccounts, listInstruments, postCheck, postOrder, streamNarrative } from "./client";
 
 const checkResponse = { contractVersion: 1, requestId: "r", flags: [] };
 
@@ -221,5 +221,72 @@ describe("каталог инструментов", () => {
     expect(error).toBeInstanceOf(ApiError);
     expect((error as ApiError).code).toBe("INSTRUMENTS_BUDGET_EXHAUSTED");
     expect((error as ApiError).retryAfter).toBe(12);
+  });
+});
+
+/** Ответ-поток: SSE-события, как их отдаёт `/v1/check/narrative/stream`. */
+function sseResponse(blocks: string[]): Response {
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      const encoder = new TextEncoder();
+      for (const block of blocks) {
+        controller.enqueue(encoder.encode(block));
+      }
+      controller.close();
+    },
+  });
+  return { ok: true, status: 200, body } as unknown as Response;
+}
+
+const narrativeDone = {
+  contractVersion: 1,
+  requestId: "n-1",
+  text: "Текст целиком.",
+  degraded: false,
+  sources: [],
+};
+
+describe("поток текста карточки", () => {
+  it("отдаёт дельты по мере прихода и финальный ответ из done", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        sseResponse([
+          'event: delta\ndata: {"text": "Первый "}\n\n',
+          'event: delta\ndata: {"text": "кусок."}\n\n',
+          `event: done\ndata: ${JSON.stringify(narrativeDone)}\n\n`,
+        ]),
+      ),
+    );
+    const pieces: string[] = [];
+
+    const result = await streamNarrative({} as never, { onDelta: (text) => pieces.push(text) });
+
+    expect(pieces).toEqual(["Первый ", "кусок."]);
+    expect(result.text).toBe("Текст целиком.");
+    expect(result.requestId).toBe("n-1");
+  });
+
+  it("ошибка в потоке приходит конвертом, а не обрывом", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        sseResponse(['event: error\ndata: {"code": "MCP_TIMEOUT", "message": "Модель не ответила."}\n\n']),
+      ),
+    );
+
+    await expect(streamNarrative({} as never)).rejects.toMatchObject({ code: "MCP_TIMEOUT" });
+  });
+
+  it("без потока сигнализирует STREAM_UNAVAILABLE, чтобы экран ушёл на JSON-путь", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 503 } as unknown as Response));
+
+    await expect(streamNarrative({} as never)).rejects.toMatchObject({ code: "STREAM_UNAVAILABLE" });
+  });
+
+  it("обрыв потока без done — ошибка, а не пустой текст", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(sseResponse(['event: delta\ndata: {"text": "начало"}\n\n'])));
+
+    await expect(streamNarrative({} as never)).rejects.toBeInstanceOf(ApiError);
   });
 });
