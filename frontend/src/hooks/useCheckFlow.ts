@@ -171,7 +171,9 @@ export function useCheckFlow(
       void stream
         .then((answer) => {
           if (token === checkTokenRef.current) {
-            setNarrative(answer);
+            // Финальный ответ авторитетен, но пустой текст не стирает уже показанное:
+            // поток мог отдать дельты и оборваться.
+            setNarrative(answer.text ? answer : { ...answer, text: accumulated });
           }
         })
         .catch((error: unknown) => {
@@ -229,7 +231,7 @@ export function useCheckFlow(
       void investigationStream
         .then((answer) => {
           if (token === checkTokenRef.current) {
-            setInvestigation(answer);
+            setInvestigation(answer.text ? answer : { ...answer, text: investigationText });
           }
         })
         .catch((error: unknown) => {

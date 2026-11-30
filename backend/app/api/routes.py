@@ -404,7 +404,7 @@ async def narrative_stream(request: CheckRequest, http_request: Request) -> Stre
 async def investigate(request: CheckRequest, http_request: Request) -> InvestigationResponse:
     service = check_service(http_request.app)
     # Проверка уже посчитана: расследование берёт её по X-Check-Id и не гоняет расчёт заново.
-    cached = service.recall(http_request.headers.get("X-Check-Id"))
+    cached = service.recall(http_request.headers.get("X-Check-Id"), request)
     check, result = await service.investigate(request, llm_client(http_request.app), response=cached)
     response = InvestigationResponse(
         contractVersion=1,
@@ -446,7 +446,7 @@ async def investigate_stream(request: CheckRequest, http_request: Request) -> St
     """
     service = check_service(http_request.app)
     llm = llm_client(http_request.app)
-    cached = service.recall(http_request.headers.get("X-Check-Id"))
+    cached = service.recall(http_request.headers.get("X-Check-Id"), request)
 
     async def events() -> AsyncIterator[str]:
         queue: asyncio.Queue[tuple[str, Any] | None] = asyncio.Queue()

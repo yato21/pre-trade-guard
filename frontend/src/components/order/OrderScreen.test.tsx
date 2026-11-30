@@ -193,8 +193,10 @@ describe("экран заявки: состояния подсказки", () =>
 
     expect(await screen.findByText("Проверка не удалась", {}, { timeout: 3000 })).toBeInTheDocument();
     const cta = screen.getByTestId("order-cta");
+    // Проверка не удалась, но покупку не блокируем: кнопка прямо говорит, что заявка уйдёт
+    // без нашей проверки (её перепроверит брокер) — так просил владелец.
     expect(cta).toBeEnabled();
-    expect(cta).toHaveTextContent("Проверить ещё раз");
+    expect(cta).toHaveTextContent("Купить без проверки");
   });
 
   it("поле цены есть только у лимитной заявки", async () => {

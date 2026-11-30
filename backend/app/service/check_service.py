@@ -8,6 +8,8 @@
 # END_MODULE_CONTRACT
 #
 # START_MODULE_MAP
+#   check_fingerprint - отпечаток заявки для сверки кэша проверок
+#   log - логгер проверки (несовпадение отпечатка кэша)
 #   CheckService - сервис проверки заявки с внедряемыми клиентом, порогами и часами
 #   CheckService.check - собрать ответ контракта или бросить ApiError
 #   CheckService.narrative - собрать текст карточки поверх посчитанных чисел
@@ -28,6 +30,9 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
+import structlog
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -91,6 +96,8 @@ from app.market.snapshot import (
     load_instrument_static,
 )
 from app.mcp.client import MCPClient, MCPError, call_with_source, MCPTimeout, MCPUnavailable
+log = structlog.get_logger("check_service")
+
 from app.service.errors import (
     InstrumentMissing,
     McpTimedOut,
@@ -120,6 +127,18 @@ def require_qualification(profile: Any, instrument_kind: str) -> None:
         raise QualificationRestricted()
 
 
+# START_CONTRACT: check_fingerprint
+#   PURPOSE: Отпечаток заявки для сверки кэша проверок: один и тот же запрос — одна проверка.
+#   INPUTS: { request: CheckRequest - заявка }
+#   OUTPUTS: { str - хеш канонического представления заявки }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: check_fingerprint
+def check_fingerprint(request: CheckRequest) -> str:
+    payload = request.model_dump(by_alias=True, mode="json", exclude_none=True)
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
 @dataclass
 class CheckService:
     client: MCPClient
@@ -133,7 +152,7 @@ class CheckService:
     # запросами и не должны заново гонять полный расчёт (при троттлинге он не укладывается
     # в бюджет: живой замер 30.11 дал три таймаута подряд).
     RECENT_LIMIT: ClassVar[int] = 16
-    _recent: dict[str, CheckResponse] = field(default_factory=dict, init=False, repr=False)
+    _recent: dict[str, tuple[CheckResponse, str]] = field(default_factory=dict, init=False, repr=False)
 
     # START_CONTRACT: CheckService.check
     #   PURPOSE: Собрать ответ /check, соблюдая порядок квалификации и общий таймаут снимков.
@@ -146,7 +165,7 @@ class CheckService:
         try:
             async with asyncio.timeout(self.total_timeout_seconds):
                 response = await self._check_within_budget(request)
-                self._remember(response)
+                self._remember(response, request)
                 return response
         except TimeoutError as error:
             raise McpTimedOut(
@@ -312,20 +331,33 @@ class CheckService:
     # Последние проверки по requestId: текст карточки и расследование приходят отдельными
     # запросами, и повторный полный расчёт при троттлинге брокера не укладывается в бюджет
     # (живой замер 30.11: три таймаута подряд). Храним немного и по факту запроса.
-    RECENT_LIMIT = 16
 
-    def _remember(self, response: CheckResponse) -> None:
+    def _remember(self, response: CheckResponse, request: CheckRequest) -> None:
         key = (response.request_id or "").strip()
         if not key:
             return
-        self._recent[key] = response
+        self._recent[key] = (response, check_fingerprint(request))
         while len(self._recent) > self.RECENT_LIMIT:
             self._recent.pop(next(iter(self._recent)))
 
-    def recall(self, check_id: str | None) -> CheckResponse | None:
-        """Найти проверку по идентификатору: интерфейс присылает его заголовком X-Check-Id."""
+    def recall(self, check_id: str | None, request: CheckRequest) -> CheckResponse | None:
+        """Найти проверку по идентификатору и сверить её с телом запроса.
+
+        Заголовок `X-Check-Id` присылает клиент, поэтому доверять ему нельзя: без сверки
+        клиент с устаревшим идентификатором получил бы аномалии, числа и `requestId` другой
+        заявки (и другого счёта) — нашло ретро-ревью 30.11.2026. Сверяем отпечаток заявки.
+        """
         key = (check_id or "").strip()
-        return self._recent.get(key) if key else None
+        if not key:
+            return None
+        stored = self._recent.get(key)
+        if stored is None:
+            return None
+        response, fingerprint = stored
+        if fingerprint != check_fingerprint(request):
+            log.warning("check_cache_fingerprint_mismatch", checkId=key)
+            return None
+        return response
 
     async def investigate(
         self,
