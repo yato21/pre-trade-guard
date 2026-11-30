@@ -227,7 +227,12 @@ async def test_favorites_applies_same_filters_and_figi_fallback() -> None:
     assert gazp.instrument_uid == "BBG004730N88"
     assert gazp.kind == "share"
     assert gazp.name == "GAZP", "имени в избранном нет — показываем тикер, а не пустоту"
-    assert [name for name, _ in caller.calls] == ["invest_get_favorite_instruments"], "наш код избранное не меняет"
+    # Избранное только читаем: недостающие uid добираются поиском по тикеру (живой ответ
+    # брокера не содержит uid и признака API-торговли), но никаких правок избранного нет.
+    names = [name for name, _ in caller.calls]
+    assert names[0] == "invest_get_favorite_instruments"
+    assert set(names[1:]) <= {"invest_find_instrument"}, "обогащение — только чтение"
+    assert not any("edit" in name or "create" in name for name in names), "наш код избранное не меняет"
 
 
 async def test_favorites_uses_cached_card_for_name_and_lot() -> None:
@@ -458,3 +463,29 @@ async def test_search_puts_shares_and_etfs_before_bonds() -> None:
 
     assert [item.kind for item in found] == ["share", "share", "etf", "bond"]
     assert [item.ticker for item in found] == ["SBER", "SBERP", "TMOS", "SU26238RMFS4"]
+
+async def test_favorites_without_uid_are_resolved_by_search() -> None:
+    """Живой ответ избранного: только тикер, режим, имя и класс — без uid и флагов.
+
+    Каталог раньше отбрасывал такие строки, и в песочнице избранное приходило пустым,
+    хотя бумаги в нём есть (нашёл e2e-прогон 30.11). Теперь uid добирается поиском.
+    """
+
+    def favorites_like_broker(_arguments: Mapping[str, Any]) -> Any:
+        return {
+            "favoriteInstruments": [
+                {"ticker": "SBER", "classCode": "TQBR", "name": "Сбербанк", "instrumentKind": "INSTRUMENT_TYPE_SHARE"},
+                {"ticker": "SU26238RMFS4", "classCode": "TQOB", "name": "ОФЗ 26238", "instrumentKind": "INSTRUMENT_TYPE_BOND"},
+            ]
+        }
+
+    handlers = catalog_handlers()
+    handlers["invest_get_favorite_instruments"] = favorites_like_broker
+    caller = FakeCaller(handlers)
+
+    found = await catalog(caller).favorites()
+
+    assert [item.ticker for item in found] == ["SBER", "SU26238RMFS4"]
+    assert all(item.instrument_uid for item in found), "у каждой строки есть uid для карточки"
+    assert [item.kind for item in found] == ["share", "bond"]
+    assert any(name == "invest_find_instrument" for name, _ in caller.calls), "uid добирается поиском"

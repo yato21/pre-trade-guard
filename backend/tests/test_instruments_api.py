@@ -75,7 +75,11 @@ async def test_empty_query_returns_favorites() -> None:
     payload = response.json()
     assert_contract(payload)
     assert [item["ticker"] for item in payload["items"]] == ["SBER", "GAZP"]
-    assert caller.names() == ["invest_get_favorite_instruments"]
+    # Избранное читается, а недостающие uid обогащаются поиском: живой ответ брокера
+    # не содержит uid и признака API-торговли, без этого избранное приходило пустым.
+    names = caller.names()
+    assert names[0] == "invest_get_favorite_instruments"
+    assert set(names[1:]) <= {"invest_find_instrument"}
 
 
 async def test_kinds_limits_the_answer() -> None:
