@@ -357,6 +357,7 @@ async def write_explanation(
     anomalies: Iterable[Mapping[str, Any]],
     evidence: Iterable[ToolEvidence],
     account_id: str | None = None,
+    on_delta: Callable[[str], Awaitable[None]] | None = None,
 ) -> tuple[str | None, float | None]:
     messages = [
         {"role": "system", "content": WRITER_PROMPT},
@@ -369,11 +370,11 @@ async def write_explanation(
             ),
         },
     ]
-    response = await llm.complete(
-        messages,
-        options=dict(MODEL_OPTIONS),
-        stream=True,
-    )
+    options: dict[str, Any] = {"options": dict(MODEL_OPTIONS), "stream": True}
+    if on_delta is not None:
+        # Двойники модели в тестах не знают про колбэк: передаём его только реальному клиенту.
+        options["on_delta"] = on_delta
+    response = await llm.complete(messages, **options)
     text = (response.content or "").strip()
     return (text or None), response.ttft_ms
 
@@ -425,6 +426,7 @@ async def run_investigation(
     anomalies: Iterable[Mapping[str, Any]],
     available_tools: Iterable[str] | None = None,
     account_id: str | None = None,
+    on_delta: Callable[[str], Awaitable[None]] | None = None,
 ) -> InvestigationResult:
     started = time.monotonic()
     items = list(anomalies)
@@ -445,7 +447,9 @@ async def run_investigation(
                 reason="no_evidence",
             )
 
-        text, write_ttft = await write_explanation(llm, payload, items, evidence, account_id)
+        text, write_ttft = await write_explanation(
+            llm, payload, items, evidence, account_id, on_delta=on_delta
+        )
         total_ttft = write_ttft if write_ttft is not None else ttft_ms
         elapsed = (time.monotonic() - started) * 1000
 

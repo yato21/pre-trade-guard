@@ -11,6 +11,7 @@
 #   check - POST /check
 #   narrative - POST /check/narrative: текст карточки поверх посчитанных чисел
 #   narrative_stream - текст карточки потоком (SSE): дельты, готовый ответ, ошибка
+#   investigate_stream - объяснение аномалий потоком (SSE)
 #   investigate - POST /check/investigate: расследование аномалии заявки
 #   cached_state - значение из app.state, созданное не более одного раза
 #   check_service - сервис проверки заявки на процесс
@@ -427,6 +428,90 @@ async def investigate(request: CheckRequest, http_request: Request) -> Investiga
     )
     validate_response(response.model_dump(by_alias=True, mode="json"))
     return response
+
+
+# START_CONTRACT: investigate_stream
+#   PURPOSE: Отдать объяснение аномалий потоком: дельты по мере генерации, затем готовый ответ.
+#   INPUTS: { request: CheckRequest - заявка, http_request: Request - запрос с app.state }
+#   OUTPUTS: { StreamingResponse - SSE: event delta, event done, event error }
+#   SIDE_EFFECTS: [сетевые вызовы MCP и LLM]
+# END_CONTRACT: investigate_stream
+@router.post("/check/investigate/stream")
+async def investigate_stream(request: CheckRequest, http_request: Request) -> StreamingResponse:
+    """Объяснение аномалий потоком: блок «что могло повлиять» наполняется по мере генерации.
+
+    Формат тот же, что у текста карточки: `event: delta`, затем `event: done` с полным
+    ответом контракта либо `event: error` с конвертом. Существующий `/check/investigate`
+    не меняется.
+    """
+    service = check_service(http_request.app)
+    llm = llm_client(http_request.app)
+    cached = service.recall(http_request.headers.get("X-Check-Id"))
+
+    async def events() -> AsyncIterator[str]:
+        queue: asyncio.Queue[tuple[str, Any] | None] = asyncio.Queue()
+
+        async def on_delta(piece: str) -> None:
+            if piece:
+                await queue.put(("delta", piece))
+
+        async def run() -> None:
+            try:
+                check, result = await service.investigate(
+                    request, llm, response=cached, on_delta=on_delta
+                )
+                response = InvestigationResponse(
+                    contractVersion=1,
+                    requestId=check.request_id,
+                    anomalies=check.anomalies,
+                    facts=[
+                        InvestigationFact(
+                            tool=item.tool,
+                            at=item.at,
+                            arguments=dict(item.arguments),
+                            summary=item.summary,
+                        )
+                        for item in result.evidence
+                    ],
+                    text=result.text,
+                    degraded=result.degraded,
+                    reason=result.reason,
+                    sources=[NarrativeSource(**source) for source in result.sources],
+                    ttftMs=result.ttft_ms,
+                    elapsedMs=result.elapsed_ms,
+                )
+                payload = response.model_dump(by_alias=True, mode="json")
+                validate_response(payload)
+                await queue.put(("done", payload))
+            except ApiError as error:
+                await queue.put(("error", error.envelope()))
+            except Exception as error:  # noqa: BLE001 - поток обязан закрыться конвертом
+                log.warning("investigate_stream_failed", kind=type(error).__name__)
+                await queue.put(
+                    ("error", {"code": "INTERNAL", "message": "Расследование недоступно"})
+                )
+            finally:
+                await queue.put(None)
+
+        task = asyncio.create_task(run())
+        try:
+            while True:
+                item = await queue.get()
+                if item is None:
+                    break
+                kind, payload = item
+                body = json.dumps(
+                    {"text": payload} if kind == "delta" else payload, ensure_ascii=False
+                )
+                yield f"event: {kind}\ndata: {body}\n\n"
+        finally:
+            await task
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 # START_CONTRACT: create_order

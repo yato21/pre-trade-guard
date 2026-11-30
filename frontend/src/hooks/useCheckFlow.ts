@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { ApiError, type JournalEvent, type RequestOptions, fetchInvestigation, fetchNarrative, listAccounts, postCheck, postOrder, postJournalEvent, streamNarrative } from "@/api/client";
+import { ApiError, type JournalEvent, type RequestOptions, fetchInvestigation, fetchNarrative, listAccounts, postCheck, postOrder, postJournalEvent, streamInvestigation, streamNarrative } from "@/api/client";
 import { type Account, type CheckRequest, type CheckResponse, type InvestigationResponse, type NarrativeResponse, type OrderRequest, type OrderResponse } from "@/api/types";
 import { accountLabel } from "@/domain/account";
 import { type OrderFormValue, DEFAULT_FORM, buildCheckRequest, validateForm } from "@/domain/order";
@@ -17,6 +17,10 @@ export interface CheckApi {
     handlers: { onDelta?: (text: string) => void; signal?: AbortSignal; checkId?: string },
   ) => Promise<NarrativeResponse>;
   fetchInvestigation: (body: CheckRequest, options?: RequestOptions) => Promise<InvestigationResponse>;
+  streamInvestigation?: (
+    body: CheckRequest,
+    handlers: { onDelta?: (text: string) => void; signal?: AbortSignal; checkId?: string },
+  ) => Promise<InvestigationResponse>;
   postOrder: (body: OrderRequest) => Promise<OrderResponse>;
 }
 
@@ -58,6 +62,7 @@ export function useCheckFlow(
     fetchNarrative,
     streamNarrative,
     fetchInvestigation,
+    streamInvestigation,
     postOrder,
     ...api,
   }).current;
@@ -198,27 +203,61 @@ export function useCheckFlow(
         return;
       }
       setInvestigationLoading(true);
-      void client
-        .fetchInvestigation(request, options)
+      // Объяснение тоже приходит потоком: блок «что могло повлиять» наполняется по мере генерации.
+      let investigationText = "";
+      const investigationPartial = (piece: string): void => {
+        if (token !== checkTokenRef.current) {
+          return;
+        }
+        investigationText += piece;
+        setInvestigation({
+          contractVersion: 1,
+          requestId: result.requestId,
+          anomalies: result.anomalies,
+          facts: [],
+          text: investigationText,
+          degraded: false,
+          sources: [],
+        });
+      };
+      const investigationStream = client.streamInvestigation
+        ? client.streamInvestigation(request, {
+            onDelta: investigationPartial,
+            checkId: result.requestId,
+          })
+        : Promise.reject(new ApiError("STREAM_UNAVAILABLE", "Поток не поддерживается.", 0));
+      void investigationStream
         .then((answer) => {
           if (token === checkTokenRef.current) {
             setInvestigation(answer);
           }
         })
-        .catch(() => {
-          if (token === checkTokenRef.current) {
-            // Отказ виден в карточке как незавершённое расследование, а не пропадает.
-            setInvestigation({
-              contractVersion: 1,
-              requestId: "",
-              anomalies: [],
-              facts: [],
-              text: "",
-              degraded: true,
-              reason: "network",
-              sources: [],
-            });
+        .catch((error: unknown) => {
+          if (error instanceof ApiError && error.code === "ABORTED") {
+            return;
           }
+          return client
+            .fetchInvestigation(request, options)
+            .then((answer) => {
+              if (token === checkTokenRef.current) {
+                setInvestigation(answer);
+              }
+            })
+            .catch(() => {
+              if (token === checkTokenRef.current) {
+                // Отказ виден в карточке: показываем, что расследование не удалось.
+                setInvestigation({
+                  contractVersion: 1,
+                  requestId: "",
+                  anomalies: [],
+                  facts: [],
+                  text: "",
+                  degraded: true,
+                  reason: "network",
+                  sources: [],
+                });
+              }
+            });
         })
         .finally(() => {
           if (token === checkTokenRef.current) {
