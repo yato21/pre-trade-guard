@@ -161,8 +161,8 @@ def test_build_flags_rejects_incomplete_set() -> None:
 @pytest.mark.parametrize(
     ("share_after", "expected_phrase"),
     [
-        ("720.74", "больше ликвидной части портфеля в 7.21 раза"),
-        ("39.63", "39.63 процента от ликвидной части портфеля"),
+        ("720.74", "больше портфеля в 7.21 раза"),
+        ("39.63", "39.63 процента от стоимости портфеля"),
     ],
 )
 def test_concentration_wording_matches_the_base(share_after: str, expected_phrase: str) -> None:

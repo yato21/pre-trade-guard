@@ -163,17 +163,17 @@ def concentration_flag(
     parts = []
     if share_after is not None:
         if share_after > 100:
-            # Доля считается от ликвидной части портфеля: у заявки больше портфеля процент
+            # Доля считается от стоимости активов портфеля: когда заявка больше портфеля, процент
             # перестаёт читаться, поэтому называем, во сколько раз заявка больше.
             multiple = share_after / Decimal(100)
             parts.append(
-                f"заявка больше ликвидной части портфеля в {_fmt(multiple)} раза, "
+                f"заявка больше портфеля в {_fmt(multiple)} раза, "
                 f"поэтому доля бумаги превысит 100 процентов (порог {_fmt(thresholds.share_warning)})"
             )
         else:
             parts.append(
-                f"доля бумаги после сделки {_fmt(share_after)} {percent_word(share_after)} от ликвидной "
-                f"части портфеля при пороге {_fmt(thresholds.share_warning)} "
+                f"доля бумаги после сделки {_fmt(share_after)} {percent_word(share_after)} от стоимости "
+                f"портфеля при пороге {_fmt(thresholds.share_warning)} "
                 f"{percent_word(thresholds.share_warning)}"
             )
     if sector_after is not None:
