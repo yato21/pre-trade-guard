@@ -11,6 +11,8 @@ import os
 
 import pytest
 
+from fakes.mcp import FakeClient, handlers
+
 
 @pytest.fixture(autouse=True)
 def _journal_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -19,3 +21,9 @@ def _journal_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("JOURNAL_PATH", raising=False)
     monkeypatch.delenv("JOURNAL_EXPORT_ENABLED", raising=False)
     os.environ.pop("JOURNAL_PATH", None)
+
+
+@pytest.fixture
+def fake() -> FakeClient:
+    """MCP-клиент на полном наборе ответов песочницы для заявки SBER."""
+    return FakeClient(handlers())

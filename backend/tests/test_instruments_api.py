@@ -273,7 +273,7 @@ async def test_check_budget_exhaustion_returns_contract_429() -> None:
     app = create_app()
     app.state.check_service = CheckService(client=BudgetExhaustedClient(), clock=lambda: 0.0)
 
-    from test_api import request_body
+    from fakes.mcp import request_payload as request_body
 
     response = await post(app, "/v1/check", request_body())
 

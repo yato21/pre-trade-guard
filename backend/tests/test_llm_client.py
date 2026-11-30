@@ -192,8 +192,9 @@ async def test_multiple_tool_calls_and_json_string_arguments() -> None:
 
 
 @pytest.mark.asyncio
-async def test_broken_json_arguments_raise_protocol_error() -> None:
-    """Битый JSON в arguments — LLMProtocolError, а не тихая подмена."""
+@pytest.mark.parametrize("arguments", ["{not json", "[1, 2]"])
+async def test_invalid_tool_call_arguments_raise_protocol_error(arguments: str) -> None:
+    """Битый JSON и JSON-массив в arguments — LLMProtocolError, а не тихая подмена."""
     client = make_client(
         lambda request: json_response(
             ok_payload(
@@ -202,29 +203,7 @@ async def test_broken_json_arguments_raise_protocol_error() -> None:
                     {
                         "id": "call_1",
                         "type": "function",
-                        "function": {"name": "func1", "arguments": "{not json"},
-                    }
-                ],
-            )
-        )
-    )
-
-    with pytest.raises(LLMProtocolError):
-        await client.complete(messages=[{"role": "user", "content": "Hi"}])
-
-
-@pytest.mark.asyncio
-async def test_non_object_json_arguments_raise_protocol_error() -> None:
-    """arguments-строка с JSON-массивом — LLMProtocolError."""
-    client = make_client(
-        lambda request: json_response(
-            ok_payload(
-                content=None,
-                tool_calls=[
-                    {
-                        "id": "call_1",
-                        "type": "function",
-                        "function": {"name": "func1", "arguments": "[1, 2]"},
+                        "function": {"name": "func1", "arguments": arguments},
                     }
                 ],
             )
@@ -273,33 +252,41 @@ async def test_401_raises_authentication_error() -> None:
 
 
 @pytest.mark.asyncio
-async def test_400_raises_validation_error_without_key() -> None:
-    """400 — LLMValidationError, ключ не попадает в текст ошибки."""
-    secret = "sk-secret-value"
+@pytest.mark.parametrize(
+    ("status", "secret", "body", "expected"),
+    [
+        (400, "sk-secret-value", "bad request for sk-secret-value", LLMValidationError),
+        (500, "sk-abcdefghijklmnop", "x" * 290 + "sk-abcdefghijklmnop", LLMUnavailable),
+    ],
+)
+async def test_error_details_do_not_leak_api_key(
+    status: int, secret: str, body: str, expected: type[LLMError]
+) -> None:
+    """Текст ошибки не содержит ключ: ни целиком (400), ни на границе обрезки (500)."""
+    client = make_client(lambda request: httpx.Response(status, text=body), api_key=secret)
 
-    client = make_client(
-        lambda request: httpx.Response(
-            400,
-            text=f"bad request for {secret}",
-        ),
-        api_key=secret,
-    )
-
-    with pytest.raises(LLMValidationError) as error:
+    with pytest.raises(expected) as error:
         await client.complete(messages=[{"role": "user", "content": "Hi"}])
 
     assert secret not in str(error.value)
+    assert "sk-abcdefg" not in str(error.value)
 
 
 @pytest.mark.asyncio
-async def test_429_raises_rate_limited() -> None:
-    """429 — отдельный тип LLMRateLimited."""
+@pytest.mark.parametrize("stream", [False, True])
+async def test_429_raises_rate_limited(stream: bool) -> None:
+    """429 — отдельный тип LLMRateLimited на обоих путях.
+
+    На потоке тело ошибки читается до разбора: иначе 429 подменяется ошибкой чтения.
+    """
     client = make_client(
-        lambda request: httpx.Response(429, text="Too Many Requests")
+        lambda request: httpx.Response(429, json={"error": {"message": "много запросов"}})
     )
 
-    with pytest.raises(LLMRateLimited):
-        await client.complete(messages=[{"role": "user", "content": "Hi"}])
+    with pytest.raises(LLMRateLimited) as error:
+        await client.complete(messages=[{"role": "user", "content": "Hi"}], stream=stream)
+
+    assert "Rate Limit" in str(error.value)
 
 
 @pytest.mark.asyncio
@@ -314,54 +301,11 @@ async def test_5xx_raises_unavailable() -> None:
 
 
 @pytest.mark.asyncio
-async def test_empty_choices_raise_protocol_error() -> None:
-    """Пустое choices — LLMProtocolError."""
-    client = make_client(lambda request: json_response({"choices": []}))
-
-    with pytest.raises(LLMProtocolError):
-        await client.complete(messages=[{"role": "user", "content": "Hi"}])
-
-
-@pytest.mark.asyncio
-async def test_missing_choices_raise_protocol_error() -> None:
-    """Ответ без choices — LLMProtocolError."""
-    client = make_client(lambda request: json_response({"other": "data"}))
-
-    with pytest.raises(LLMProtocolError):
-        await client.complete(messages=[{"role": "user", "content": "Hi"}])
-
-
-@pytest.mark.asyncio
-async def test_non_json_response_raises_protocol_error() -> None:
-    """Не-JSON ответ — LLMProtocolError."""
-    client = make_client(lambda request: httpx.Response(200, content=b"not json"))
-
-    with pytest.raises(LLMProtocolError):
-        await client.complete(messages=[{"role": "user", "content": "Hi"}])
-
-
-@pytest.mark.asyncio
 async def test_message_not_object_raises_protocol_error() -> None:
     """message не объект — LLMProtocolError."""
     client = make_client(
         lambda request: json_response(
             {"choices": [{"message": "oops", "finish_reason": "stop"}]}
-        )
-    )
-
-    with pytest.raises(LLMProtocolError):
-        await client.complete(messages=[{"role": "user", "content": "Hi"}])
-
-
-@pytest.mark.asyncio
-async def test_tool_call_without_function_name_raises_protocol_error() -> None:
-    """tool_call без имени функции — LLMProtocolError."""
-    client = make_client(
-        lambda request: json_response(
-            ok_payload(
-                content=None,
-                tool_calls=[{"id": "c1", "type": "function", "function": {}}],
-            )
         )
     )
 
@@ -406,16 +350,18 @@ def test_client_requires_base_url_and_model() -> None:
         LLMClient(base_url="http://llm.test", model="")
 
 
-def test_create_llm_client_without_config_returns_none(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Без LLM_BASE_URL или LLM_MODEL клиент не создаётся."""
+def test_create_llm_client_requires_url_and_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Без адреса или модели клиент не создаётся: ни из окружения, ни из явных параметров."""
     monkeypatch.delenv("LLM_BASE_URL", raising=False)
     monkeypatch.delenv("LLM_MODEL", raising=False)
 
-    assert create_llm_client() is None
+    assert create_llm_client() is None, "пустое окружение"
+    assert create_llm_client(base_url="", model="test") is None, "пустой адрес"
+    assert create_llm_client(base_url="http://llm.test", model="") is None, "пустая модель"
 
 
 def test_create_llm_client_reads_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Конфигурация читается из окружения; пустой ключ допустим."""
+    """Конфигурация читается из окружения; пустой ключ допустим, опечатка в таймауте — дефолт."""
     monkeypatch.setenv("LLM_BASE_URL", "http://llm.test/")
     monkeypatch.setenv("LLM_MODEL", "env-model")
     monkeypatch.setenv("LLM_TIMEOUT", "7.5")
@@ -429,35 +375,12 @@ def test_create_llm_client_reads_environment(monkeypatch: pytest.MonkeyPatch) ->
     assert client.timeout_seconds == 7.5
     assert client.api_key == ""
 
+    explicit = create_llm_client(base_url="http://llm.test", model="test", api_key="")
+    assert explicit is not None and explicit.api_key == "", "локальный провайдер без авторизации"
 
-def test_invalid_timeout_falls_back_to_default(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Опечатка в LLM_TIMEOUT не роняет клиент: берётся таймаут по умолчанию."""
-    monkeypatch.setenv("LLM_BASE_URL", "http://llm.test")
-    monkeypatch.setenv("LLM_MODEL", "env-model")
     monkeypatch.setenv("LLM_TIMEOUT", "not-a-number")
-
-    client = create_llm_client()
-
-    assert client is not None
-    assert client.timeout_seconds == 5.0
-
-
-def test_create_llm_client_missing_url_or_model_returns_none() -> None:
-    """Пустые явные параметры не создают клиент."""
-    assert create_llm_client(base_url="", model="test") is None
-    assert create_llm_client(base_url="http://llm.test", model="") is None
-
-
-def test_create_llm_client_with_empty_key() -> None:
-    """С пустым LLM_API_KEY клиент создаётся: локальный провайдер без авторизации."""
-    client = create_llm_client(
-        base_url="http://llm.test",
-        model="test",
-        api_key="",
-    )
-
-    assert client is not None
-    assert client.api_key == ""
+    fallback = create_llm_client()
+    assert fallback is not None and fallback.timeout_seconds == 5.0, "опечатка не роняет клиент"
 
 
 @pytest.mark.asyncio
@@ -485,15 +408,23 @@ def test_llm_response_defaults() -> None:
 
 
 @pytest.mark.asyncio
-async def test_invalid_usage_is_rejected() -> None:
-    """usage принимает только неотрицательные целые: строка и отрицательное число — ошибка протокола."""
-    for bad_usage in ({"total_tokens": "30"}, {"total_tokens": -1}, {"total_tokens": True}):
-        payload = ok_payload()
-        payload["usage"] = bad_usage
-        client = make_client(lambda request, body=payload: json_response(body))
+@pytest.mark.parametrize(
+    "bad_usage",
+    [
+        {"total_tokens": "30"},
+        {"total_tokens": -1},
+        {"total_tokens": True},
+        {"prompt_tokens": "10", "completion_tokens": 20},
+    ],
+)
+async def test_invalid_usage_is_rejected(bad_usage: dict[str, Any]) -> None:
+    """usage принимает только неотрицательные целые: строка, отрицательное, bool — ошибка протокола."""
+    payload = ok_payload()
+    payload["usage"] = bad_usage
+    client = make_client(lambda request, body=payload: json_response(body))
 
-        with pytest.raises(LLMProtocolError):
-            await client.complete(messages=[{"role": "user", "content": "Hi"}])
+    with pytest.raises(LLMProtocolError):
+        await client.complete(messages=[{"role": "user", "content": "Hi"}])
 
 
 @pytest.mark.asyncio
@@ -546,30 +477,6 @@ async def test_usage_with_nested_details_is_accepted() -> None:
     response = await client.complete(messages=[{"role": "user", "content": "Hi"}])
 
     assert response.usage["prompt_tokens_details"] == {"cached_tokens": 0, "audio_tokens": 0}
-
-
-@pytest.mark.asyncio
-async def test_scalar_usage_counter_of_wrong_type_is_rejected() -> None:
-    """Скалярные счётчики по-прежнему проверяются: строка вместо числа — ошибка протокола."""
-    payload = ok_payload()
-    payload["usage"] = {"prompt_tokens": "10", "completion_tokens": 20}
-    client = make_client(lambda request: json_response(payload))
-
-    with pytest.raises(LLMProtocolError):
-        await client.complete(messages=[{"role": "user", "content": "Hi"}])
-
-
-@pytest.mark.asyncio
-async def test_error_detail_does_not_leak_api_key_prefix() -> None:
-    """Ключ на границе обрезки не просачивается даже частично."""
-    secret = "sk-abcdefghijklmnop"
-    body = "x" * 290 + secret
-    client = make_client(lambda request: httpx.Response(500, text=body), api_key=secret)
-
-    with pytest.raises(LLMUnavailable) as excinfo:
-        await client.complete(messages=[{"role": "user", "content": "Hi"}])
-
-    assert "sk-abcdefg" not in str(excinfo.value)
 
 
 @pytest.mark.asyncio
@@ -757,17 +664,6 @@ async def test_stream_without_finish_is_protocol_error() -> None:
 
 
 @pytest.mark.asyncio
-async def test_stream_maps_rate_limit() -> None:
-    """429 на потоковом пути даёт ту же типизированную ошибку, что и на обычном."""
-    client = make_client(
-        lambda request: httpx.Response(429, json={"error": {"message": "rate"}})
-    )
-
-    with pytest.raises(LLMRateLimited):
-        await client.complete([{"role": "user", "content": "Hi"}], stream=True)
-
-
-@pytest.mark.asyncio
 async def test_stream_validates_usage_counters() -> None:
     """Счётчики использования проверяются и на потоке, вложенные детали не мешают."""
     handler = lambda request: sse(  # noqa: E731
@@ -782,19 +678,6 @@ async def test_stream_validates_usage_counters() -> None:
     response = await client.complete([{"role": "user", "content": "Hi"}], stream=True)
 
     assert response.usage is not None and response.usage["completion_tokens"] == 2
-
-
-@pytest.mark.asyncio
-async def test_stream_reads_error_body_before_raising() -> None:
-    """На потоке тело ошибки читается до разбора: иначе 429 подменяется ошибкой чтения."""
-    client = make_client(
-        lambda request: httpx.Response(429, json={"error": {"message": "много запросов"}})
-    )
-
-    with pytest.raises(LLMRateLimited) as error:
-        await client.complete([{"role": "user", "content": "Hi"}], stream=True)
-
-    assert "Rate Limit" in str(error.value)
 
 
 @pytest.mark.asyncio

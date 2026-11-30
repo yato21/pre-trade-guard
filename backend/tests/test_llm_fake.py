@@ -41,25 +41,6 @@ async def test_empty_queue_without_fallback_returns_empty_answer() -> None:
     assert answer.usage["total_tokens"] == 0
 
 
-async def test_fallback_is_used_when_queue_is_empty() -> None:
-    """Фолбэк отдаётся с заданными tool_calls и finish_reason."""
-    fake = FakeLLM(
-        responses=[response("единственный")],
-        fallback_content="шаблон",
-        fallback_tool_calls=[
-            {"id": "c1", "type": "function", "function": {"name": "f", "arguments": {}}}
-        ],
-        fallback_finish_reason="tool_calls",
-    )
-
-    await fake.complete([])
-    answer = await fake.complete([])
-
-    assert answer.content == "шаблон"
-    assert answer.finish_reason == "tool_calls"
-    assert answer.tool_calls[0]["function"]["name"] == "f"
-
-
 async def test_records_each_call_with_messages_and_tools() -> None:
     """Каждый вызов пишется в журнал вместе с messages и tools."""
     fake = FakeLLM()

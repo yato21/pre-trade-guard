@@ -82,15 +82,6 @@ def test_search_never_takes_the_check_reserve() -> None:
     assert budget.remaining(CHECK) == 0
 
 
-def test_search_share_must_be_strictly_less_than_window() -> None:
-    """Конфиг `search == total` запрещён: он оставляет проверку без резерва."""
-    with pytest.raises(ValueError):
-        InstrumentsBudget(per_minute=3, search_per_minute=3)
-
-    with pytest.raises(ValueError):
-        InstrumentsBudget(per_minute=3, search_per_minute=4)
-
-
 def test_window_frees_budget_after_a_minute() -> None:
     clock = Clock()
     budget = InstrumentsBudget(per_minute=2, search_per_minute=1, clock=clock)

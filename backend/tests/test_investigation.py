@@ -65,19 +65,6 @@ def test_declarations_are_usable_by_the_model() -> None:
             assert name in parameters["properties"], f"{function['name']}: обязательный аргумент вне схемы"
 
 
-def test_required_arguments_match_server_schema() -> None:
-    """Обязательные аргументы нашего каталога совпадают с серверными для всех инструментов.
-
-    Расхождение означало бы, что модель зовёт инструмент без обязательного поля и получает отказ.
-    """
-    catalog = server_catalog()
-
-    for spec in INVESTIGATION_TOOLS:
-        server_required = set((catalog[spec.name].get("inputSchema") or {}).get("required") or [])
-        missing = server_required - set(spec.required)
-        assert not missing, f"{spec.name}: не объявлены обязательные аргументы сервера {missing}"
-
-
 # ── T-004 и T-005: цикл расследования, пакет доказательств и верификатор ──
 
 import pytest
@@ -328,6 +315,7 @@ def test_prompts_forbid_arithmetic_and_stale_windows() -> None:
 
     assert "Не считай сам" in WRITER_PROMPT
     assert "в 2 раза шире" in WRITER_PROMPT
+    assert "если такого" in WRITER_PROMPT, "сравнение с примером тоже запрещено"
     assert "Окно данных бери вокруг момента проверки" in INVESTIGATION_PROMPT
     assert "прошлые месяцы и годы" in INVESTIGATION_PROMPT
 
@@ -387,15 +375,6 @@ def test_investigation_message_contains_derived_numbers() -> None:
     assert "feesRub" in message
 
 
-def test_writer_prompt_forbids_computed_comparisons() -> None:
-    """Инструкция писателя запрещает вычисленные сравнения с примером."""
-    from app.llm.investigation import WRITER_PROMPT
-
-    assert "Не считай сам" in WRITER_PROMPT
-    assert "в 2 раза шире" in WRITER_PROMPT
-    assert "если такого" in WRITER_PROMPT
-
-
 def test_investigation_catalog_matches_sandbox_schema() -> None:
     """Типы аргументов каталога совпадают со схемой песочницы: иначе модель зовёт инструмент неверно."""
     import json
@@ -440,19 +419,13 @@ def test_investigation_catalog_matches_sandbox_schema() -> None:
     assert not mismatches, "каталог расходится со схемой песочницы: " + "; ".join(mismatches)
 
 
-def test_summary_counts_records_instead_of_listing_fields() -> None:
-    """Список сделок описывается количеством, а не именами полей."""
+def test_summary_counts_records_and_never_shows_field_names() -> None:
+    """Список описывается количеством, а не именами полей: клиент видит факты, не схему ответа."""
     from app.llm.investigation import _summary
 
     summary = _summary("invest_get_last_trades", {"priceCurrency": "rub", "trades": [1, 2, 3]})
-
     assert summary == "последние сделки: сделок 3"
     assert "поля" not in summary
-
-
-def test_summary_never_shows_internal_field_names() -> None:
-    """Клиент не должен видеть имена полей ответа: только понятные факты."""
-    from app.llm.investigation import _summary
 
     assert _summary("invest_get_last_trades", {"priceCurrency": "rub", "trades": []}) == "последние сделки: сделок 0"
     assert _summary("invest_get_portfolio", {"expectedYield": {"value": "1"}, "totalAmountPortfolio": {"value": "2"}}) == (

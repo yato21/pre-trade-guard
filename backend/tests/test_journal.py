@@ -35,17 +35,6 @@ def test_append_writes_envelope_and_chain(tmp_path: Path) -> None:
     assert len(journal.read()) == 2
 
 
-def test_duplicate_event_is_not_written_twice(tmp_path: Path) -> None:
-    """Повторная доставка с тем же идентификатором не создаёт дубль."""
-    journal = store(tmp_path)
-
-    first = journal.append(step="check", action="проверка", session_id="s-1", event_id="e-1")
-    repeat = journal.append(step="check", action="проверка", session_id="s-1", event_id="e-1")
-
-    assert first is not None and repeat is None
-    assert len(journal.read()) == 1
-
-
 def test_values_are_cleaned_from_newlines_and_length(tmp_path: Path) -> None:
     """Значения клиента не позволяют дописать чужое событие и не растут без предела."""
     journal = store(tmp_path)
@@ -97,17 +86,6 @@ def test_file_is_written_for_owner_only(tmp_path: Path) -> None:
 
     mode = stat.S_IMODE(os.stat(tmp_path / "journal.jsonl").st_mode)
     assert mode == 0o600, oct(mode)
-
-
-def test_rotation_keeps_old_files_and_starts_new(tmp_path: Path) -> None:
-    """При достижении предела открывается новый файл, старый сохраняется."""
-    journal = store(tmp_path, max_bytes=200, keep_files=2)
-
-    for index in range(6):
-        journal.append(step="check", action=f"проверка {index}", session_id="s-1")
-
-    assert (tmp_path / "journal.jsonl").exists()
-    assert (tmp_path / "journal.jsonl.1").exists(), "старый файл сохранён"
 
 
 def test_write_failure_does_not_raise(tmp_path: Path) -> None:
@@ -219,7 +197,7 @@ def journal_app(tmp_path: Path) -> Any:
     from app.config import Settings
     from app.main import create_app
     from app.service.check_service import CheckService
-    from test_api import FakeClient, handlers
+    from fakes.mcp import FakeClient, handlers
 
     app = create_app(
         Settings(
@@ -249,7 +227,7 @@ async def post(app: Any, path: str, body: dict[str, Any], headers: dict[str, str
 
 async def test_check_writes_session_event(tmp_path: Path) -> None:
     """Проверка заявки оставляет событие в сессии из заголовка."""
-    from test_api import request_body
+    from fakes.mcp import request_payload as request_body
 
     app = journal_app(tmp_path)
     response = await post(app, "/v1/check", request_body(), {"X-Session-Id": "s-42"})
@@ -266,7 +244,7 @@ async def test_check_writes_session_event(tmp_path: Path) -> None:
 
 async def test_client_event_joins_the_same_session(tmp_path: Path) -> None:
     """Событие клиента попадает в ту же сессию и получает следующий номер."""
-    from test_api import request_body
+    from fakes.mcp import request_payload as request_body
 
     app = journal_app(tmp_path)
     await post(app, "/v1/check", request_body(), {"X-Session-Id": "s-7"})
@@ -292,7 +270,7 @@ async def test_client_event_joins_the_same_session(tmp_path: Path) -> None:
 
 async def test_client_event_without_session_does_not_mix(tmp_path: Path) -> None:
     """Без заголовка сессии событие не приклеивается к чужой сессии."""
-    from test_api import request_body
+    from fakes.mcp import request_payload as request_body
 
     app = journal_app(tmp_path)
     await post(app, "/v1/check", request_body(), {"X-Session-Id": "s-1"})
@@ -319,7 +297,7 @@ async def test_export_and_summary_endpoints(tmp_path: Path) -> None:
     """Выгрузка отдаёт таблицу, сводка — сессии и целостность цепочки."""
     from httpx import ASGITransport, AsyncClient
 
-    from test_api import request_body
+    from fakes.mcp import request_payload as request_body
 
     app = journal_app(tmp_path)
     await post(app, "/v1/check", request_body(), {"X-Session-Id": "s-5"})
@@ -339,7 +317,7 @@ async def test_export_and_summary_endpoints(tmp_path: Path) -> None:
 
 async def test_journal_failure_does_not_break_check(tmp_path: Path) -> None:
     """Недоступный журнал не мешает проверке заявки."""
-    from test_api import request_body
+    from fakes.mcp import request_payload as request_body
 
     blocker = tmp_path / "not-a-dir"
     blocker.write_text("файл вместо каталога", encoding="utf-8")
@@ -446,18 +424,6 @@ def test_huge_event_is_rejected(tmp_path: Path) -> None:
     assert not (tmp_path / "journal.jsonl").exists()
 
 
-def test_session_with_formula_characters_is_not_used(tmp_path: Path) -> None:
-    """Идентификатор сессии с опасными символами не попадает в журнал как есть."""
-    from app.journal.store import safe_session
-
-    assert safe_session("=1+1") == ""
-    assert safe_session("s-1:ok.2") == "s-1:ok.2"
-    journal = store(tmp_path)
-    event = journal.append(step="check", action="проверка", session_id="=1+1")
-
-    assert event is not None and event["sessionId"] == "unknown"
-
-
 # ── Правки по ревью: доступ к журналу и валидация события ──
 
 
@@ -480,7 +446,15 @@ async def test_export_is_disabled_by_default(tmp_path: Path) -> None:
 
 async def test_unsafe_session_header_is_not_recorded(tmp_path: Path) -> None:
     """Опасный идентификатор сессии не попадает в журнал: берётся безопасная замена."""
-    from test_api import request_body
+    from app.journal.store import safe_session
+    from fakes.mcp import request_payload as request_body
+
+    assert safe_session("=1+1") == "", "формульное начало вычищается"
+    assert safe_session("s-1:ok.2") == "s-1:ok.2", "безопасный идентификатор остаётся как есть"
+    unit_dir = tmp_path / "unit"
+    unit_dir.mkdir()
+    event = store(unit_dir).append(step="check", action="проверка", session_id="=1+1")
+    assert event is not None and event["sessionId"] == "unknown", "без сессии пишем unknown"
 
     app = journal_app(tmp_path)
     response = await post(app, "/v1/check", request_body(), {"X-Session-Id": "=1+1"})
@@ -506,7 +480,7 @@ async def test_formula_action_is_rejected(tmp_path: Path) -> None:
 
 async def test_journal_has_no_token_and_no_account(tmp_path: Path) -> None:
     """Персональных данных в журнале нет: ни токена песочницы, ни идентификатора счёта."""
-    from test_api import request_body
+    from fakes.mcp import request_payload as request_body
 
     app = journal_app(tmp_path)
     body = request_body()

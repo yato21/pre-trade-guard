@@ -130,18 +130,8 @@ async def test_search_applies_availability_filters() -> None:
     assert "invest_get_share" not in caller.names(), "поиск не ходит за карточками"
 
 
-async def test_search_returns_only_requested_kinds() -> None:
-    """Фильтр kinds ограничивает выдачу в коде: лишние классы не попадают в ответ."""
-    caller = FakeCaller(catalog_handlers())
-    found = await catalog(caller).search("SBER", kinds=("etf",))
-
-    assert [item.ticker for item in found] == ["TMOS"]
-    assert found[0].kind == "etf"
-    assert len(caller.arguments_for("invest_find_instrument")) == 1
-
-
-async def test_search_makes_one_call_without_kind_filter() -> None:
-    """Один вызов поиска вместо трёх: instrumentKind не сужает выдачу, классы фильтруются в коде."""
+async def test_search_makes_one_call_and_filters_kinds_in_code() -> None:
+    """Поиск — одна выгрузка без instrumentKind; запрошенные и запрещённые классы сужаются в коде."""
     caller = FakeCaller(catalog_handlers())
     found = await catalog(caller).search("SBER")
 
@@ -149,6 +139,19 @@ async def test_search_makes_one_call_without_kind_filter() -> None:
     arguments = caller.arguments_for("invest_find_instrument")[0]
     assert "instrumentKind" not in arguments, "класс фильтруется по ответу, а не аргументом"
     assert [item.ticker for item in found] == ["SBER", "QUAL", "NFL", "TMOS", "SU26238RMFS4"]
+
+    caller = FakeCaller(catalog_handlers())
+    only_etf = await catalog(caller).search("SBER", kinds=("etf",))
+
+    assert [item.ticker for item in only_etf] == ["TMOS"]
+    assert only_etf[0].kind == "etf"
+    assert len(caller.arguments_for("invest_find_instrument")) == 1, "фильтр не добавляет вызовов"
+
+    caller = FakeCaller(catalog_handlers())
+    forbidden = await catalog(caller).search("SBER", kinds=("futures", "option", "currency"))
+
+    assert forbidden == [], "опционы, фьючерсы и валюты не возвращаются, даже если их попросили"
+    assert caller.calls == [], "запрещённые классы не доходят до MCP"
 
 
 async def test_search_and_card_spend_the_search_share() -> None:
@@ -161,14 +164,6 @@ async def test_search_and_card_spend_the_search_share() -> None:
 
     assert caller.priorities, "вызовы должны доходить до клиента"
     assert {priority for _, priority in caller.priorities} == {SEARCH}
-
-
-async def test_search_ignores_forbidden_kinds() -> None:
-    """Опционы, фьючерсы и валюты не возвращаются, даже если их попросили."""
-    caller = FakeCaller(catalog_handlers())
-
-    assert await catalog(caller).search("SBER", kinds=("futures", "option", "currency")) == []
-    assert caller.calls == [], "запрещённые классы не доходят до MCP"
 
 
 async def test_search_asks_for_api_trade_available_and_full_fields() -> None:

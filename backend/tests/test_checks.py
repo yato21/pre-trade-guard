@@ -91,24 +91,9 @@ def test_eligibility_cases() -> None:
         api_trade_available=True,
         sources=SOURCE,
     )
-    no_status = eligibility_flag(
-        status=None,
-        order_type="limit",
-        limit_orders=None,
-        market_orders=None,
-        bestprice_orders=None,
-        api_trade_available=True,
-        sources=SOURCE,
-    )
-
     assert ok.severity == "ok"
     assert unavailable.severity == "warning"
     assert "рыночная" in unavailable.message
-    # C-020: отказ инструмента статуса — это «не проверено», а не запрет торговли.
-    assert no_status.severity == "info"
-    assert "не получен" in no_status.message
-    assert no_status.values.get("statusNormal") is None
-    assert no_status.estimated is True
 
 
 def test_thresholds_are_configurable() -> None:
@@ -173,63 +158,31 @@ def test_build_flags_rejects_incomplete_set() -> None:
         build_flags([slippage_flag(Decimal("1"), SOURCE, THRESHOLDS)])
 
 
-def test_concentration_over_full_portfolio_is_worded_as_multiple() -> None:
-    """Заявка больше портфеля: говорим «во сколько раз», а не «721 процент»."""
+@pytest.mark.parametrize(
+    ("share_after", "expected_phrase"),
+    [
+        ("720.74", "больше ликвидной части портфеля в 7.21 раза"),
+        ("39.63", "39.63 процента от ликвидной части портфеля"),
+    ],
+)
+def test_concentration_wording_matches_the_base(share_after: str, expected_phrase: str) -> None:
+    """Формулировка зависит от базы: больше портфеля — «во сколько раз», иначе — проценты."""
     from app.checks.flags import concentration_flag
 
     flag = concentration_flag(
-        share_after=Decimal("720.74"),
+        share_after=Decimal(share_after),
         sector_after=None,
         sources=({"tool": "invest_get_portfolio", "at": "2026-11-28T16:00:00Z"},),
         thresholds=Thresholds(),
     )
 
     assert flag.severity == "warning"
-    assert "больше ликвидной части портфеля в 7.21 раза" in flag.message
-    assert "720.74 процента" not in flag.message
-    assert flag.values["shareAfter"] == 720.74, "машинное значение остаётся точным"
-
-
-def test_concentration_within_portfolio_keeps_percent_wording() -> None:
-    """Обычный случай остаётся в процентах, но с указанием базы расчёта."""
-    from app.checks.flags import concentration_flag
-
-    flag = concentration_flag(
-        share_after=Decimal("39.63"),
-        sector_after=None,
-        sources=({"tool": "invest_get_portfolio", "at": "2026-11-28T16:00:00Z"},),
-        thresholds=Thresholds(),
-    )
-
-    assert "39.63 процента от ликвидной части портфеля" in flag.message
-
-
-def test_dealer_normal_trading_is_normal() -> None:
-    """Дилерский нормальный статус — это нормальные торги: песочница отдаёт его и по ликвидным бумагам."""
-    from app.checks.flags import eligibility_flag
-
-    for status in ("SECURITY_TRADING_STATUS_NORMAL_TRADING", "SECURITY_TRADING_STATUS_DEALER_NORMAL_TRADING"):
-        flag = eligibility_flag(
-            status=status, order_type="limit", limit_orders=True, market_orders=True,
-            bestprice_orders=True, api_trade_available=True,
-            sources=({"tool": "invest_get_trading_statuses", "at": "2026-11-28T16:00:00Z"},),
-        )
-        assert flag.severity == "ok", f"{status} должен считаться нормальным"
-        assert "не позволяет торговать" not in flag.message
-
-
-def test_unavailable_status_warns() -> None:
-    """Иной статус остаётся предупреждением: гадать о доступности торгов нельзя."""
-    from app.checks.flags import eligibility_flag
-
-    flag = eligibility_flag(
-        status="SECURITY_TRADING_STATUS_NOT_AVAILABLE_FOR_TRADING", order_type="limit",
-        limit_orders=False, market_orders=False, bestprice_orders=False, api_trade_available=True,
-        sources=({"tool": "invest_get_trading_statuses", "at": "2026-11-28T16:00:00Z"},),
-    )
-
-    assert flag.severity == "warning"
-    assert "не позволяет торговать" in flag.message
+    assert expected_phrase in flag.message
+    assert flag.values["shareAfter"] == float(share_after), "машинное значение остаётся точным"
+    if share_after == "720.74":
+        assert "720.74 процента" not in flag.message, "проценты больше 100 не читаются"
+    else:
+        assert "при пороге 25.00 процентов" in flag.message, "порог читается как «процентов»"
 
 
 def test_percent_word_matches_russian_rules() -> None:
@@ -244,19 +197,6 @@ def test_percent_word_matches_russian_rules() -> None:
     assert percent_word(Decimal("11")) == "процентов"
     assert percent_word(Decimal("22")) == "процента"
     assert percent_word(Decimal("39.63")) == "процента"
-
-
-def test_concentration_threshold_wording_is_correct() -> None:
-    """Порог 25 читается как «25 процентов», а не «25 процента»."""
-    from app.checks.flags import concentration_flag
-
-    flag = concentration_flag(
-        share_after=Decimal("39.63"), sector_after=None,
-        sources=({"tool": "invest_get_portfolio", "at": "2026-11-28T16:00:00Z"},),
-        thresholds=Thresholds(),
-    )
-
-    assert "при пороге 25.00 процентов" in flag.message, flag.message
 
 
 def test_unknown_trading_status_is_not_a_prohibition() -> None:
@@ -276,16 +216,27 @@ def test_unknown_trading_status_is_not_a_prohibition() -> None:
     assert flag.estimated is True
 
 
-def test_explicit_prohibition_still_warns() -> None:
-    """Явный запрет брокера остаётся предупреждением с нулевыми значениями."""
+@pytest.mark.parametrize(
+    ("status", "available", "expected"),
+    [
+        ("SECURITY_TRADING_STATUS_NORMAL_TRADING", True, "ok"),
+        ("SECURITY_TRADING_STATUS_DEALER_NORMAL_TRADING", True, "ok"),
+        ("SECURITY_TRADING_STATUS_NOT_AVAILABLE_FOR_TRADING", False, "warning"),
+    ],
+)
+def test_eligibility_status_severity(status: str, available: bool, expected: str) -> None:
+    """Нормальные статусы (включая дилерский) — ok; явный запрет брокера — warning с нулями."""
     from app.checks.flags import eligibility_flag
 
     flag = eligibility_flag(
-        status="SECURITY_TRADING_STATUS_NOT_AVAILABLE_FOR_TRADING", order_type="limit",
-        limit_orders=False, market_orders=False, bestprice_orders=False, api_trade_available=True,
+        status=status, order_type="limit", limit_orders=available, market_orders=available,
+        bestprice_orders=available, api_trade_available=True,
         sources=({"tool": "invest_get_trading_statuses", "at": "2026-11-28T16:00:00Z"},),
     )
 
-    assert flag.severity == "warning"
-    assert flag.values["statusNormal"] == 0.0 and flag.values["orderTypeAvailable"] == 0.0
-    assert "не позволяет торговать" in flag.message
+    assert flag.severity == expected, f"{status} должен давать {expected}"
+    if expected == "ok":
+        assert "не позволяет торговать" not in flag.message
+    else:
+        assert flag.values["statusNormal"] == 0.0 and flag.values["orderTypeAvailable"] == 0.0
+        assert "не позволяет торговать" in flag.message
