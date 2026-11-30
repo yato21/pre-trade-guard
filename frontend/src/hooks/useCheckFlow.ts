@@ -85,6 +85,11 @@ export function useCheckFlow(
   const checkRef = useRef(check);
   const checkTokenRef = useRef(0);
   const sendKeyRef = useRef<string | null>(null);
+  // Отправка идёт или уже принята: поздний ответ проверки не вправе перетирать статус и ключ
+  // идемпотентности, иначе повтор после сбоя уходит с новым ключом (вторая заявка), а кнопка
+  // снова становится активной во время полёта (двойная отправка). Ревью PR #58.
+  const orderInFlightRef = useRef(false);
+  const orderSentRef = useRef(false);
   const failedActionRef = useRef<"check" | "send" | null>(null);
   const lastRequestRef = useRef<CheckRequest | null>(null);
   // Какой ответ уже получил текст: лист открывается много раз, запрос уходит один.
@@ -338,7 +343,11 @@ export function useCheckFlow(
       }
       const token = ++checkTokenRef.current;
       failedActionRef.current = null;
-      setStatus("checking");
+      // Отправка идёт или заявка уже принята: расчёт обновляет карточку, но не статус
+      // отправки — иначе кнопка снова активна и второй клик создаёт вторую заявку (ревью #58).
+      if (!orderInFlightRef.current && !orderSentRef.current) {
+        setStatus("checking");
+      }
       setNarrative(null);
       setNarrativeLoading(false);
       setInvestigation(null);
@@ -349,9 +358,11 @@ export function useCheckFlow(
         if (token !== checkTokenRef.current) {
           return;
         }
-        sendKeyRef.current = newId();
         setCheck(result);
-        setStatus("checked");
+        if (!orderInFlightRef.current && !orderSentRef.current) {
+          sendKeyRef.current = newId();
+          setStatus("checked");
+        }
         lastRequestRef.current = buildCheckRequest(current);
         detailsTokenRef.current = token;
         startDetails(result, lastRequestRef.current, token);
@@ -361,8 +372,10 @@ export function useCheckFlow(
         }
         // C-020: неудачная проверка не оставляет числа прошлой заявки на экране.
         setCheck(null);
-        failedActionRef.current = "check";
-        setStatus("error");
+        if (!orderInFlightRef.current && !orderSentRef.current) {
+          failedActionRef.current = "check";
+          setStatus("error");
+        }
       }
     },
     [client],
@@ -371,9 +384,11 @@ export function useCheckFlow(
   const performSend = useCallback(async () => {
     const current = formRef.current;
     const idempotencyKey = (sendKeyRef.current ??= newId());
+    orderInFlightRef.current = true;
     setStatus("sending");
     try {
       const result = await client.postOrder({ ...buildCheckRequest(current), idempotencyKey });
+      orderSentRef.current = true;
       sendKeyRef.current = null;
       failedActionRef.current = null;
       setOrder(result);
@@ -388,6 +403,9 @@ export function useCheckFlow(
     } catch (failure) {
       failedActionRef.current = "send";
       setStatus("error");
+    } finally {
+      // Ключ сохраняется при сбое: повтор уходит с тем же ключом идемпотентности.
+      orderInFlightRef.current = false;
     }
   }, [client]);
 
@@ -397,7 +415,8 @@ export function useCheckFlow(
    * Проверку повторяет экран через `live.refresh`, а не этот хук.
    */
   const send = useCallback(async () => {
-    if (status === "sending" || status === "sent") {
+    // Статус может быть перетёрт поздним ответом проверки, поэтому сверяемся и со ссылками.
+    if (status === "sending" || status === "sent" || orderInFlightRef.current || orderSentRef.current) {
       return;
     }
     // Повтор после сбоя отправки сохраняет ключ идемпотентности: новый расчёт его сбросил бы,
@@ -409,8 +428,10 @@ export function useCheckFlow(
     // Проверка не блокирует основной сценарий: если свежего результата нет или он устарел,
     // считаем и сразу отправляем. Заявку всё равно перепроверяет сервер, а пользователь
     // официального клиента не должен ждать нас, чтобы нажать «Купить».
+    // Проверка — параллельное справочное действие (как новости или показатели бумаги): она
+    // не задерживает и не блокирует заявку. Отправляем сразу, а расчёт запускаем рядом.
     if (status !== "checked" || checkRef.current === null) {
-      await runCheck();
+      void runCheck();
     }
     await performSend();
   }, [performSend, runCheck, status]);

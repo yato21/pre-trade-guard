@@ -175,7 +175,9 @@ describe("useCheckFlow", () => {
 
       await act(() => second.result.current.runCheck());
       expect(failing).toHaveBeenCalledTimes(3);
-      expect(second.result.current.status).toBe("checked");
+      // Заявка уже отправлена: поздний расчёт обновляет карточку, но не откатывает статус
+      // отправки (иначе кнопка снова активна и второй клик создаёт вторую заявку).
+      expect(second.result.current.status).toBe("sent");
     });
 
     it("не принимает поздний ответ прежней проверки и не стартует вторую", async () => {
@@ -528,3 +530,58 @@ describe("поток объяснения аномалий", () => {
     expect(client.fetchInvestigation).not.toHaveBeenCalled();
   });
 });
+
+  it("отправляет заявку, не дожидаясь проверки и не теряя защиту от повторов", async () => {
+    // Проверка — справочное действие: если расчёт завис, заявка всё равно уходит. При этом
+    // поздний ответ проверки не имеет права перетереть статус и ключ идемпотентности, иначе
+    // повтор после сбоя уходит с новым ключом (вторая заявка), а кнопка оживает во время
+    // полёта (двойная отправка). Ревью PR #58.
+    const resolvers: Array<(value: unknown) => void> = [];
+    const postCheck = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          resolvers.push(resolve);
+        }),
+    );
+    const postOrder = vi.fn().mockResolvedValue({ orderId: "o-1", status: "sent" });
+    const client = api({ postCheck, postOrder });
+
+    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
+    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+    await act(() => result.current.send());
+
+    expect(postOrder).toHaveBeenCalledTimes(1);
+    expect(result.current.status).toBe("sent");
+
+    // Поздний ответ проверки приходит после успешной отправки — статус не откатывается.
+    await act(async () => {
+      resolvers.forEach((resolve) => resolve(check));
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe("sent");
+
+    // Второй клик после отправки не создаёт вторую заявку.
+    await act(() => result.current.send());
+    expect(postOrder).toHaveBeenCalledTimes(1);
+  });
+
+  it("повтор после сбоя отправки идёт с тем же ключом идемпотентности", async () => {
+    const postCheck = vi.fn().mockResolvedValue(check);
+    const postOrder = vi
+      .fn()
+      .mockRejectedValueOnce(new ApiError("NETWORK", "Сервер недоступен.", 0))
+      .mockResolvedValue({ orderId: "o-2", status: "sent" });
+    const client = api({ postCheck, postOrder });
+
+    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
+    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+    await act(() => result.current.runCheck());
+    await act(() => result.current.send());
+    expect(result.current.status).toBe("error");
+
+    await act(() => result.current.send());
+
+    const firstKey = postOrder.mock.calls[0][0].idempotencyKey;
+    const secondKey = postOrder.mock.calls[1][0].idempotencyKey;
+    expect(secondKey).toBe(firstKey);
+  });

@@ -180,7 +180,7 @@ TOOL_CATALOG: tuple[ToolSpec, ...] = (
         name="invest_get_portfolio",
         description="Портфель клиента по счёту: бумаги, их количество и итоги по классам активов.",
         properties={
-            "accountId": {"type": "string", "description": "Идентификатор счёта"},
+            "accountId": {"type": "string", "description": "Идентификатор счёта (подставляется автоматически)"},
             "responseView": {
                 "type": "array",
                 "items": {"type": "string"},
@@ -192,13 +192,13 @@ TOOL_CATALOG: tuple[ToolSpec, ...] = (
     ToolSpec(
         name="invest_get_positions",
         description="Позиции клиента по счёту: количество и заблокированное количество.",
-        properties={"accountId": {"type": "string", "description": "Идентификатор счёта"}},
+        properties={"accountId": {"type": "string", "description": "Идентификатор счёта (подставляется автоматически)"}},
         required=("accountId",),
     ),
     ToolSpec(
         name="invest_get_broker_account_margin",
         description="Маржа по счёту: доступные средства и обеспечение.",
-        properties={"accountId": {"type": "string", "description": "Идентификатор счёта"}},
+        properties={"accountId": {"type": "string", "description": "Идентификатор счёта (подставляется автоматически)"}},
         required=("accountId",),
     ),
     ToolSpec(
@@ -253,7 +253,7 @@ TOOL_CATALOG: tuple[ToolSpec, ...] = (
         name="invest_get_order_price",
         description="Предварительный расчёт по заявке: комиссия и НКД при исполнении.",
         properties={
-            "accountId": {"type": "string", "description": "Идентификатор счёта"},
+            "accountId": {"type": "string", "description": "Идентификатор счёта (подставляется автоматически)"},
             "instrumentId": {"type": "string", "description": "Идентификатор бумаги"},
             "quantity": {"type": "integer", "description": "Количество лотов"},
             "price": {
@@ -297,7 +297,7 @@ INVESTIGATION_TOOL_NAMES: tuple[str, ...] = (
 )
 
 _INSTRUMENT = {"instrumentId": {"type": "string", "description": "Тикер с классом, например SBER_TQBR."}}
-_ACCOUNT = {"accountId": {"type": "string", "description": "Идентификатор брокерского счёта."}}
+_ACCOUNT = {"accountId": {"type": "string", "description": "Идентификатор брокерского счёта (подставляется автоматически)."}}
 
 _INVESTIGATION_ONLY: tuple[ToolSpec, ...] = (
     ToolSpec(
@@ -481,7 +481,10 @@ def inject_context_arguments(
     spec = _BY_NAME.get(name)
     if spec is None:
         return resolved
-    if account_id and not resolved.get("accountId") and "accountId" in spec.required:
+    if account_id and ("accountId" in spec.required or "accountId" in spec.properties):
+        # Счёт — наш факт, а не выбор модели. Если модель назовёт свой идентификатор, брокер
+        # ответит «Account not found», и объяснение уйдёт в «оценку, а не подтверждённую
+        # позицию» (разбор 30.11.2026: выдуманный счёт проходил насквозь).
         resolved["accountId"] = account_id
     # Портфель без полного вида отдаёт только итоги: факт «позиций 0» вводил бы в заблуждение.
     if name in FULL_VIEW_TOOLS and not resolved.get("responseView"):
