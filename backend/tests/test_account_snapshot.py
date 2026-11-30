@@ -380,3 +380,44 @@ async def test_sector_falls_back_to_asset_when_brand_has_no_sector() -> None:
 
     assert snapshot.sector_totals.get("financial") == Decimal("3001.0")
     assert snapshot.sectors_complete is True
+
+async def test_sources_order_is_stable_and_documented() -> None:
+    """Порядок записей в журнале источников закреплён: состав и последовательность стабильны.
+
+    Параллельные обращения к брокеру не должны менять порядок ответа: у каждого вызова свой
+    журнал, слияние идёт в фиксированном порядке, а справочная цепочка сектора по позициям
+    дописывается после группы (решено владельцем 30.11 — порядок признан намеренным).
+    """
+    client = FakeClient(default_handlers())
+    snapshot = await build_account_snapshot(
+        client,
+        account_id="acc-1",
+        ticker="SBER",
+        class_code="TQBR",
+        instrument_uid="uid-1",
+        direction="buy",
+        quantity=100,
+        price=Decimal("300.15"),
+        risk_level_code="1",
+        asset_uid="asset-1",
+    )
+
+    tools = [record["tool"] for record in snapshot.sources]
+    assert tools == [
+        "invest_get_portfolio",
+        "invest_get_broker_account_margin",
+        "invest_get_risk_rates",
+        "invest_get_order_price",
+        # сектор самой бумаги: актив и бренд
+        "invest_get_asset",
+        "invest_get_brand",
+        # дивиденды и события облигаций — в той же параллельной группе
+        "invest_get_share_dividends",
+        "invest_get_bond_events",
+        # справочная цепочка позиций — после группы, в порядке позиций
+        "invest_get_share",
+        "invest_get_asset",
+        "invest_get_brand",
+        # профиль счёта читается отдельно, уже после снимка
+        "invest_get_user_info",
+    ], "порядок источников изменился: параллельные вызовы не должны его перемешивать"
