@@ -388,3 +388,33 @@ async def test_share_static_asks_for_market_data_and_reads_real_tick() -> None:
     assert instrument is not None
     assert "MARKET_DATA" in client.arguments[0]["responseView"], "акция обязана запрашивать рыночные данные"
     assert instrument.tick_size == Decimal("0.5"), "шаг цены берётся из ответа брокера"
+
+async def test_empty_candles_do_not_break_the_snapshot() -> None:
+    """Пустой список свечей — предупреждение, а не 503.
+
+    Брокер отдаёт `{"candles": []}` для неликвида и новых бумаг, и `parse_candles` на нём
+    бросает MarketError. Параллельная правка вынесла разбор из try/except, и проверка
+    возвращала MCP_UNAVAILABLE (нашло ревью PR #56).
+    """
+    handlers = default_handlers()
+    handlers["invest_get_candles"] = {"candles": []}
+    client = FakeClient(handlers)
+
+    snapshot = await build_snapshot(client, ticker="SBER", class_code="TQBR")
+
+    # Главное — проверка не падает, а честно предупреждает о неполных данных.
+    assert any("минутных свечей" in warning for warning in snapshot.warnings)
+    assert any("дневных свечей" in warning for warning in snapshot.warnings)
+
+
+async def test_single_daily_candle_does_not_break_the_snapshot() -> None:
+    """Одной дневной свечи мало для σ, но это тоже предупреждение, а не отказ."""
+    handlers = default_handlers()
+    handlers["invest_get_candles"] = {
+        "candles": [{"time": "2026-11-28T00:00:00Z", "open": q("100"), "high": q("101"), "low": q("99"), "close": q("100"), "volume": q("10")}]
+    }
+    client = FakeClient(handlers)
+
+    snapshot = await build_snapshot(client, ticker="SBER", class_code="TQBR")
+
+    assert any("дневных свечей" in warning for warning in snapshot.warnings)

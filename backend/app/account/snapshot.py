@@ -27,6 +27,7 @@
 #   Profile - квалификационный статус и допустимые классы инструментов
 #   parse_profile - профиль пользователя
 #   SECTOR_CALLS_PER_POSITION - справочные вызовы сектора на одну позицию
+#   SECTOR_CALLS_PER_POSITION_MAX - верхняя граница стоимости позиции (три метода статики, актив, бренд)
 #   MONEY_TICKER_PREFIX - префикс тикера денежной позиции
 #   MONEY_CLASS_CODES - режимы торгов денежных позиций
 #   MONEY_TYPES - типы инструментов, которые брокер помечает как денежные
@@ -424,6 +425,8 @@ def parse_profile(payload: Mapping[str, Any]) -> Profile:
 
 # Три вызова на позицию: бумага, актив, бренд.
 SECTOR_CALLS_PER_POSITION = 3
+# Верхняя граница стоимости позиции: три метода статики плюс актив и бренд.
+SECTOR_CALLS_PER_POSITION_MAX = 5
 
 # Денежные позиции: брокер не всегда отдаёт тип инструмента, поэтому признаков три:
 # тип из ответа, валютный тикер и валютный режим торгов.
@@ -552,7 +555,10 @@ async def _collect_sector_totals(
     """
     positions = _share_positions(portfolio)
     budget = max(0, limit)
-    affordable = min(len(positions), budget // SECTOR_CALLS_PER_POSITION)
+    # Справочная цепочка позиции может стоить до пяти вызовов: до трёх методов статики
+    # (акция, облигация, фонд) плюс актив и бренд. Считаем по факту, иначе потолок
+    # «60 вызовов» на деле превращался в сотню и упирался в бюджет брокера.
+    affordable = min(len(positions), budget // SECTOR_CALLS_PER_POSITION_MAX)
     complete = affordable == len(positions)
 
     semaphore = asyncio.Semaphore(4)

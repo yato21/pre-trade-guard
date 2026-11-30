@@ -198,6 +198,7 @@ class MCPClient:
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         budget: InstrumentsBudget | None = None,
     ) -> None:
+        self._init_lock = asyncio.Lock()
         self._settings = settings
         self._transport = transport
         self._ttl_by_tool = dict(ttl_by_tool or TTL_BY_TOOL)
@@ -300,7 +301,13 @@ class MCPClient:
     async def ensure_initialized(self) -> None:
         if self._initialized:
             return
-        await self.start()
+        # Параллельные снимки стартуют одновременно: без замка каждый делал свой initialize,
+        # и холодный клиент открывал до семи сессий, гоняясь за один заголовок Mcp-Session-Id
+        # (нашло ревью PR #56). Замок оставляет одну сессию на клиента.
+        async with self._init_lock:
+            if self._initialized:
+                return
+            await self.start()
         await self._request(
             "initialize",
             {

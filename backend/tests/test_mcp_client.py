@@ -384,3 +384,16 @@ async def test_tool_error_keeps_broker_code() -> None:
 
     assert error.value.kind == "NOT_FOUND"
     assert "Instrument not found" in str(error.value)
+
+async def test_concurrent_initialization_opens_one_session() -> None:
+    """Параллельные снимки не должны открывать несколько MCP-сессий.
+
+    Без замка холодный клиент делал по initialize на каждый одновременный вызов (до семи),
+    а заголовок Mcp-Session-Id у них общий — вызов мог уйти в чужую сессию (ревью PR #56).
+    """
+    client, recorder = make_client(default_handler)
+
+    await asyncio.gather(*(client.ensure_initialized() for _ in range(5)))
+
+    assert recorder.methods().count("initialize") == 1
+    assert recorder.methods().count("notifications/initialized") == 1

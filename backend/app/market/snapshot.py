@@ -540,8 +540,9 @@ async def build_snapshot(
                 {"instrumentId": [instrument_id]},
                 status_sources,
             )
-        except MCPError:
-            return None
+        except MCPError as error:
+            # Причину сохраняем: предупреждение должно называть её, а не молчать.
+            return error
 
     book_raw, candles_1m_raw, candles_daily_raw, status_raw = await asyncio.gather(
         fetch_book(),
@@ -557,20 +558,33 @@ async def build_snapshot(
     sources.extend(status_sources)
 
     book = normalize_orderbook(book_raw, depth=depth, price_currency=instrument.price_currency)
-    candles_1m = tuple(parse_candles(candles_1m_raw, interval="1min")) if candles_1m_raw else ()
+    # Разбор остаётся под защитой: брокер отдаёт `{"candles": []}` для неликвида и новых бумаг,
+    # а `parse_candles` и `daily_stats` на таком ответе бросают MarketError. Раньше это давало
+    # предупреждение, а не 503; вынос разбора из try вернул бы регресс (нашло ревью PR #56).
+    try:
+        candles_1m = tuple(parse_candles(candles_1m_raw, interval="1min")) if candles_1m_raw else ()
+    except (MCPError, MarketError):
+        candles_1m = ()
     if not candles_1m:
         warnings.append("Нет минутных свечей: вероятность исполнения не построена.")
-    if candles_daily_raw:
+    try:
+        if not candles_daily_raw:
+            raise MarketError("Нет дневных свечей")
         candles_daily = tuple(parse_candles(candles_daily_raw, interval="day")[:60])
         daily = daily_stats(candles_daily)
-    else:
+    except (MCPError, MarketError):
         candles_daily = ()
         daily = None
         warnings.append("Нет дневных свечей: проскальзывание остатка не оценено.")
+    status_error = ""
+    if isinstance(status_raw, MCPError):
+        status_error = f": {status_raw}"
+        status_raw = None
     if status_raw is not None:
         trading = parse_trading_status(status_raw)
     else:
-        warnings.append("Торговый статус недоступен. Заявка не блокируется.")
+        # Текст ошибки сохраняем: без него диагностика теряет причину (ревью PR #56).
+        warnings.append(f"Торговый статус недоступен{status_error}. Заявка не блокируется.")
         trading = TradingStatus(status=None, limit_orders=None, market_orders=None, bestprice_orders=None)
 
     return MarketSnapshot(
