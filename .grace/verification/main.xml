@@ -16,12 +16,10 @@
     <V-M-LLM-ORCHESTRATOR>
       <Priority>critical</Priority>
       <Command>cd backend &amp;&amp; pytest -q tests/test_llm_orchestrator.py</Command>
-      <Scenario>Каталог содержит только read-only инструменты, не больше двадцати, и отклоняет вызов вне каталога, лишние поля и неверные типы</Scenario>
       <Scenario>Цикл просит план, исполняет выбранные инструменты и пишет текст; ошибка инструмента возвращается модели, повторный одинаковый вызов не исполняется</Scenario>
       <Scenario>Текст с числом вне расчёта заменяется шаблоном с пометкой деградации; при ошибке модели и при выключенной модели карточка получает шаблон без повторов</Scenario>
       <Scenario>Число обращений к модели ограничено; каталог передаётся только при явно включённых инструментах, при выключенных объявлений нет; фактические вызовы попадают в источники</Scenario>
       <Scenario>Инструкция написана для читателя без словаря: простыми словами, затем рубли, затем проценты; латиница только в тикерах, внутренние имена полей запрещены, вырожденные значения и отсутствие данных называются прямо; безусловного правила про вызов инструмента нет</Scenario>
-      <Scenario>Инструменты в нарративе opt-in: по умолчанию объявления не передаются и правила нет; с явным списком возвращаются и объявления, и правило</Scenario>
       <Scenario>Производные человеческие числа считает код (копейки разницы цен, сумма заявки, доля издержек), они попадают модели и проходят проверку чисел</Scenario>
       <TestFiles>
         <File>backend/tests/test_llm_orchestrator.py</File>
@@ -41,14 +39,16 @@
     </V-M-LLM-CATALOG>
     <V-M-ANOMALY-DETECTOR>
       <Priority>high</Priority>
-      <Command>cd backend &amp;&amp; pytest -q tests/test_anomalies.py</Command>
+      <Command>cd backend &amp;&amp; pytest -q tests/test_anomalies.py tests/test_calibrate_probability.py</Command>
       <Scenario>Спокойная заявка не даёт аномалий; широкий спред, скачок цены, близкое событие и пересечение порога концентрации дают записи с фактическим значением, порогом и окном</Scenario>
       <Scenario>Далёкое событие и отсутствие истории аномалий не создают; доля, которая была выше порога до заявки, аномалией не считается</Scenario>
       <Scenario>Калибровка на записанных заявках пишет артефакт с частотой по видам и действующими порогами</Scenario>
       <Scenario>Дивиденд в окне четырнадцати дней даёт повод с датами, суммой и доходностью; дивиденд за окном и отсутствие дивидендов поводом не считаются</Scenario>
       <Scenario>Доля сектора складывает бумажные позиции того же сектора и стоимость заявки; при неполных секторах не считается, и предупреждение остаётся</Scenario>
+      <Scenario>Калибровка вероятности на минутных рядах: окно не пересекает разрыв и не включает свечу решения, покупка и продажа считаются по своей стороне, бутстрэп воспроизводим, идеальные предсказания дают skill 1 и решение «кандидат»</Scenario>
       <TestFiles>
         <File>backend/tests/test_anomalies.py</File>
+        <File>backend/tests/test_calibrate_probability.py</File>
       </TestFiles>
     </V-M-ANOMALY-DETECTOR>
     <V-M-INVESTIGATION>
@@ -182,18 +182,27 @@
     </V-M-PRICE-VALIDATION>
     <V-M-CHECK-SERVICE>
       <Priority>critical</Priority>
-      <Command>cd backend &amp;&amp; pytest -q tests/test_service.py tests/test_check_service.py</Command>
+      <Command>cd backend &amp;&amp; pytest -q tests/test_service.py tests/test_check_service.py tests/test_fixtures_20.py</Command>
       <Scenario>Профиль запрашивается первым, unqualified и отсутствующий профиль не дают рыночных вызовов и чисел в отказе</Scenario>
-      <Scenario>Лимит без исполнения даёт нулевой fill и warning, частичный fill не экстраполируется</Scenario>
       <Scenario>Частичная деградация даёт warnings и alternative null вместо 500</Scenario>
       <Scenario>Число записей sources совпадает с числом вызовов клиента</Scenario>
       <Scenario>Медленный источник не удлиняет ответ сверх общего бюджета: проверка завершается таймаутом</Scenario>
       <Scenario>Профиль не успел за свой предел: отказ MCP_TIMEOUT без карточки, потому что квалификация не проверена (ADR-0026)</Scenario>
+      <Scenario>Двадцать записанных заявок совпадают с ручным эталоном до тика и 0,1 б.п.; пять сценариев покрыты, смысл издержек держится на каждой заявке</Scenario>
       <TestFiles>
         <File>backend/tests/test_service.py</File>
         <File>backend/tests/test_check_service.py</File>
+        <File>backend/tests/test_fixtures_20.py</File>
       </TestFiles>
     </V-M-CHECK-SERVICE>
+    <V-M-CONFIG>
+      <Priority>high</Priority>
+      <Command>cd backend &amp;&amp; pytest -q tests/test_config.py</Command>
+      <Scenario>Настройки журнала безопасны по умолчанию (журнал включён, выгрузка выключена, размеры ограничены), читаются из окружения без токена песочницы, опечатка в числе даёт понятную ошибку, пустой CORS — выключенный CORS, а доля поиска строго меньше общего окна</Scenario>
+      <TestFiles>
+        <File>backend/tests/test_config.py</File>
+      </TestFiles>
+    </V-M-CONFIG>
     <V-M-ACTION-JOURNAL>
       <Priority>critical</Priority>
       <Command>cd backend &amp;&amp; pytest -q tests/test_journal.py</Command>
@@ -208,6 +217,24 @@
         <File>backend/tests/test_journal.py</File>
       </TestFiles>
     </V-M-ACTION-JOURNAL>
+    <V-M-APP-CLOCK>
+      <Priority>high</Priority>
+      <Command>cd backend &amp;&amp; pytest -q tests/test_journal.py tests/test_mcp_client.py</Command>
+      <Scenario>Отметка времени одна на процесс: UTC в ISO-8601 с суффиксом Z; событие журнала и источник вызова MCP получают её без локального пересчёта и без второго формата</Scenario>
+      <TestFiles>
+        <File>backend/tests/test_journal.py</File>
+        <File>backend/tests/test_mcp_client.py</File>
+      </TestFiles>
+    </V-M-APP-CLOCK>
+    <V-M-SCALARS>
+      <Priority>high</Priority>
+      <Command>cd backend &amp;&amp; pytest -q tests/test_checks.py tests/test_fixtures_20.py</Command>
+      <Scenario>Базисный пункт — 10000, ноль — Decimal 0, сторона заявки — только buy или sell; издержки и доли считаются на этих константах, и двадцать эталонных заявок сходятся с ручным расчётом</Scenario>
+      <TestFiles>
+        <File>backend/tests/test_checks.py</File>
+        <File>backend/tests/test_fixtures_20.py</File>
+      </TestFiles>
+    </V-M-SCALARS>
     <V-M-INSTRUMENT-CATALOG>
       <Priority>high</Priority>
       <Command>cd backend &amp;&amp; pytest -q tests/test_instrument_catalog.py tests/test_instruments_api.py tests/test_contract.py tests/test_mcp_budget.py</Command>
@@ -215,8 +242,6 @@
       <Scenario>Классы ограничены акциями, фондами и облигациями: чужой класс не возвращается даже если его вернул брокер</Scenario>
       <Scenario>Пустой запрос отдаёт избранное клиента, отфильтрованное теми же правилами; наш код избранное не меняет</Scenario>
       <Scenario>Карточка отдаёт лотность, шаг цены строкой без пересчёта, валюту и торговый статус; неизвестный uid — 404, недоступный через API — 409</Scenario>
-      <Scenario>Повторный поиск и повторная карточка не тратят бюджет брокера: работает кэш, счётчик вызовов фиктивного MCP это подтверждает</Scenario>
-      <Scenario>Приоритет бюджета: проверка не отклоняется, поиск при исчерпании доли получает 429 с Retry-After, а не ошибку брокера</Scenario>
       <Scenario>Пропуск responseView в поиске привёл бы к ответу из имени и uid: тесты фиксируют запрос полного набора полей</Scenario>
       <Scenario>Ответы обеих ручек проверяются схемой контракта каталога, а поведение прежних ручек не изменилось</Scenario>
       <TestFiles>
@@ -228,19 +253,20 @@
     </V-M-INSTRUMENT-CATALOG>
     <V-M-CHECK-API>
       <Priority>critical</Priority>
-      <Command>cd backend &amp;&amp; pytest -q tests/test_api.py</Command>
+      <Command>cd backend &amp;&amp; pytest -q tests/test_api.py tests/test_health.py</Command>
       <Scenario>Успешный ответ проходит схему контракта и содержит пять флагов</Scenario>
       <Scenario>Каждый код ошибки отдаёт свой HTTP-статус и конверт, тело 403 не содержит цен и метрик</Scenario>
       <Scenario>Цена вне коридора и некратная тику дают 422 PRICE_OUT_OF_BOUNDS до карточки</Scenario>
       <Scenario>Пустой стакан и отсутствующий счёт не дают голый 500</Scenario>
-      <Scenario>Расследование: спокойная заявка отвечает пустыми аномалиями и фактами без обращения к модели; аномалия даёт доказательство и текст; без модели — видимая деградация disabled</Scenario>
       <Scenario>Версия в пути и прежний адрес отвечают одинаково; прежние адреса помечены устаревшими; при заданном списке origin приходит CORS-разрешение, при пустом — заголовков нет</Scenario>
       <Scenario>Ответ проверки без текста флага проходит валидацию, а ответ с текстом остаётся валидным</Scenario>
       <Scenario>Все коды ошибок, которые сервис отдаёт, присутствуют в схеме контракта; пример конверта ошибки валиден</Scenario>
       <Scenario>Направление сделки: покупка увеличивает долю бумаги и сектора, продажа уменьшает, ниже нуля не опускается</Scenario>
       <Scenario>Блок дивидендов в ответе проверки: признак проверки и ближайший дивиденд с датами, суммой, доходностью и днями; прежние ответы проходят валидацию</Scenario>
+      <Scenario>Каркас приложения отвечает на /health без сети и токена и отдаёт заголовок времени ответа; настройки требуют токен и не показывают его в repr; остановка приложения закрывает клиент MCP</Scenario>
       <TestFiles>
         <File>backend/tests/test_api.py</File>
+        <File>backend/tests/test_health.py</File>
       </TestFiles>
     </V-M-CHECK-API>
     <V-M-ORDER-SEND>
@@ -262,7 +288,6 @@
       <Command>cd frontend &amp;&amp; npx vitest run src/components/order src/App.test.tsx src/hooks/useLiveHint.test.ts src/hooks/useCheckFlow.test.ts</Command>
       <Scenario>Пустая форма: строка ждёт количества, кнопка «Купить» выключена и запрос не уходит</Scenario>
       <Scenario>Ввод количества даёт один запрос через 400 мс, строка показывает покрытие и издержки, кнопка включается</Scenario>
-      <Scenario>Быстрые правки не чаще одного запроса в две секунды, прошлые ответы отменяются</Scenario>
       <Scenario>Отказ квалификации и непроверенный профиль: строка объясняет причину, кнопка серая и живая — открывает разбор без чисел</Scenario>
       <Scenario>Сетевой сбой даёт «Проверить ещё раз», а не отказ</Scenario>
       <Scenario>Ошибка поля объясняется у самого поля: сообщение с ролью alert, признак неверного значения и подпись под кнопкой</Scenario>
@@ -342,7 +367,6 @@
       <Scenario>Форма требует целое число лотов и цену только у лимитной заявки</Scenario>
       <Scenario>Запрос собирается из формы с классом бумаги по тикеру, статус брокера переводится в человеческую подпись</Scenario>
       <Scenario>Состояние подсказки: спокойный ответ — ok, флаг внимания — warn, отказ и непроверенный профиль — свои причины без чисел</Scenario>
-      <Scenario>Сетевой сбой отличается от отказа, отмена — от ошибки</Scenario>
       <TestFiles>
         <File>frontend/src/domain/order.test.ts</File>
         <File>frontend/src/domain/hint.test.ts</File>
@@ -354,13 +378,19 @@
       <Scenario>Счёт загружается на старте, проверка переводит поток в проверенное состояние</Scenario>
       <Scenario>Живой ввод: 400 мс после последней правки, не чаще раза в две секунды, прошлый запрос отменяется</Scenario>
       <Scenario>Поздний ответ не перебивает изменившуюся форму, второй запрос не стартует поверх идущего</Scenario>
-      <Scenario>Текст модели и расследование запрашиваются после чисел, отказ текста не ломает карточку, на спокойной заявке расследование не уходит</Scenario>
-      <Scenario>Отправка возможна только из проверенного состояния, повтор берёт тот же ключ идемпотентности</Scenario>
       <Scenario>Применение альтернативы и ошибка журнала отражаются в потоке</Scenario>
       <TestFiles>
         <File>frontend/src/hooks/useCheckFlow.test.ts</File>
         <File>frontend/src/hooks/useLiveHint.test.ts</File>
       </TestFiles>
     </V-M-FE-FLOW>
+    <V-M-DOCS>
+      <Priority>high</Priority>
+      <Command>cd backend &amp;&amp; pytest -q tests/test_docs.py</Command>
+      <Scenario>README — карта канонических документов и верхнеуровневых каталогов; состояние перечисляет пять флагов и держит ML вне MVP; глоссарий содержит термины исполнения и совпадает с разметкой кода</Scenario>
+      <TestFiles>
+        <File>backend/tests/test_docs.py</File>
+      </TestFiles>
+    </V-M-DOCS>
   </VD-MAIN>
 </GraceVerificationDocument>

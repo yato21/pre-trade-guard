@@ -7,6 +7,11 @@
     <M-LLM-ORCHESTRATOR>
       <Summary>Ограниченный цикл «план — инструменты — текст»: каталог read-only инструментов MCP, проверка чисел кодом, шаблонный фолбэк без повторов</Summary>
       <Path>backend/app/llm/orchestrator.py</Path>
+      <M-LLM-CATALOG />
+      <M-LLM-CLIENT />
+      <M-IS-DECOMPOSITION />
+      <M-APP-CLOCK />
+      <M-SCALARS />
     </M-LLM-ORCHESTRATOR>
     <M-LLM-CATALOG>
       <Summary>Белый список read-only инструментов MCP: описания, схемы аргументов, каталог расследования и проверка вызова до исполнения</Summary>
@@ -15,15 +20,23 @@
     <M-ANOMALY-DETECTOR>
       <Summary>Аномалии заявки: перекос спреда против собственной истории, нетипичное движение цены, близкое событие и пересечение порога концентрации</Summary>
       <Path>backend/app/checks/anomalies.py</Path>
+      <M-MARKET-SNAPSHOT />
+      <M-ACCOUNT-SNAPSHOT />
+      <M-SCALARS />
     </M-ANOMALY-DETECTOR>
     <M-INVESTIGATION>
       <Summary>Расследование аномалии: сбор доказательств с tool_choice required, объяснение отдельной фазой, проверка чисел и упоминаний бумаг</Summary>
       <Path>backend/app/llm/investigation.py</Path>
+      <M-LLM-CATALOG />
+      <M-LLM-ORCHESTRATOR />
+      <M-APP-CLOCK />
     </M-INVESTIGATION>
     <M-MCP-CLIENT>
       <Summary>Клиент T-Invest MCP: вызов инструментов, кэш TTL, таймауты, разбор JSON и SSE, списание бюджета сервиса инструментов</Summary>
       <Path>backend/app/mcp/client.py</Path>
       <M-MCP-BUDGET />
+      <M-APP-CLOCK />
+      <M-CONFIG />
     </M-MCP-CLIENT>
     <M-MCP-BUDGET>
       <Summary>Бюджет запросов к сервису инструментов: скользящее окно, приоритет проверки, отказ с Retry-After</Summary>
@@ -32,6 +45,7 @@
     <M-ORDERBOOK-STORE>
       <Summary>SQLite-хранилище снимков стакана и уровней: WAL, транзакции и дедупликация по exchange timestamp</Summary>
       <Path>tools/collector/store.py</Path>
+      <M-MARKET-SNAPSHOT />
     </M-ORDERBOOK-STORE>
     <M-ORDERBOOK-COLLECTOR>
       <Summary>Серверный сборщик стакана: MCP-опрос по интервалу, нормализация, SQLite и graceful stop</Summary>
@@ -39,11 +53,14 @@
       <M-MCP-CLIENT />
       <M-MARKET-SNAPSHOT />
       <M-ORDERBOOK-STORE />
+      <M-CONFIG />
     </M-ORDERBOOK-COLLECTOR>
     <M-MARKET-SNAPSHOT>
       <Summary>Снимок рынка по бумаге: стакан, свечи, дневная статистика, торговый статус, тик и лот</Summary>
       <Path>backend/app/market/snapshot.py</Path>
       <M-MCP-CLIENT />
+      <M-APP-CLOCK />
+      <M-SCALARS />
     </M-MARKET-SNAPSHOT>
     <M-PRICE-VALIDATION>
       <Summary>Проверка цены лимита: положительность, шаг тика и коридор стакана до карточки и отправки</Summary>
@@ -54,23 +71,27 @@
       <Path>backend/app/account/snapshot.py</Path>
       <M-MCP-CLIENT />
       <M-MARKET-SNAPSHOT />
+      <M-SCALARS />
     </M-ACCOUNT-SNAPSHOT>
     <M-WALK-THE-BOOK>
       <Summary>Проход заявки по стакану: VWAP, покрытие, проскальзывание, предел лимита и оценка остатка</Summary>
       <Path>backend/app/execution/book.py</Path>
       <M-MARKET-SNAPSHOT />
+      <M-SCALARS />
     </M-WALK-THE-BOOK>
     <M-IS-DECOMPOSITION>
       <Summary>Разложение implementation shortfall на задержку, влияние, упущенную возможность, комиссию и тайминг</Summary>
       <Path>backend/app/execution/is_cost.py</Path>
       <M-WALK-THE-BOOK />
       <M-MARKET-SNAPSHOT />
+      <M-SCALARS />
     </M-IS-DECOMPOSITION>
     <M-EXECUTION-ALTERNATIVES>
       <Summary>Альтернативная лимитная цена: вероятность по окнам, дрейф, сетка тиков и ожидаемые издержки</Summary>
       <Path>backend/app/execution/alternatives.py</Path>
       <M-MARKET-SNAPSHOT />
       <M-WALK-THE-BOOK />
+      <M-SCALARS />
     </M-EXECUTION-ALTERNATIVES>
     <M-PRETRADE-CHECKS>
       <Summary>Пять флагов проверки и пороги из конфигурации</Summary>
@@ -88,11 +109,25 @@
       <M-EXECUTION-ALTERNATIVES />
       <M-MCP-CLIENT />
       <M-PRICE-VALIDATION />
+      <M-WALK-THE-BOOK />
+      <M-IS-DECOMPOSITION />
+      <M-ANOMALY-DETECTOR />
+      <M-INVESTIGATION />
+      <M-LLM-ORCHESTRATOR />
     </M-CHECK-SERVICE>
     <M-ACTION-JOURNAL>
       <Summary>Журнал действий: append-only JSONL с конвертом события, цепочкой хешей, идемпотентностью и ограничением размера</Summary>
       <Path>backend/app/journal/store.py</Path>
+      <M-APP-CLOCK />
     </M-ACTION-JOURNAL>
+    <M-APP-CLOCK>
+      <Summary>Единая отметка времени UTC в ISO-8601 для журнала, источников MCP и запросов к брокеру</Summary>
+      <Path>backend/app/clock.py</Path>
+    </M-APP-CLOCK>
+    <M-SCALARS>
+      <Summary>Общие скаляры расчётов: базисный пункт, ноль Decimal и сторона заявки</Summary>
+      <Path>backend/app/scalars.py</Path>
+    </M-SCALARS>
     <M-INSTRUMENT-CATALOG>
       <Summary>Каталог инструментов: поиск бумаг по запросу, избранное клиента и карточка инструмента (лотность, шаг цены, валюта, торговый статус) поверх MCP</Summary>
       <Path>backend/app/instruments</Path>
@@ -104,13 +139,25 @@
       <Path>backend/app/api/routes.py</Path>
       <M-CHECK-SERVICE />
       <M-ORDER-SEND />
+      <M-INSTRUMENT-CATALOG />
+      <M-ACTION-JOURNAL />
+      <M-MCP-BUDGET />
+      <M-MCP-CLIENT />
+      <M-LLM-CLIENT />
+      <M-CONFIG />
     </M-CHECK-API>
+    <M-CONFIG>
+      <Summary>Настройки процесса из окружения: токен песочницы, адрес MCP, бандл сертификатов, таймауты, журнал и CORS — без сети и без чтения секретов в лог</Summary>
+      <Path>backend/app/config.py</Path>
+      <M-MCP-BUDGET />
+    </M-CONFIG>
     <M-ORDER-SEND>
       <Summary>Отправка проверенной заявки в песочницу: общая проверка цены, fingerprint идемпотентности, маппинг MCP</Summary>
       <Path>backend/app/orders/send.py</Path>
       <M-CHECK-SERVICE />
       <M-MCP-CLIENT />
       <M-PRICE-VALIDATION />
+      <M-MARKET-SNAPSHOT />
     </M-ORDER-SEND>
     <M-ORDER-SCREEN>
       <Summary>Экран заявки в их интерфейсе: шапка бумаги, лист полей, живая строка последствий и нижняя кнопка отправки</Summary>
@@ -157,5 +204,9 @@
       <M-FE-CLIENT />
       <M-FE-DOMAIN />
     </M-FE-FLOW>
+    <M-DOCS>
+      <Summary>Документация как карта проекта: README ведёт к каноническим документам и каталогам, состояние держит живые числа и пять флагов, глоссарий совпадает с разметкой кода</Summary>
+      <Path>docs</Path>
+    </M-DOCS>
   </GD-MAIN>
 </GraceGraphDocument>

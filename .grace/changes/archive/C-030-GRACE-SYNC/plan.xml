@@ -1,0 +1,235 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-030-GRACE-SYNC>
+    <IntentSummary>
+      Привести durable-состояние к коду после C-020…C-029 и чистки: добавить рёбра графа по
+      фактическим импортам, завести модули `app/clock.py` и `app/scalars.py`, свести десять
+      дублирующих сценариев верификации, покрыть пять тестовых файлов и научить
+      `scripts/check_durable_c001.py` проверять, что цели `LINKS` существуют.
+    </IntentSummary>
+
+    <BaselineAssertions>
+      <MustExist>
+        <Value>.grace/changes/active/C-030-GRACE-SYNC/spec.xml</Value>
+        <Value>backend/app/clock.py</Value>
+        <Value>backend/app/scalars.py</Value>
+        <Value>scripts/check_durable_c001.py</Value>
+        <Value>docs/state.md</Value>
+      </MustExist>
+      <MustNotExist>
+        <Value>docs/evidence/C-030.md</Value>
+      </MustNotExist>
+      <MustNotContain>
+        <File>.grace/graph/main.xml</File>
+        <Text>M-APP-CLOCK</Text>
+      </MustNotContain>
+      <MustNotContain>
+        <File>.grace/verification/main.xml</File>
+        <Text>V-M-APP-CLOCK</Text>
+      </MustNotContain>
+      <MustPassCommand>
+        <Command budgetSeconds="120">python3 scripts/check_durable_c001.py</Command>
+      </MustPassCommand>
+    </BaselineAssertions>
+
+    <TargetAssertions>
+      <MustVerify>
+        <Module>M-CHECK-API</Module>
+      </MustVerify>
+      <MustExist>
+        <Value>docs/evidence/C-030.md</Value>
+      </MustExist>
+      <MustContain>
+        <File>.grace/graph/main.xml</File>
+        <Text>M-APP-CLOCK</Text>
+      </MustContain>
+      <MustContain>
+        <File>.grace/graph/main.xml</File>
+        <Text>M-SCALARS</Text>
+      </MustContain>
+      <MustContain>
+        <File>.grace/verification/main.xml</File>
+        <Text>V-M-APP-CLOCK</Text>
+      </MustContain>
+      <MustContain>
+        <File>scripts/check_durable_c001.py</File>
+        <Text>LINKS</Text>
+      </MustContain>
+      <MustPassCommand>
+        <Command budgetSeconds="120">python3 scripts/check_durable_c001.py</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="300">grace lint --path . --failOnErrors</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="1200">cd backend &amp;&amp; python3 -m pytest -q</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="900">cd frontend &amp;&amp; npx vitest run</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+
+    <DurableScope>
+      <GraphAnchors>
+        <M-CHECK-SERVICE />
+        <M-CHECK-API />
+        <M-LLM-ORCHESTRATOR />
+        <M-INVESTIGATION />
+        <M-LLM-CLIENT />
+        <M-ANOMALY-DETECTOR />
+        <M-ACTION-JOURNAL />
+        <M-INSTRUMENT-CATALOG />
+      </GraphAnchors>
+      <VerificationAnchors>
+        <V-M-CHECK-API />
+        <V-M-CHECK-SERVICE />
+        <V-M-LLM-ORCHESTRATOR />
+        <V-M-INVESTIGATION />
+        <V-M-MCP-CLIENT />
+        <V-M-ANOMALY-DETECTOR />
+        <V-M-ACTION-JOURNAL />
+        <V-M-INSTRUMENT-CATALOG />
+      </VerificationAnchors>
+    </DurableScope>
+
+    <ObservedWriteScope>
+      <File>.grace/changes/active/C-030-GRACE-SYNC/spec.xml</File>
+      <File>.grace/changes/active/C-030-GRACE-SYNC/plan.xml</File>
+      <File>.grace/graph/main.xml</File>
+      <File>.grace/graph/index.xml</File>
+      <File>.grace/verification/main.xml</File>
+      <File>.grace/verification/index.xml</File>
+      <File>scripts/check_durable_c001.py</File>
+      <File>docs/evidence/C-030.md</File>
+      <File>docs/state.md</File>
+      <File>docs/board.md</File>
+      <File>docs/roadmap.md</File>
+    </ObservedWriteScope>
+
+    <ImplementationPlan>
+      <T-001>
+        <Title>
+          Рёбра графа по фактическим импортам: `M-CHECK-SERVICE` → детектор аномалий, расследование,
+          оркестратор LLM; `M-CHECK-API` → каталог, журнал, бюджет, LLM-клиент; оркестратор и
+          расследование → каталог LLM, клиент LLM, разложение IS
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Каждое ребро подтверждено импортом в коде (`grep -n "from app…"`), а не догадкой; для
+            каждого из шести «модулей-сирот» есть хотя бы одно входящее или исходящее ребро, кроме
+            точек входа (сборщик, экран, каталог).
+          </Criterion>
+          <Criterion>grace lint не показывает ни ошибок, ни расхождений карты.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>grace lint --path . --failOnErrors</Command>
+        </Verification>
+      </T-001>
+
+      <T-002>
+        <Title>
+          Завести `M-APP-CLOCK` (app/clock.py) и `M-SCALARS` (app/scalars.py): записи в графе и
+          верификации, ссылки зависимых модулей
+        </Title>
+        <DependsOn>T-001</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Оба модуля есть в `graph/main.xml`, `graph/index.xml`, `verification/main.xml` и
+            `verification/index.xml`; у каждого есть сценарий и команда `pytest`, которая действительно
+            покрывает помощник (`tests/test_journal.py` для времени, `tests/test_checks.py` и
+            `tests/test_fixtures_20.py` для констант).
+          </Criterion>
+          <Criterion>
+            Зависимые модули (журнал, рынок, клиент MCP, LLM-оркестратор, исполнение, проверки, счёт)
+            ссылаются на новые модули; `LINKS`/`DEPENDS` в их контрактах не врут.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>grace lint --path . --failOnErrors</Command>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_journal.py tests/test_checks.py tests/test_fixtures_20.py</Command>
+        </Verification>
+      </T-002>
+
+      <T-003>
+        <Title>
+          Свести десять дублирующих сценариев верификации: каждый оставшийся сценарий должен
+          описывать то же поведение, что удалённый
+        </Title>
+        <DependsOn>T-001</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Удалено 8–10 сценариев; в отчёте и в `docs/evidence/C-030.md` — таблица «удалён → где
+            остался». Ни одно поведение не теряется: каждая удалённая фраза имеет синоним в оставшейся записи.
+          </Criterion>
+          <Criterion>
+            Команды всех затронутых записей остаются валидными (собирают тесты), `TestFiles` указывают
+            на существующие файлы.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>grace lint --path . --failOnErrors</Command>
+          <Command>cd backend &amp;&amp; pytest -q</Command>
+        </Verification>
+      </T-003>
+
+      <T-004>
+        <Title>
+          Покрыть пять тестовых файлов вне верификации: `test_health`, `test_config`, `test_docs`,
+          `test_fixtures_20`, `test_calibrate_probability`
+        </Title>
+        <DependsOn>T-001</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Каждый файл входит минимум в одну запись `TestFiles`; для него есть хотя бы один сценарий,
+            описывающий поведение, а не «файл запускается».
+          </Criterion>
+          <Criterion>`grace lint` не жалуется на несуществующие файлы или пустые записи.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>grace lint --path . --failOnErrors</Command>
+        </Verification>
+      </T-004>
+
+      <T-005>
+        <Title>
+          `scripts/check_durable_c001.py` проверяет цели `LINKS` всех governed-файлов и падает на
+          искусственной битой ссылке
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Скрипт собирает `LINKS` из `MODULE_CONTRACT`/`MODULE_MAP` каждого файла, у которого есть
+            якоря, и проверяет, что каждая цель есть в графе или верификации; битая цель → ненулевой код
+            и понятное сообщение.
+          </Criterion>
+          <Criterion>
+            Есть самопроверка: скрипт создаёт временную битую ссылку (или принимает путь к тестовому
+            дереву) и убеждается, что проверка падает; в обычном прогоне на дереве — зелёный.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>python3 scripts/check_durable_c001.py</Command>
+        </Verification>
+      </T-005>
+
+      <T-006>
+        <Title>
+          Документы: `docs/evidence/C-030.md`, строки в `docs/state.md`, `docs/board.md`,
+          `docs/roadmap.md`
+        </Title>
+        <DependsOn>T-001, T-002, T-003, T-004, T-005</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Доказательство содержит числа: рёбер до/после, сценариев до/после, покрытых файлов,
+            вывод c001 и lint, результат проверки битой ссылки.
+          </Criterion>
+          <Criterion>`docs/state.md` остаётся не длиннее 150 строк; доска и роадмап отражают, что C-030 закрыт.</Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>python3 scripts/check_no_advice.py</Command>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_docs.py</Command>
+        </Verification>
+      </T-006>
+    </ImplementationPlan>
+  </C-030-GRACE-SYNC>
+</GraceChangePlan>
