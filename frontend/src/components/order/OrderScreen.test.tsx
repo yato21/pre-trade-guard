@@ -1,9 +1,11 @@
 import { checkFixture } from "@/test/fixtures/check";
+import { checkFor, ACCOUNT, GAZP, GAZP_CARD, SBER, SBER_CARD } from "@/test/fixtures/instruments";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { type CheckRequest, type CheckResponse, type InstrumentCard, type InstrumentSummary } from "@/api/types";
+import { type CheckRequest, type CheckResponse } from "@/api/types";
+import { type CheckApi } from "@/hooks/useCheckFlow";
 import { type LiveHintApi } from "@/hooks/useLiveHint";
 
 // Каталог — часть контура C-024: экран выбирает бумагу сам, поэтому клиент
@@ -23,76 +25,6 @@ vi.mock("@/api/client", async () => {
 import { ApiError } from "@/api/client";
 import OrderScreen from "./OrderScreen";
 
-const ACCOUNT = { id: "acc-1", name: "Брокерский", type: "BROKER", status: "OPEN" };
-
-const SBER: InstrumentSummary = {
-  ticker: "SBER",
-  classCode: "TQBR",
-  instrumentUid: "uid-sber",
-  name: "Сбербанк",
-  kind: "share",
-  lotSize: 10,
-  currency: "RUB",
-  forQualInvestor: false,
-  weekend: false,
-};
-
-const GAZP: InstrumentSummary = {
-  ticker: "GAZP",
-  classCode: "TQBR",
-  instrumentUid: "uid-gazp",
-  name: "Газпром",
-  kind: "share",
-  lotSize: 1,
-  currency: "RUB",
-  forQualInvestor: false,
-  weekend: false,
-};
-
-const SBER_CARD: InstrumentCard = {
-  ticker: "SBER",
-  classCode: "TQBR",
-  instrumentUid: "uid-sber",
-  name: "Сбербанк",
-  kind: "share",
-  lotSize: 10,
-  tickSize: "0.01",
-  currency: "RUB",
-  tradingStatus: "SECURITY_TRADING_STATUS_NORMAL_TRADING",
-  apiTradeAvailable: true,
-  forQualInvestor: false,
-  weekend: false,
-};
-
-const GAZP_CARD: InstrumentCard = {
-  ...SBER_CARD,
-  ticker: "GAZP",
-  instrumentUid: "uid-gazp",
-  name: "Газпром",
-  lotSize: 1,
-};
-
-/**
- * Ответ проверки по выбранной бумаге: сервер отвечает про ту бумагу, которую проверил.
- * В тестах выбрана SBER, поэтому и проверка про SBER — иначе экран (правильно) не
- * показывает цену чужой бумаги, и сумма заявки не считается.
- */
-const checkFor = (
-  card: InstrumentCard,
-  overrides: Partial<typeof checkFixture> = {},
-): typeof checkFixture => {
-  const base = { ...checkFixture, ...overrides };
-  return {
-    ...base,
-    instrument: {
-      ...base.instrument,
-      ticker: card.ticker,
-      classCode: card.classCode,
-      instrumentUid: card.instrumentUid,
-    },
-  };
-};
-
 const checkForSber = (
   instrument: Partial<typeof checkFixture.instrument> = {},
 ): typeof checkFixture =>
@@ -104,15 +36,25 @@ beforeEach(() => {
   fetchInstrument.mockReset().mockResolvedValue({ contractVersion: 1, instrument: SBER_CARD });
 });
 
-function setup(postCheck: LiveHintApi["postCheck"]) {
-  const api = {
+/** Единственная точка сборки мока клиента: раньше setup/setupDetails/setupQuiet/setupPlate. */
+function makeApi(overrides: Partial<CheckApi> = {}): Partial<CheckApi> {
+  return {
     listAccounts: vi.fn().mockResolvedValue([ACCOUNT]),
     postOrder: vi.fn(),
     fetchNarrative: vi.fn(),
     fetchInvestigation: vi.fn(),
+    ...overrides,
   };
+}
+
+/** Единственная точка рендера: api собирается makeApi, живая проверка — через postCheck. */
+function renderScreen(
+  options: { api?: Partial<CheckApi>; postCheck?: LiveHintApi["postCheck"] } = {},
+): { api: Partial<CheckApi>; postCheck: LiveHintApi["postCheck"] } {
+  const api = makeApi(options.api);
+  const postCheck = options.postCheck ?? vi.fn();
   render(<OrderScreen api={api} liveApi={{ postCheck }} />);
-  return api;
+  return { api, postCheck };
 }
 
 /** Выбор бумаги в шапке: открыть список и взять строку каталога. */
@@ -136,7 +78,7 @@ async function chooseOrderType(label: string) {
 
 describe("экран заявки: выбор бумаги", () => {
   it("старт без бумаги: кнопка выключена и объясняет, что бумагу нужно выбрать", async () => {
-    const api = setup(vi.fn());
+    const { api } = renderScreen();
     await waitFor(() => expect(api.listAccounts).toHaveBeenCalled());
 
     const cta = screen.getByTestId("order-cta");
@@ -148,7 +90,7 @@ describe("экран заявки: выбор бумаги", () => {
   });
 
   it("шапка показывает имя бумаги из карточки, а тикер остаётся подписью", async () => {
-    setup(vi.fn());
+    renderScreen();
     await waitFor(() => expect(screen.getByRole("combobox", { name: "Счёт" })).toBeInTheDocument());
 
     await chooseSber();
@@ -160,7 +102,9 @@ describe("экран заявки: выбор бумаги", () => {
 
   it("сумма заявки считается сразу после выбора бумаги: лот из карточки, до проверки", async () => {
     // Проверка не отвечает: сумма не должна её ждать.
-    const api = setup(vi.fn().mockImplementation(() => new Promise<never>(() => undefined)));
+    const { api } = renderScreen({
+      postCheck: vi.fn().mockImplementation(() => new Promise<never>(() => undefined)),
+    });
     await waitFor(() => expect(api.listAccounts).toHaveBeenCalled());
 
     await chooseSber();
@@ -176,8 +120,7 @@ describe("экран заявки: выбор бумаги", () => {
   });
 
   it("Enter при открытом списке выбирает бумагу, а не отправляет заявку", async () => {
-    const postCheck = vi.fn();
-    const api = setup(postCheck);
+    const { api, postCheck } = renderScreen();
     await waitFor(() => expect(api.listAccounts).toHaveBeenCalled());
 
     await userEvent.click(screen.getByRole("button", { name: "Выбрать бумагу" }));
@@ -194,9 +137,11 @@ describe("экран заявки: выбор бумаги", () => {
 
 describe("экран заявки: состояния подсказки", () => {
   it("отказ квалификации: строка объясняет причину, кнопка открывает разбор", async () => {
-    const api = setup(
-      vi.fn().mockRejectedValue(new ApiError("QUALIFICATION_RESTRICTED", "Нужна квалификация.", 403)),
-    );
+    const { api } = renderScreen({
+      postCheck: vi
+        .fn()
+        .mockRejectedValue(new ApiError("QUALIFICATION_RESTRICTED", "Нужна квалификация.", 403)),
+    });
     await waitFor(() => expect(api.listAccounts).toHaveBeenCalled());
     await chooseSber();
 
@@ -219,9 +164,9 @@ describe("экран заявки: состояния подсказки", () =>
   });
 
   it("непроверенный профиль объясняется отдельно", async () => {
-    const api = setup(
-      vi.fn().mockRejectedValue(new ApiError("MCP_TIMEOUT", "Профиль не ответил.", 504)),
-    );
+    const { api } = renderScreen({
+      postCheck: vi.fn().mockRejectedValue(new ApiError("MCP_TIMEOUT", "Профиль не ответил.", 504)),
+    });
     await waitFor(() => expect(api.listAccounts).toHaveBeenCalled());
     await chooseSber();
 
@@ -237,23 +182,10 @@ describe("экран заявки: состояния подсказки", () =>
     expect(screen.queryByText(/Бумага недоступна/)).toBeNull();
   });
 
-  it("количество считается в лотах: сумма заявки включает размер лота", async () => {
-    const api = setup(vi.fn().mockResolvedValue(checkForSber({ lotSize: 10 })));
-    await waitFor(() => expect(api.listAccounts).toHaveBeenCalled());
-    await chooseSber();
-
-    await typeQuantity("100");
-
-    // Цена середины 87,625 ₽ × 100 лотов × 10 бумаг в лоте = 87 625 ₽,
-    // а не 8 763 ₽, которые получались, когда лот не учитывался.
-    expect(await screen.findByText(/за 100 лотов/, {}, { timeout: 3000 })).toBeInTheDocument();
-    expect(screen.getByText(/87 625 ₽/)).toBeInTheDocument();
-    expect(screen.queryByText(/8 763 ₽/)).toBeNull();
-    expect(screen.queryByText(/шт/)).toBeNull();
-  });
-
   it("сетевой сбой даёт повтор, а не отказ", async () => {
-    const api = setup(vi.fn().mockRejectedValue(new ApiError("NETWORK", "Сервер недоступен.", 0)));
+    const { api } = renderScreen({
+      postCheck: vi.fn().mockRejectedValue(new ApiError("NETWORK", "Сервер недоступен.", 0)),
+    });
     await waitFor(() => expect(api.listAccounts).toHaveBeenCalled());
     await chooseSber();
 
@@ -265,42 +197,46 @@ describe("экран заявки: состояния подсказки", () =>
     expect(cta).toHaveTextContent("Проверить ещё раз");
   });
 
-  it("лимитная заявка показывает поле цены", async () => {
-    const api = setup(vi.fn().mockResolvedValue(checkFixture));
+  it("поле цены есть только у лимитной заявки", async () => {
+    const { api } = renderScreen({ postCheck: vi.fn().mockResolvedValue(checkFixture) });
     await waitFor(() => expect(api.listAccounts).toHaveBeenCalled());
 
-    await chooseOrderType("Лимитная заявка");
-
-    expect(screen.getByLabelText("Купить не дороже")).toBeInTheDocument();
-  });
-
-  it("рыночная и лучшая цена блок цены не показывают — как в оригинале", async () => {
-    const api = setup(vi.fn().mockResolvedValue(checkFixture));
-    await waitFor(() => expect(api.listAccounts).toHaveBeenCalled());
-
+    // Рыночная (по умолчанию) и лучшая цена блока цены не показывают — как в оригинале.
     expect(screen.queryByLabelText("Купить не дороже")).toBeNull();
-
     await chooseOrderType("Лучшая цена");
     expect(screen.queryByLabelText("Купить не дороже")).toBeNull();
+
+    await chooseOrderType("Лимитная заявка");
+    expect(screen.getByLabelText("Купить не дороже")).toBeInTheDocument();
   });
 });
 
 describe("экран заявки: детали листа по требованию", () => {
-  function setupDetails() {
-    const narrative = { contractVersion: 1, requestId: "n-1", text: "Текст модели про заявку.", degraded: false, sources: [] };
-    const api = {
-      listAccounts: vi.fn().mockResolvedValue([ACCOUNT]),
-      postOrder: vi.fn(),
-      fetchNarrative: vi.fn().mockResolvedValue(narrative),
-      fetchInvestigation: vi.fn().mockResolvedValue({ contractVersion: 1, requestId: "i-1", anomalies: [], facts: [], text: "", degraded: false, sources: [] }),
-    };
-    const liveApi = { postCheck: vi.fn().mockResolvedValue(checkForSber()) };
-    render(<OrderScreen api={api} liveApi={liveApi} />);
-    return api;
-  }
+  const narrative = {
+    contractVersion: 1,
+    requestId: "n-1",
+    text: "Текст модели про заявку.",
+    degraded: false,
+    sources: [],
+  };
+  const investigation = {
+    contractVersion: 1,
+    requestId: "i-1",
+    anomalies: [],
+    facts: [],
+    text: "",
+    degraded: false,
+    sources: [],
+  };
 
-  it("лист, открытый до первого ответа, наполняется, когда ответ пришёл", async () => {
-    const api = setupDetails();
+  it("лист, открытый до ответа, наполняется сам и повторно текст не запрашивает", async () => {
+    const { api, postCheck } = renderScreen({
+      api: {
+        fetchNarrative: vi.fn().mockResolvedValue(narrative),
+        fetchInvestigation: vi.fn().mockResolvedValue(investigation),
+      },
+      postCheck: vi.fn().mockResolvedValue(checkForSber()),
+    });
     await waitFor(() => expect(api.listAccounts).toHaveBeenCalled());
     await chooseSber();
 
@@ -313,29 +249,25 @@ describe("экран заявки: детали листа по требован
 
     expect(await screen.findByText("Текст модели про заявку.", {}, { timeout: 3000 })).toBeInTheDocument();
     expect(api.fetchNarrative).toHaveBeenCalledTimes(1);
-  });
+    expect(postCheck).toHaveBeenCalledTimes(1);
 
-  it("повторное открытие не запрашивает текст заново", async () => {
-    const api = setupDetails();
-    await waitFor(() => expect(api.listAccounts).toHaveBeenCalled());
-    await chooseSber();
-    await typeQuantity("100");
-    await screen.findByText(/издержки/, {}, { timeout: 3000 });
-
-    await userEvent.click(screen.getByRole("button", { name: /Проверка/ }));
-    await screen.findByText("Текст модели про заявку.");
-    expect(api.fetchNarrative).toHaveBeenCalledTimes(1);
-
-    // В jsdom лист нижний: закрываем затемнением, как это делает клиент.
+    // В jsdom лист нижний: закрываем затемнением, как это делает клиент, и открываем снова.
     await userEvent.click(screen.getByTestId("sheet-scrim"));
     await userEvent.click(screen.getByRole("button", { name: /Проверка/ }));
     await screen.findByText("Текст модели про заявку.");
 
+    // Повторное открытие не запрашивает текст заново.
     expect(api.fetchNarrative).toHaveBeenCalledTimes(1);
   });
 
   it("пока лист закрыт, ввод не вызывает модель", async () => {
-    const api = setupDetails();
+    const { api } = renderScreen({
+      api: {
+        fetchNarrative: vi.fn().mockResolvedValue(narrative),
+        fetchInvestigation: vi.fn().mockResolvedValue(investigation),
+      },
+      postCheck: vi.fn().mockResolvedValue(checkForSber()),
+    });
     await waitFor(() => expect(api.listAccounts).toHaveBeenCalled());
     await chooseSber();
 
@@ -365,9 +297,7 @@ describe("экран заявки: смена бумаги", () => {
       }
       return Promise.resolve(sber);
     });
-    const api = {
-      listAccounts: vi.fn().mockResolvedValue([ACCOUNT]),
-      postOrder: vi.fn(),
+    const api = makeApi({
       fetchNarrative: vi.fn((body: CheckRequest) =>
         Promise.resolve({
           contractVersion: 1,
@@ -386,7 +316,7 @@ describe("экран заявки: смена бумаги", () => {
         degraded: false,
         sources: [],
       }),
-    };
+    });
     listInstruments.mockResolvedValue({ contractVersion: 1, items: [SBER, GAZP] });
     fetchInstrument.mockImplementation((uid: string) =>
       Promise.resolve({
@@ -441,20 +371,8 @@ describe("экран заявки: смена бумаги", () => {
 });
 
 describe("экран заявки: ошибки полей", () => {
-  function setupQuiet() {
-    const api = {
-      listAccounts: vi.fn().mockResolvedValue([ACCOUNT]),
-      postOrder: vi.fn(),
-      fetchNarrative: vi.fn(),
-      fetchInvestigation: vi.fn(),
-    };
-    const liveApi = { postCheck: vi.fn().mockResolvedValue(checkForSber()) };
-    render(<OrderScreen api={api} liveApi={liveApi} />);
-    return { api, liveApi };
-  }
-
   it("неверное количество объясняется у поля, а не молча блокирует кнопку", async () => {
-    const { liveApi } = setupQuiet();
+    const { postCheck } = renderScreen({ postCheck: vi.fn().mockResolvedValue(checkForSber()) });
     await waitFor(() => expect(screen.getByRole("combobox", { name: "Счёт" })).toBeInTheDocument());
     await chooseSber();
 
@@ -469,11 +387,11 @@ describe("экран заявки: ошибки полей", () => {
     expect(screen.getByTestId("order-cta")).toBeDisabled();
     expect(screen.getByTestId("order-cta").parentElement).toHaveTextContent(/Количество — целое число лотов/);
     // Неверную форму даже не отправляем на проверку.
-    expect(liveApi.postCheck).not.toHaveBeenCalled();
+    expect(postCheck).not.toHaveBeenCalled();
   });
 
   it("лимитная заявка без цены просит цену у поля", async () => {
-    setupQuiet();
+    renderScreen({ postCheck: vi.fn().mockResolvedValue(checkForSber()) });
     await waitFor(() => expect(screen.getByRole("combobox", { name: "Тип заявки" })).toBeInTheDocument());
 
     await chooseOrderType("Лимитная заявка");
@@ -487,14 +405,8 @@ describe("экран заявки: ошибки полей", () => {
 
 describe("экран заявки: продажа", () => {
   it("направление переключается, продажа доходит до проверки и до кнопки", async () => {
-    const api = {
-      listAccounts: vi.fn().mockResolvedValue([ACCOUNT]),
-      postOrder: vi.fn(),
-      fetchNarrative: vi.fn(),
-      fetchInvestigation: vi.fn(),
-    };
     const postCheck = vi.fn().mockResolvedValue(checkFixture);
-    render(<OrderScreen api={api} liveApi={{ postCheck }} />);
+    renderScreen({ postCheck });
     await waitFor(() => expect(screen.getByRole("group", { name: "Направление" })).toBeInTheDocument());
     await chooseSber();
 
@@ -525,56 +437,31 @@ describe("экран заявки: продажа", () => {
 });
 
 describe("экран заявки: сумма заявки", () => {
-  function setupPlate(overrides: Partial<typeof checkFixture>) {
-    const api = {
-      listAccounts: vi.fn().mockResolvedValue([ACCOUNT]),
-      postOrder: vi.fn(),
-      fetchNarrative: vi.fn(),
-      fetchInvestigation: vi.fn(),
-    };
-    render(
-      <OrderScreen
-        api={api}
-        liveApi={{
-          postCheck: vi.fn().mockResolvedValue(
-            checkForSber((overrides.instrument ?? {}) as Partial<typeof checkFixture.instrument>),
-          ),
-        }}
-      />,
-    );
-  }
-
-  it("лот для суммы берётся из карточки, а не из ответа проверки", async () => {
+  it("цена середины приоритетнее лимита, а лот берётся из карточки", async () => {
     // Проверка успела сказать про лот 1, карточка выбранной бумаги — про 10:
-    // сумма заявки идёт за карточкой. 87,625 ₽ × 100 лотов × 10 = 87 625 ₽.
-    setupPlate({ instrument: { ...checkFixture.instrument, lotSize: 1 } });
+    // сумма идёт за карточкой. Цена — середина 87,625 ₽, а не предел заявки 88 ₽:
+    // 87,625 ₽ × 100 лотов × 10 бумаг в лоте = 87 625 ₽.
+    renderScreen({ postCheck: vi.fn().mockResolvedValue(checkForSber({ lotSize: 1 })) });
     await waitFor(() => expect(screen.getByLabelText("Количество")).toBeInTheDocument());
     await chooseSber();
+    await chooseOrderType("Лимитная заявка");
+    await userEvent.type(screen.getByLabelText("Купить не дороже"), "88");
 
     await typeQuantity("100");
 
-    const pill = await screen.findByTestId("notional-pill", {}, { timeout: 3000 });
-    expect(pill).toHaveTextContent(/87 625 ₽/);
+    const pill = await screen.findByTestId("notional-pill");
+    await waitFor(() => expect(pill).toHaveTextContent(/87 625 ₽/), { timeout: 3000 });
     expect(pill).toHaveTextContent(/за 100 лотов/);
-  });
-
-  it("считает по цене середины, как бэкенд, даже когда у лимита свой предел", async () => {
-    // Середина 87,625 ₽ × 100 лотов × 10 бумаг в лоте = 87 625 ₽.
-    setupPlate({ instrument: { ...checkFixture.instrument, lotSize: 10 } });
-    await waitFor(() => expect(screen.getByLabelText("Количество")).toBeInTheDocument());
-    await chooseSber();
-
-    await typeQuantity("100");
-
-    const pill = await screen.findByTestId("notional-pill", {}, { timeout: 3000 });
-    expect(pill).toHaveTextContent(/87 625 ₽/);
-    expect(pill).toHaveTextContent(/за 100 лотов/);
+    // Ни лот из ответа проверки (8 763 ₽), ни предел заявки (88 000 ₽) в сумму не попадают.
+    expect(pill).not.toHaveTextContent(/8 763 ₽/);
+    expect(pill).not.toHaveTextContent(/88 000 ₽/);
+    expect(screen.queryByText(/шт/)).toBeNull();
   });
 });
 
 describe("экран заявки: единица количества", () => {
   it("единица «лот» — отдельный блок 60×56, а не часть поля", () => {
-    setup(vi.fn());
+    renderScreen();
 
     const unit = screen.getByTestId("quantity-unit");
     expect(unit).toHaveTextContent("лот");
