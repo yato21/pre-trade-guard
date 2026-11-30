@@ -496,23 +496,24 @@ describe("поток текста карточки", () => {
 
 describe("поток объяснения аномалий", () => {
   it("наполняет блок «что могло повлиять» по дельтам", async () => {
+    const postCheck = vi.fn().mockResolvedValue({
+      ...check,
+      anomalies: [{ kind: "concentration", severity: "warning", message: "Доля выросла.", actual: 40, threshold: 25 }],
+    });
     const streamInvestigation = vi.fn(async (_body: unknown, handlers: { onDelta?: (text: string) => void }) => {
       handlers.onDelta?.("Первое предложение. ");
       handlers.onDelta?.("Второе предложение.");
+      // Финальный ответ без текста: накопление проверяется, а не последний кусок
+      // (замена `+=` на `=` этот тест роняет — ревью 30.11).
       return {
         contractVersion: 1,
         requestId: "i-1",
         anomalies: [],
         facts: [],
-        text: "Первое предложение. Второе предложение.",
+        text: "",
         degraded: false,
         sources: [],
       };
-    });
-    // Расследование запускается только при аномалиях — иначе блок не о чем наполнять.
-    const postCheck = vi.fn().mockResolvedValue({
-      ...check,
-      anomalies: [{ kind: "concentration", severity: "warning", message: "Доля выросла.", actual: 40, threshold: 25 }],
     });
     const client = api({ streamInvestigation, postCheck });
 
@@ -521,7 +522,9 @@ describe("поток объяснения аномалий", () => {
     await act(() => result.current.runCheck());
     await act(() => result.current.loadDetails());
 
-    await waitFor(() => expect(result.current.investigation?.text).toBe("Первое предложение. Второе предложение."));
+    await waitFor(() =>
+      expect(result.current.investigation?.text).toBe("Первое предложение. Второе предложение."),
+    );
     expect(client.fetchInvestigation).not.toHaveBeenCalled();
   });
 });

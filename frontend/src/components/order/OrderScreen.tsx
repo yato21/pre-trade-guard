@@ -188,7 +188,11 @@ export default function OrderScreen({ api, liveApi }: OrderScreenProps): ReactEl
     if (hint.kind === "error") {
       // Проверка не удалась: покупку не блокируем (основной сценарий клиента важнее), но
       // подписываем честно — заявка уйдёт без нашей проверки, её перепроверит брокер.
-      return { label: CTA_LABELS.withoutCheck, caption: CTA_CAPTIONS.withoutCheck, disabled: false };
+      return {
+        label: CTA_LABELS.withoutCheck(DIRECTION_ACTIONS[form.direction]),
+        caption: CTA_CAPTIONS.withoutCheck,
+        disabled: false,
+      };
     }
     if (hint.kind === "checking") {
       // Проверка идёт — покупку это не блокирует: нажатие дождётся расчёта и отправит заявку.
