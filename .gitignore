@@ -44,5 +44,10 @@ prototype/order-guard/
 backend/artifacts/journal.jsonl
 backend/artifacts/journal.jsonl.*
 
-# Рабочие копии для проверок, которые создают агенты: в репозиторий не попадают.
+# Рабочие копии и черновики проверок, которые создают агенты: в репозиторий не попадают.
 .verify-*/
+.cleanup_tmp/
+.audit_tmp/
+
+# Служебное Python и тестов
+.pytest_cache/

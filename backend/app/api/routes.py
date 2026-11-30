@@ -36,6 +36,8 @@
 #   instruments_error - доменная ошибка каталога в код контракта
 #   list_instruments - GET /v1/instruments: поиск по запросу или избранное клиента
 #   instrument_card - GET /v1/instruments/{uid}: карточка инструмента
+#   log - логгер HTTP-слоя
+#   mcp_failure - ошибка клиента MCP в код контракта
 #   api_error_handler - ApiError в конверт ошибки с кодом и статусом
 #   validation_error_handler - ValidationError в INVALID_REQUEST 422
 #   unexpected_error_handler - непредвиденная ошибка в конверт INTERNAL 500

@@ -2,7 +2,7 @@
 #   PURPOSE: Живой прогон отправки лимитной заявки RNFT в песочницу через POST /orders.
 #   SCOPE: Выбор счёта, проверка и отправка одного лота, сверка с invest_get_orders, запись артефакта.
 #   DEPENDS: M-ORDER-SEND, M-CHECK-API
-#   LINKS: M-LIVE-ORDER, V-M-ORDER-SEND
+#   LINKS: V-M-ORDER-SEND
 # END_MODULE_CONTRACT
 #
 # START_MODULE_MAP
