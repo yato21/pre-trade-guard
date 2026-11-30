@@ -24,6 +24,11 @@ const SESSION_KEY = "pretrade-session-id";
 /** Отмена запроса: живая проверка по вводу отменяет предыдущий расчёт, чтобы ответ не догнал новый. */
 export interface RequestOptions {
   signal?: AbortSignal;
+  /**
+   * Идентификатор проверки, к которой относится запрос. Текст карточки и расследование
+   * уходят отдельными запросами и без него не склеиваются с расчётом в серверном логе (C-031).
+   */
+  checkId?: string;
 }
 
 function sessionId(): string {
@@ -45,6 +50,9 @@ async function request<T>(path: string, init: RequestInit, options: RequestOptio
       headers: {
         "Content-Type": "application/json",
         "X-Session-Id": sessionId(),
+        // Сквозная корреляция: сервер вернёт этот же id заголовком и запишет его в лог.
+        "X-Request-Id": newId(),
+        ...(options.checkId ? { "X-Check-Id": options.checkId } : {}),
         ...(init.headers ?? {}),
       },
     });
@@ -85,6 +93,8 @@ export function fetchInvestigation(body: CheckRequest, options: RequestOptions =
 export interface NarrativeStreamHandlers {
   onDelta?: (text: string) => void;
   signal?: AbortSignal;
+  /** Идентификатор проверки: по нему поток склеивается с расчётом в серверном логе. */
+  checkId?: string;
 }
 
 /** Разобрать одно SSE-событие: `event: имя` и `data: JSON`. */
@@ -128,6 +138,8 @@ export async function streamNarrative(
         "Content-Type": "application/json",
         Accept: "text/event-stream",
         "X-Session-Id": sessionId(),
+        "X-Request-Id": newId(),
+        ...(handlers.checkId ? { "X-Check-Id": handlers.checkId } : {}),
       },
     });
   } catch (error) {

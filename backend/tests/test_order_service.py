@@ -74,7 +74,30 @@ def test_build_arguments_limit_order() -> None:
         "timeInForce": "TIME_IN_FORCE_DAY",
         "confirmMarginTrade": False,
         "price": {"value": "87.65"},
+        "priceType": "PRICE_TYPE_CURRENCY",
     }
+
+
+def test_bond_limit_order_price_is_in_points() -> None:
+    """Облигация торгуется в пунктах: без priceType брокер прочитает цену как рубли и отклонит."""
+    from app.orders.send import price_type_for
+
+    arguments = build_order_arguments(
+        order(instrument={"ticker": "SU26238RMFS4", "classCode": "TQOB"}, price="50.83"), "SU26238RMFS4_TQOB"
+    )
+
+    assert arguments["priceType"] == "PRICE_TYPE_POINT"
+    assert arguments["price"] == {"value": "50.83"}
+    assert price_type_for("tqcb") == "PRICE_TYPE_POINT"
+    assert price_type_for("TQBR") == "PRICE_TYPE_CURRENCY"
+
+
+def test_bond_prefixes_match_market_snapshot() -> None:
+    """Список классов облигаций один и тот же в отправке и в снимке рынка."""
+    from app.market.snapshot import BOND_CLASS_PREFIXES
+    from app.orders.send import BOND_CLASS_PREFIXES as ORDER_PREFIXES
+
+    assert ORDER_PREFIXES == BOND_CLASS_PREFIXES
 
 
 def test_market_order_has_no_price_and_confirm_flag() -> None:

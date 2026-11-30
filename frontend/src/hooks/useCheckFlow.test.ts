@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/api/client";
 import { type CheckResponse } from "@/api/types";
-import { DEFAULT_FORM } from "@/domain/order";
+import { DEFAULT_FORM, buildCheckRequest } from "@/domain/order";
 import { useCheckFlow } from "./useCheckFlow";
 
 /** Форма с выбранной бумагой: выбор приходит в хук снаружи, а не из заглушки. */
@@ -219,6 +219,26 @@ describe("useCheckFlow", () => {
       await waitFor(() => expect(result.current.narrative?.text).toBe("Текст карточки"));
       expect(client.fetchNarrative).toHaveBeenCalledTimes(1);
       expect(result.current.narrativeLoading).toBe(false);
+    });
+
+    it("живая проверка тем же запросом не покупает второй текст модели", async () => {
+      const client = api();
+      const { result } = renderHook(() => useCheckFlow(client, SELECTED));
+      await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+
+      await act(async () => {
+        await result.current.runCheck();
+      });
+      await waitFor(() => expect(result.current.narrative?.text).toBe("Текст карточки"));
+      expect(client.fetchNarrative).toHaveBeenCalledTimes(1);
+
+      // Живая проверка догнала явную тем же телом: числа те же, текст уже есть.
+      await act(async () => {
+        result.current.adopt(check, buildCheckRequest({ ...SELECTED, accountId: "acc-1", quantity: 10 }));
+        result.current.loadDetails();
+      });
+
+      expect(client.fetchNarrative).toHaveBeenCalledTimes(1);
     });
 
     it("отказ запроса текста не ломает карточку", async () => {

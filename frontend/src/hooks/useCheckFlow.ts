@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { ApiError, type JournalEvent, fetchInvestigation, fetchNarrative, listAccounts, postCheck, postOrder, postJournalEvent, streamNarrative } from "@/api/client";
+import { ApiError, type JournalEvent, type RequestOptions, fetchInvestigation, fetchNarrative, listAccounts, postCheck, postOrder, postJournalEvent, streamNarrative } from "@/api/client";
 import { type Account, type CheckRequest, type CheckResponse, type InvestigationResponse, type NarrativeResponse, type OrderRequest, type OrderResponse } from "@/api/types";
 import { accountLabel } from "@/domain/account";
 import { type OrderFormValue, DEFAULT_FORM, buildCheckRequest, validateForm } from "@/domain/order";
@@ -11,12 +11,12 @@ type FlowStatus = "idle" | "checking" | "checked" | "sending" | "sent" | "error"
 export interface CheckApi {
   listAccounts: () => Promise<Account[]>;
   postCheck: (body: CheckRequest) => Promise<CheckResponse>;
-  fetchNarrative: (body: CheckRequest) => Promise<NarrativeResponse>;
+  fetchNarrative: (body: CheckRequest, options?: RequestOptions) => Promise<NarrativeResponse>;
   streamNarrative?: (
     body: CheckRequest,
-    handlers: { onDelta?: (text: string) => void; signal?: AbortSignal },
+    handlers: { onDelta?: (text: string) => void; signal?: AbortSignal; checkId?: string },
   ) => Promise<NarrativeResponse>;
-  fetchInvestigation: (body: CheckRequest) => Promise<InvestigationResponse>;
+  fetchInvestigation: (body: CheckRequest, options?: RequestOptions) => Promise<InvestigationResponse>;
   postOrder: (body: OrderRequest) => Promise<OrderResponse>;
 }
 
@@ -139,6 +139,9 @@ export function useCheckFlow(
     (result: CheckResponse, request: CheckRequest, token: number) => {
       setNarrative(null);
       setNarrativeLoading(true);
+      // Текст и расследование склеиваются с расчётом одним идентификатором проверки: иначе
+      // три запроса одного действия в серверном логе неразличимы (C-031).
+      const options: RequestOptions = { checkId: result.requestId };
       // Сначала поток: текст появляется по мере генерации. Если поток недоступен или
       // оборвался, экран уходит на обычный JSON-путь — поведение карточки не меняется.
       const partial = (text: string): void => {
@@ -148,7 +151,7 @@ export function useCheckFlow(
         setNarrative({ contractVersion: 1, requestId: result.requestId, text, degraded: false, sources: [] });
       };
       const stream = client.streamNarrative
-        ? client.streamNarrative(request, { onDelta: partial })
+        ? client.streamNarrative(request, { onDelta: partial, checkId: result.requestId })
         : Promise.reject(new ApiError("STREAM_UNAVAILABLE", "Поток не поддерживается.", 0));
       void stream
         .then((answer) => {
@@ -161,7 +164,7 @@ export function useCheckFlow(
             return;
           }
           return client
-            .fetchNarrative(request)
+            .fetchNarrative(request, options)
             .then((text) => {
               if (token === checkTokenRef.current) {
                 setNarrative(text);
@@ -186,7 +189,7 @@ export function useCheckFlow(
       }
       setInvestigationLoading(true);
       void client
-        .fetchInvestigation(request)
+        .fetchInvestigation(request, options)
         .then((answer) => {
           if (token === checkTokenRef.current) {
             setInvestigation(answer);
@@ -217,15 +220,22 @@ export function useCheckFlow(
   );
 
   const adopt = useCallback((result: CheckResponse, request: CheckRequest) => {
-    ++checkTokenRef.current;
+    // Тот же запрос (живая проверка догнала явную) не сбрасывает уже запрошенный текст:
+    // иначе лист открыт, а карточка платит за второй вызов модели теми же числами.
+    const sameRequest = lastRequestRef.current !== null
+      && JSON.stringify(lastRequestRef.current) === JSON.stringify(request);
     failedActionRef.current = null;
     sendKeyRef.current = newId();
     lastRequestRef.current = request;
-    detailsTokenRef.current = null;
     setCheck(result);
     setStatus((previous) =>
       previous === "sending" || previous === "sent" ? previous : "checked",
     );
+    if (sameRequest) {
+      return;
+    }
+    ++checkTokenRef.current;
+    detailsTokenRef.current = null;
     setNarrative(null);
     setNarrativeLoading(false);
     setInvestigation(null);

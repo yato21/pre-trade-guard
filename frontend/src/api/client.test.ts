@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, fetchInstrument, listAccounts, listInstruments, postCheck, postOrder, streamNarrative } from "./client";
+import { ApiError, fetchInstrument, fetchNarrative, listAccounts, listInstruments, postCheck, postOrder, streamNarrative } from "./client";
 
 const checkResponse = { contractVersion: 1, requestId: "r", flags: [] };
 
@@ -28,6 +28,29 @@ describe("api client", () => {
     expect(path).toBe("/v1/check");
     expect(init.method).toBe("POST");
     expect(JSON.parse(init.body as string).instrument.ticker).toBe("RNFT");
+  });
+
+  it("шлёт идентификатор запроса и проверки для сквозной корреляции", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(checkResponse), { status: 200, headers: { "Content-Type": "application/json" } }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await fetchNarrative(
+      {
+        accountId: "acc-1",
+        instrument: { ticker: "RNFT", classCode: "TQBR" },
+        direction: "buy",
+        quantity: 1,
+        orderType: "market",
+      },
+      { checkId: "check-42" },
+    );
+
+    const [, init] = fetchMock.mock.calls[0];
+    const headers = init.headers as Record<string, string>;
+    expect(headers["X-Request-Id"]).toMatch(/[\w-]{8,}/);
+    expect(headers["X-Check-Id"]).toBe("check-42");
   });
 
   it("maps 422 envelope to ApiError with code", async () => {

@@ -13,6 +13,10 @@
 #   ORDER_SCHEMA - имя JSON Schema ответа /orders
 #   DAY - время жизни заявки в торговой сессии
 #   build_order_arguments - аргументы invest_create_order из нормализованной заявки
+#   price_type_for - тип цены по классу бумаги: пункты для облигаций, валюта для остальных
+#   BOND_CLASS_PREFIXES - классы облигаций для выбора типа цены
+#   PRICE_TYPE_POINT - цена облигации в пунктах
+#   PRICE_TYPE_CURRENCY - цена акции или фонда в валюте расчётов
 #   parse_order_result - ответ MCP в OrderResponse
 # END_MODULE_MAP
 """Отправка заявки в песочницу.
@@ -52,6 +56,13 @@ from app.service.errors import OrderRejected, to_api_error
 
 ORDER_SCHEMA = "orders.schema.json"
 DAY = "TIME_IN_FORCE_DAY"
+# Тип цены в заявке: облигации торгуются в пунктах (% от номинала), акции и фонды — в валюте.
+# Без явного priceType брокер читает цену облигации как рубли и отклоняет её как «вне лимитов»
+# (замер 30.11.2026: заявка по ОФЗ 26238 с ценой 50.83 отклонена, исполнение market — 508 ₽).
+# Список классов совпадает с BOND_CLASS_PREFIXES из M-MARKET-SNAPSHOT; равенство проверяет тест.
+BOND_CLASS_PREFIXES = ("TQOB", "TQCB", "TQOD")
+PRICE_TYPE_POINT = "PRICE_TYPE_POINT"
+PRICE_TYPE_CURRENCY = "PRICE_TYPE_CURRENCY"
 
 
 class OrderRequest(ContractModel):
@@ -110,6 +121,11 @@ class OrderResponse(ContractModel):
 #   OUTPUTS: { dict[str, Any] - аргументы MCP }
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: build_order_arguments
+def price_type_for(class_code: str | None) -> str:
+    """Тип цены по классу бумаги: облигации в пунктах, остальное в валюте расчётов."""
+    return PRICE_TYPE_POINT if (class_code or "").upper().startswith(BOND_CLASS_PREFIXES) else PRICE_TYPE_CURRENCY
+
+
 def build_order_arguments(request: OrderRequest, instrument_id: str) -> dict[str, Any]:
     arguments: dict[str, Any] = {
         "accountId": request.account_id,
@@ -126,6 +142,7 @@ def build_order_arguments(request: OrderRequest, instrument_id: str) -> dict[str
     }
     if request.order_type == "limit" and request.price is not None:
         arguments["price"] = {"value": str(Decimal(request.price))}
+        arguments["priceType"] = price_type_for(request.instrument.class_code)
     return arguments
 
 
