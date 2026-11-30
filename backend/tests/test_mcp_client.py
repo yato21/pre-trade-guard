@@ -91,7 +91,7 @@ async def test_call_tool_parses_json_response() -> None:
     assert result.tool == "invest_get_orderbook"
     # Время вызова приходит в самом результате: отдельный журнал внутри клиента не нужен,
     # он рос бы без предела на всё время жизни процесса.
-    assert result.at.endswith("+00:00")
+    assert result.at.endswith("Z"), "общая отметка времени: ISO-8601 UTC с суффиксом Z"
     assert recorder.methods().count("initialize") == 1
 
 

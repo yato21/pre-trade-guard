@@ -30,7 +30,6 @@
 #   instance_id - идентификатор процесса, который пишет события
 #   clean_value - очистить значение клиента перед записью
 #   safe_session - привести идентификатор сессии к безопасному виду
-#   utc_now - текущее время в UTC в формате ISO-8601
 #   sessions_of - сгруппировать события по сессиям
 # END_MODULE_MAP
 """Журнал действий: JSONL, append-only, с цепочкой хешей и якорем.
@@ -54,11 +53,12 @@ import socket
 from contextlib import contextmanager
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 import structlog
+
+from app.clock import utc_now_iso
 
 log = structlog.get_logger("journal")
 
@@ -82,17 +82,6 @@ ANCHOR_SUFFIX = ".head"
 
 # Идентификатор сессии приходит заголовком: пускаем только безопасные символы.
 SESSION_PATTERN = re.compile(r"[A-Za-z0-9._:-]{1,64}")
-
-
-# START_CONTRACT: utc_now
-#   PURPOSE: Время события в UTC в формате ISO-8601 с суффиксом Z.
-#   INPUTS: {}
-#   OUTPUTS: { str - отметка времени }
-#   SIDE_EFFECTS: [none]
-# END_CONTRACT: utc_now
-def utc_now() -> str:
-    """Отметка времени в UTC: одинаковый вид в любом часовом поясе."""
-    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 # START_CONTRACT: instance_id
@@ -274,14 +263,14 @@ class JournalStore:
         event = {
             "eventVersion": EVENT_VERSION,
             "eventId": identity or hashlib.sha256(
-                f"{session}:{seq}:{action}:{utc_now()}".encode("utf-8")
+                f"{session}:{seq}:{action}:{utc_now_iso()}".encode("utf-8")
             ).hexdigest()[:HASH_LENGTH],
             "sessionId": session,
             "seq": seq,
             "correlationId": clean_value(correlation_id),
             "step": step if step in STEP_NAMES else "unknown",
             "action": clean_value(action),
-            "at": utc_now(),
+            "at": utc_now_iso(),
             "instance": instance_id(),
             "before": _clean_params(before),
             "after": _clean_params(after),

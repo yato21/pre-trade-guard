@@ -17,7 +17,7 @@
 #   SYSTEM_PROMPT - системная инструкция оркестратора для читателя без словаря
 #   TOOLS_RULE - правило про вызов инструментов, добавляемое только при включённых инструментах
 #   STYLE_EXAMPLE - пример стиля, а не шаблон ответа
-#   BPS - базисный пункт как отношение для перевода издержек в рубли
+#   MODEL_OPTIONS - опции вызова модели: без рассуждений и с коротким ответом
 #   derived_numbers - человеческие числа от кода: разница цен, сумма заявки, издержки, комиссия, проскальзывание
 #   NUMBER_PATTERN - шаблон числа в тексте для сверки с расчётом
 #   META_KEYS - метаполя ответа, чьи цифры не считаются числами расчёта (включая имена инструментов)
@@ -45,12 +45,13 @@ import re
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
 from typing import Any
 
 import structlog
 
+from app.clock import utc_now_iso
 from app.execution.is_cost import order_notional
+from app.scalars import BPS
 
 from app.llm.catalog import (
     CatalogError,
@@ -66,6 +67,9 @@ log = structlog.get_logger("llm.orchestrator")
 MAX_MODEL_CALLS = 3
 # Предел вызовов инструментов в одном ответе: защита от «пачки» вызовов в одном ходе.
 MAX_TOOL_CALLS_PER_CALL = 8
+# Опции вызова модели одни на оба цикла: рассуждения выключены, ответ короткий. Иначе один и тот же
+# вызов в оркестраторе и в расследовании расходился бы настройками.
+MODEL_OPTIONS: dict[str, Any] = {"reasoning": {"enabled": False}, "max_tokens": 400}
 
 SYSTEM_PROMPT = (
     "Ты — помощник брокерского приложения. Объясняешь клиенту последствия уже посчитанной заявки.\n"
@@ -203,10 +207,14 @@ def template_text(payload: Mapping[str, Any]) -> str:
 
 
 def _sources_entry(tool: str, cached: bool, error: bool = False) -> dict[str, Any]:
-    """Запись источника: отказ отличается от успешного вызова признаком ошибки."""
+    """Запись источника: отказ отличается от успешного вызова признаком ошибки.
+
+    Единственный владелец формы записи: расследование импортирует её отсюда, чтобы метка времени
+    и набор полей не разошлись между карточкой и фактами.
+    """
     return {
         "tool": tool,
-        "at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "at": utc_now_iso(),
         "cached": cached,
         "error": error,
     }
@@ -250,10 +258,6 @@ def project_payload(payload: Mapping[str, Any]) -> dict[str, Any]:
             flags.append(flag)
     projected["flags"] = flags
     return projected
-
-
-# Базисный пункт как отношение: издержки в б.п. переводятся в рубли кодом, а не моделью.
-BPS = Decimal(10000)
 
 
 def _decimal(value: Any) -> Decimal | None:
@@ -393,7 +397,7 @@ async def run_narrative(
             response: LLMResponse = await llm.complete(
                 messages,
                 tools=tools or None,
-                options={"reasoning": {"enabled": False}, "max_tokens": 400},
+                options=dict(MODEL_OPTIONS),
                 stream=True,
             )
             if ttft_ms is None:

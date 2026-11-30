@@ -9,7 +9,6 @@
 #
 # START_MODULE_MAP
 #   Position - позиция портфеля с Decimal-количеством и текущей ценой
-#   ZERO - нулевая денежная величина для сравнений
 #   QUALIFIED_CATEGORIES - категории риска клиента, которые проходят квалификацию
 #   Portfolio - счёт и позиции
 #   parse_portfolio - портфель MCP в Decimal
@@ -30,6 +29,7 @@
 #   SECTOR_CALLS_PER_POSITION - справочные вызовы сектора на одну позицию
 #   MONEY_TICKER_PREFIX - префикс тикера денежной позиции
 #   MONEY_CLASS_CODES - режимы торгов денежных позиций
+#   MONEY_TYPES - типы инструментов, которые брокер помечает как денежные
 #   AccountSnapshot - полный счётный снимок
 #   build_account_snapshot - собрать снимок из MCP
 #   days_until - ближайшее событие в пределах горизонта в днях
@@ -54,8 +54,8 @@ from typing import Any, Iterable, Mapping, Sequence
 from app.checks.thresholds import DEFAULT_SECTOR_LOOKUP_LIMIT
 from app.market.snapshot import MarketError, parse_quotation
 from app.mcp.client import MCPError, call_with_source
+from app.scalars import ZERO
 
-ZERO = Decimal(0)
 QUALIFIED_CATEGORIES = {
     "share": "share",
     "russian_shares": "share",
@@ -129,7 +129,11 @@ def parse_portfolio(payload: Mapping[str, Any], account_id: str | None = None) -
             raw.get("currentPrice") or raw.get("averagePositionPrice") or raw.get("currentPriceNano") or 0
         )
         instrument_type = str(raw.get("instrumentType") or "share").lower()
-        if instrument_type in {"currency", "money"}:
+        # Денежные позиции отсекаются тем же предикатом, что и в _share_positions: тип ответа,
+        # валютный тикер и валютный режим торгов — признаки одной денежной позиции.
+        if _is_money_position(
+            str(raw.get("ticker") or ""), str(raw.get("classCode") or ""), instrument_type
+        ):
             continue
         if not raw.get("ticker") and instrument_type == "share" and not raw.get("instrumentUid"):
             continue
@@ -408,20 +412,27 @@ def parse_profile(payload: Mapping[str, Any]) -> Profile:
 # Три вызова на позицию: бумага, актив, бренд.
 SECTOR_CALLS_PER_POSITION = 3
 
-# Денежные позиции: брокер не отдаёт тип инструмента, поэтому признак — тикер и режим торгов.
+# Денежные позиции: брокер не всегда отдаёт тип инструмента, поэтому признаков три:
+# тип из ответа, валютный тикер и валютный режим торгов.
 MONEY_TICKER_PREFIX = "RUB"
 MONEY_CLASS_CODES = frozenset({"CETS", "RUB", "CURRENCY"})
+MONEY_TYPES = frozenset({"currency", "money"})
 
 
 # START_CONTRACT: _is_money_position
-#   PURPOSE: Отличить денежную позицию от бумажной: в песочнице тип инструмента не приходит.
-#   INPUTS: { ticker: str - тикер позиции, class_code: str - режим торгов }
+#   PURPOSE: Отличить денежную позицию от бумажной: тип инструмента, тикер валюты или режим торгов.
+#   INPUTS: { ticker: str - тикер позиции, class_code: str - режим торгов,
+#             instrument_type: str - тип из ответа, если он есть }
 #   OUTPUTS: { bool - денежная ли позиция }
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: _is_money_position
-def _is_money_position(ticker: str, class_code: str) -> bool:
-    """Денежная позиция: тикер валюты или режим торгов валюты."""
-    return ticker.upper().startswith(MONEY_TICKER_PREFIX) or class_code.upper() in MONEY_CLASS_CODES
+def _is_money_position(ticker: str, class_code: str, instrument_type: str = "") -> bool:
+    """Денежная позиция: тип из ответа, тикер валюты или режим торгов валюты."""
+    return (
+        instrument_type.lower() in MONEY_TYPES
+        or ticker.upper().startswith(MONEY_TICKER_PREFIX)
+        or class_code.upper() in MONEY_CLASS_CODES
+    )
 
 
 # START_CONTRACT: _share_positions
@@ -435,8 +446,33 @@ def _share_positions(portfolio: Portfolio) -> tuple[Position, ...]:
     return tuple(
         position
         for position in portfolio.positions
-        if not _is_money_position(position.ticker, position.class_code)
+        if not _is_money_position(position.ticker, position.class_code, position.instrument_type)
     )
+
+
+# START_CONTRACT: _sector_from_asset
+#   PURPOSE: Узнать сектор бумаги по assetUid: актив → бренд → поле сектора.
+#   INPUTS: { client: MCPClient - клиент, asset_uid: str - идентификатор актива, sources: list - журнал }
+#   OUTPUTS: { str | None - сектор или None, если справочник не ответил }
+#   SIDE_EFFECTS: [сетевые вызовы MCP, кешируются на час]
+# END_CONTRACT: _sector_from_asset
+async def _sector_from_asset(
+    client: Any,
+    asset_uid: str,
+    sources: list[Mapping[str, Any]],
+) -> str | None:
+    """Сектор по идентификатору актива: используется и в снимке счёта, и в справочной цепочке."""
+    if not asset_uid:
+        return None
+    asset = await _call(client, "invest_get_asset", {"id": asset_uid}, sources, required=False)
+    nested = asset.get("asset") if isinstance(asset.get("asset"), Mapping) else asset
+    brand_uid = str(((nested or {}).get("brand") or {}).get("uid") or "")
+    brand_payload = (
+        await _call(client, "invest_get_brand", {"id": brand_uid}, sources, required=False)
+        if brand_uid
+        else {}
+    )
+    return parse_sector(asset, brand_payload)
 
 
 # START_CONTRACT: _sector_for
@@ -469,18 +505,7 @@ async def _sector_for(
         # Необязательный справочник не вправе ломать проверку: считаем, что сектора нет.
         return None
     instrument = share.get("instrument") if isinstance(share.get("instrument"), Mapping) else share
-    asset_uid = str((instrument or {}).get("assetUid") or "")
-    if not asset_uid:
-        return None
-    asset = await _call(client, "invest_get_asset", {"id": asset_uid}, sources, required=False)
-    brand = asset.get("asset") if isinstance(asset.get("asset"), Mapping) else asset
-    brand_uid = str(((brand or {}).get("brand") or {}).get("uid") or "")
-    if not brand_uid:
-        return None
-    brand_payload = await _call(
-        client, "invest_get_brand", {"id": brand_uid}, sources, required=False
-    )
-    return parse_sector(asset, brand_payload)
+    return await _sector_from_asset(client, str((instrument or {}).get("assetUid") or ""), sources)
 
 
 # START_CONTRACT: _collect_sector_totals
@@ -587,19 +612,8 @@ async def build_account_snapshot(
         )
     )
 
-    sector = None
-    if asset_uid:
-        asset = await _call(client, "invest_get_asset", {"id": asset_uid}, sources, required=False)
-        brand_uid = ""
-        if isinstance(asset.get("asset"), Mapping):
-            brand = asset["asset"].get("brand") or {}
-            brand_uid = str(brand.get("uid") or "") if isinstance(brand, Mapping) else ""
-        brand_payload = (
-            await _call(client, "invest_get_brand", {"id": brand_uid}, sources, required=False)
-            if brand_uid
-            else {}
-        )
-        sector = parse_sector(asset, brand_payload)
+    # Сектор бумаги заявки: тот же помощник, что и в справочной цепочке позиций.
+    sector = await _sector_from_asset(client, asset_uid, sources)
     sector_totals, sectors_complete = await _collect_sector_totals(
         client, portfolio, sources, sector_lookup_limit
     )

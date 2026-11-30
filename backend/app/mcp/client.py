@@ -37,11 +37,11 @@ import asyncio
 import json
 import time
 from dataclasses import dataclass
-from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, Mapping
 
 import httpx
 
+from app.clock import utc_now_iso
 from app.config import Settings
 from app.mcp.budget import CHECK, InstrumentsBudget
 
@@ -384,7 +384,7 @@ class MCPClient:
     def _record(self, tool: str, cached: bool) -> dict[str, Any]:
         record = {
             "tool": tool,
-            "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "at": utc_now_iso(),
             "cached": cached,
         }
         return record

@@ -87,17 +87,15 @@ from app.market.snapshot import (
     MarketSnapshot,
     UnsupportedInstrumentClass,
     build_snapshot,
+    is_instrument_uid,
     load_instrument_static,
 )
 from app.mcp.client import MCPClient, MCPError, call_with_source, MCPTimeout, MCPUnavailable
 from app.service.errors import (
-    AccountMissing,
     InstrumentMissing,
-    McpDown,
     McpTimedOut,
     QualificationRestricted,
-    UnsupportedClass,
-    ValidationFailed,
+    to_api_error,
 )
 
 DEFAULT_TOTAL_TIMEOUT_SECONDS = 8.0
@@ -185,6 +183,9 @@ class CheckService:
                         class_code=instrument_key["class_code"] or None,
                         instrument_uid=instrument_key["instrument_uid"] or None,
                         depth=request.depth,
+                        # Статика уже загружена для квалификации: второй запрос к брокеру и вторая
+                        # запись в sources были лишними.
+                        instrument=instrument,
                     ),
                     build_account_snapshot(
                         self.client,
@@ -204,22 +205,18 @@ class CheckService:
             )
         except QualificationRestricted:
             raise
-        except MCPTimeout as error:
-            raise McpTimedOut(f"MCP не ответил вовремя: {error}") from error
-        except MCPUnavailable as error:
-            raise McpDown(f"MCP недоступен: {error}") from error
-        except UnsupportedInstrumentClass as error:
-            raise UnsupportedClass(str(error)) from error
-        except AccountError as error:
-            raise AccountMissing(f"Данные счёта недоступны: {error}") from error
-        except MarketError as error:
-            raise McpDown(f"Данные стакана недоступны: {error}") from error
-        except ExecutionError as error:
-            raise ValidationFailed(str(error)) from error
-        except MCPError as error:
-            raise McpDown(f"Ошибка MCP: {error}") from error
-        except asyncio.TimeoutError as error:
-            raise McpTimedOut("Сбор снимков не уложился в общий таймаут") from error
+        except (
+            MCPTimeout,
+            MCPUnavailable,
+            UnsupportedInstrumentClass,
+            AccountError,
+            MarketError,
+            ExecutionError,
+            MCPError,
+            asyncio.TimeoutError,
+        ) as error:
+            # Одно место переводит домен и MCP в коды контракта: тексты берутся из M-SERVICE-ERRORS.
+            raise to_api_error(error) from error
 
         if request.order_type == "limit" and request.price is not None:
             validate_limit_price(
@@ -246,18 +243,15 @@ class CheckService:
                 latency_ms=int((self.clock() - started) * 1000),
                 today=self.today or date.today(),
             )
-        except ExecutionError as error:
-            raise ValidationFailed(str(error)) from error
-        except AccountError as error:
-            raise AccountMissing(f"Данные счёта недоступны: {error}") from error
-        except MarketError as error:
-            raise McpDown(f"Данные рынка недоступны: {error}") from error
+        except (ExecutionError, AccountError, MarketError) as error:
+            # Тот же маппер, но рыночные данные здесь приходят из расчёта, а не из снимка.
+            raise to_api_error(error, label="Данные рынка недоступны") from error
 
     async def _load_instrument(
         self, request: CheckRequest, sources: list[Mapping[str, Any]]
     ) -> Any:
         uid = request.instrument.instrument_uid
-        if uid and str(uid).count("-") >= 4:
+        if is_instrument_uid(uid):
             identity: dict[str, Any] = {"instrumentId": uid, "idType": "INSTRUMENT_ID_TYPE_UID"}
         else:
             ticker = request.instrument.ticker or ""

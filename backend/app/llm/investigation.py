@@ -10,7 +10,6 @@
 # START_MODULE_MAP
 #   ToolEvidence - доказательство: инструмент, время, аргументы, краткое описание и содержимое
 #   InvestigationResult - объяснение, признак деградации, причина, доказательства и метрики
-#   ToolExecutor - тип исполнителя инструмента
 #   MAX_INVESTIGATION_TOOL_CALLS - предел вызовов инструментов за расследование
 #   INVESTIGATION_TIMEOUT_SECONDS - общий таймаут расследования
 #   EVIDENCE_CONTENT_LIMIT - предел символов содержимого одного доказательства
@@ -41,11 +40,11 @@ import json
 import re
 import time
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from typing import Any, Awaitable, Callable, Iterable, Mapping
+from typing import Any, Iterable, Mapping
 
 import structlog
 
+from app.clock import utc_now_iso
 from app.llm.catalog import (
     CatalogError,
     INVESTIGATION_TOOLS,
@@ -54,7 +53,10 @@ from app.llm.catalog import (
     validate_investigation_call,
 )
 from app.llm.orchestrator import (
+    MODEL_OPTIONS,
+    ToolExecutor,
     ToolResult,
+    _sources_entry,
     derived_numbers,
     numbers_in_payload,
     numbers_in_text,
@@ -106,9 +108,6 @@ WRITER_PROMPT = """Ты объясняешь причину аномалии з�
    для исполнения заявки.
 """
 
-ToolExecutor = Callable[[str, dict[str, Any]], Awaitable[ToolResult]]
-
-
 @dataclass(frozen=True)
 class ToolEvidence:
     """Одно доказательство: что запросили и что вернулось."""
@@ -132,10 +131,6 @@ class InvestigationResult:
     elapsed_ms: float = 0.0
     reason: str | None = None
     invented_numbers: list[str] = field(default_factory=list)
-
-
-def _now() -> str:
-    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
 def _bounded(value: Any) -> str:
@@ -215,10 +210,6 @@ def _summary(tool: str, data: Any) -> str:
     return f"{label}: получены данные"
 
 
-def _sources_entry(tool: str, cached: bool, error: bool = False) -> dict[str, Any]:
-    return {"tool": tool, "at": _now(), "cached": cached, "error": error}
-
-
 def _analysis_message(
     payload: Mapping[str, Any],
     anomalies: Iterable[Mapping[str, Any]],
@@ -283,11 +274,7 @@ async def collect_evidence(
     response = await llm.complete(
         messages,
         tools=tools,
-        options={
-            "tool_choice": "required",
-            "reasoning": {"enabled": False},
-            "max_tokens": 400,
-        },
+        options={**MODEL_OPTIONS, "tool_choice": "required"},
         stream=True,
     )
     ttft_ms = response.ttft_ms
@@ -320,7 +307,7 @@ async def collect_evidence(
             evidence.append(
                 ToolEvidence(
                     tool=name or "unknown",
-                    at=_now(),
+                    at=utc_now_iso(),
                     arguments={},
                     summary=f"{tool_label(name) if name else 'инструмент'}: вызов отклонён каталогом",
                     content=_bounded({"error": str(error)}),
@@ -333,7 +320,7 @@ async def collect_evidence(
             evidence.append(
                 ToolEvidence(
                     tool=name or "unknown",
-                    at=_now(),
+                    at=utc_now_iso(),
                     arguments=dict(arguments) if isinstance(arguments, Mapping) else {},
                     summary=f"{tool_label(name) if name else 'инструмент'}: ошибка вызова",
                     content=_bounded({"error": str(error)}),
@@ -344,7 +331,7 @@ async def collect_evidence(
 
         item = ToolEvidence(
             tool=name,
-            at=_now(),
+            at=utc_now_iso(),
             arguments=parsed,
             summary=_summary(name, result.data),
             content=_bounded(result.data),
@@ -384,7 +371,7 @@ async def write_explanation(
     ]
     response = await llm.complete(
         messages,
-        options={"reasoning": {"enabled": False}, "max_tokens": 400},
+        options=dict(MODEL_OPTIONS),
         stream=True,
     )
     text = (response.content or "").strip()

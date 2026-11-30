@@ -14,8 +14,7 @@
 #   costs_flag - флаг издержек и ближайших событий
 #   eligibility_flag - флаг торгового статуса и доступности типа заявки
 #   build_flags - пять флагов в порядке спеки
-#   FLAG_ORDER - порядок флагов в ответе
-#   Severity - допустимые степени флага ok, info, warning
+#   FLAG_ORDER - порядок флагов в ответе (владелец — M-CHECK-API, здесь псевдоним FLAG_IDS)
 #   NORMAL_STATUSES - торговые статусы нормальных торгов
 #   percent_word - форма слова «процент» для значения
 #   ORDER_TYPE_NAMES - русские названия типов заявок для текста
@@ -24,18 +23,20 @@
 
 Флаги ничего не блокируют: severity — это ok, info или warning. Тексты шаблонные и описательные,
 без оценок и советов. Пороги приходят из Thresholds, поэтому в этом модуле нет числовых литералов порогов.
+Степень флага и порядок флагов объявлены контрактом (M-CHECK-API) и здесь только переиспользуются.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Any, Literal, Mapping, Sequence
+from typing import Any, Mapping, Sequence
 
+from app.api.schemas import FLAG_IDS, Severity
 from app.checks.thresholds import Thresholds
 
-Severity = Literal["ok", "info", "warning"]
-FLAG_ORDER: tuple[str, ...] = ("slippage", "concentration", "margin", "costs", "eligibility")
+# Порядок флагов в ответе держит контракт: здесь тот же кортеж под привычным именем.
+FLAG_ORDER: tuple[str, ...] = FLAG_IDS
 
 # Нормальные торги приходят двумя статусами: основной и дилерский. Песочница отдаёт дилерский
 # даже для ликвидных бумаг, поэтому одного значения недостаточно (проверено живым вызовом).
@@ -380,12 +381,14 @@ def eligibility_flag(
 
 
 # START_CONTRACT: build_flags
-#   PURPOSE: Вернуть ровно пять флагов в порядке спеки.
+#   PURPOSE: Вернуть ровно пять флагов в порядке контракта: порядок сверяется с FLAG_ORDER,
+#     который теперь тот же кортеж, что FLAG_IDS контракта ответа.
 #   INPUTS: { flags: Sequence[FlagData] - посчитанные флаги }
 #   OUTPUTS: { list[FlagData] - флаги в порядке FLAG_ORDER }
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: build_flags
 def build_flags(flags: Sequence[FlagData]) -> list[FlagData]:
+    """Порядок — здешняя ответственность; уникальность набора проверяет контракт ответа."""
     by_id = {flag.id: flag for flag in flags}
     missing = [flag_id for flag_id in FLAG_ORDER if flag_id not in by_id]
     if missing:

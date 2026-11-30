@@ -8,7 +8,6 @@
 #
 # START_MODULE_MAP
 #   IsBreakdown - компоненты IS и итог в базисных пунктах и рублях
-#   Side - сторона заявки buy или sell
 #   decompose_is - разложить издержки заявки на компоненты
 #   order_notional - стоимость заявки: лоты, лот, цена
 #   total_cost_rub - итоговые издержки в рублях
@@ -24,11 +23,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Literal
 
-from app.execution.book import BPS, ZERO, WalkResult
-
-Side = Literal["buy", "sell"]
+from app.execution.book import WalkResult
+from app.scalars import BPS, ZERO, Side
 
 
 # START_CONTRACT: IsBreakdown

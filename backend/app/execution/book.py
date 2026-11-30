@@ -7,13 +7,11 @@
 # END_MODULE_CONTRACT
 #
 # START_MODULE_MAP
-#   BPS - множитель базисных пунктов
-#   ZERO - нулевая величина
 #   ExecutionError - заявка или стакан непригодны для расчёта
-#   Side - сторона заявки buy или sell
 #   WalkResult - результат прохода: VWAP, покрытие, проскальзывание, худшая цена, экстраполяция
 #   walk_the_book - пройти по уровням и посчитать проскальзывание
 #   extrapolated_impact - степенной закон для остатка за видимым объёмом
+#   ordered_levels - уровни в порядке обхода от лучшей цены
 #   LEVEL_DELTA - показатель степени delta из спеки
 #   RANGE_FACTOR - половина ширины диапазона экстраполяции
 # END_MODULE_MAP
@@ -27,16 +25,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Literal, Sequence
+from typing import Sequence
 
 from app.market.snapshot import Level, OrderBookView
+from app.scalars import BPS, ZERO, Side
 
-BPS = Decimal(10000)
-ZERO = Decimal(0)
 LEVEL_DELTA = Decimal("0.5")
 RANGE_FACTOR = Decimal("0.5")
-
-Side = Literal["buy", "sell"]
 
 
 class ExecutionError(RuntimeError):
@@ -107,7 +102,7 @@ def walk_the_book(
     if side not in ("buy", "sell"):
         raise ExecutionError(f"Неизвестная сторона заявки: {side}")
 
-    levels = _ordered_levels(book, side)
+    levels = ordered_levels(book.asks) if side == "buy" else ordered_levels(book.bids, descending=True)
     mid = book.mid
     if mid <= ZERO:
         raise ExecutionError("Середина стакана не положительна")
@@ -194,7 +189,14 @@ def walk_the_book(
     )
 
 
-def _ordered_levels(book: OrderBookView, side: Side) -> Sequence[Level]:
-    if side == "buy":
-        return tuple(sorted(book.asks, key=lambda level: level.price))
-    return tuple(sorted(book.bids, key=lambda level: level.price, reverse=True))
+# START_CONTRACT: ordered_levels
+#   PURPOSE: Расставить уровни в порядке обхода от лучшей цены: покупка идёт по возрастанию,
+#     продажа — по убыванию. Порядок уровней не гарантирован поставщиком.
+#   INPUTS: { levels: Sequence[Level] - уровни одной стороны стакана,
+#             descending: bool - обходить от большей цены к меньшей }
+#   OUTPUTS: { tuple[Level, ...] - уровни от лучшей цены }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: ordered_levels
+def ordered_levels(levels: Sequence[Level], *, descending: bool = False) -> tuple[Level, ...]:
+    """Единый порядок обхода уровней: им пользуются и проход по стакану, и факты глубины."""
+    return tuple(sorted(levels, key=lambda level: level.price, reverse=descending))

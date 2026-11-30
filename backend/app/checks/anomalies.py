@@ -10,7 +10,6 @@
 # START_MODULE_MAP
 #   Anomaly - запись аномалии: вид, важность, фактические значения, сообщение и окно наблюдения
 #   WINDOW_CANDLES - сколько минутных свечей берём как собственную историю инструмента
-#   BPS - базисный пункт как отношение для расчёта размаха свечи
 #   SEVERITY_INFO - важность аномалии: сведения
 #   SEVERITY_WARNING - важность аномалии: предупреждение
 #   SEVERITY_CRITICAL - важность аномалии: критично
@@ -41,8 +40,7 @@ from app.market.snapshot import Candle, OrderBookView
 from datetime import date
 
 from app.account.snapshot import DividendEvent
-
-BPS = Decimal(10000)
+from app.scalars import BPS
 
 WINDOW_CANDLES = 60
 

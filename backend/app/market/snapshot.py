@@ -25,10 +25,9 @@
 #   load_instrument_static - статика с правильным инструментом и запасным вариантом
 #   TradingStatus - статус и доступность типов заявок
 #   parse_trading_status - статус из invest_get_trading_statuses
+#   is_instrument_uid - признак того, что идентификатор бумаги — это UID, а не тикер
 #   MarketSnapshot - полный рыночный снимок
-#   build_snapshot - собрать снимок из MCP
-#   BPS - множитель базисных пунктов
-#   ZERO - нулевая денежная величина для сравнений
+#   build_snapshot - собрать снимок из MCP, принимая уже загруженную статику
 #   MarketError - рыночные данные непригодны
 #   UnsupportedInstrumentClass - класс инструмента вне границ C-001
 # END_MODULE_MAP
@@ -47,14 +46,9 @@ from decimal import Decimal
 from statistics import mean
 from typing import Any, Iterable, Mapping, Sequence
 
+from app.clock import utc_now_iso
 from app.mcp.client import MCPClient, MCPError, call_with_source
-
-BPS = Decimal(10000)
-ZERO = Decimal(0)
-
-
-def _now_iso() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+from app.scalars import BPS, ZERO
 
 
 class MarketError(RuntimeError):
@@ -296,6 +290,17 @@ def instrument_tool(class_code: str | None) -> str:
     return "invest_get_bond" if code.startswith(BOND_CLASS_PREFIXES) else "invest_get_share"
 
 
+# START_CONTRACT: is_instrument_uid
+#   PURPOSE: Отличить UID бумаги от пары тикер_класс: песочница ждёт разные idType для этих форм.
+#   INPUTS: { value: str | None - идентификатор из заявки или ответа статики }
+#   OUTPUTS: { bool - похоже ли значение на UID }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: is_instrument_uid
+def is_instrument_uid(value: str | None) -> bool:
+    """UID отличается от тикера числом групп: в песочнице он состоит минимум из пяти частей."""
+    return bool(value) and str(value).count("-") >= 4
+
+
 # START_CONTRACT: load_instrument_static
 #   PURPOSE: Загрузить статику инструмента правильным инструментом, а при промахе — вторым как запасным.
 #     Раньше облигация падала: вызов акции возвращал ошибку, и до запасного варианта дело не доходило.
@@ -411,9 +416,10 @@ class MarketSnapshot:
 # START_CONTRACT: build_snapshot
 #   PURPOSE: Собрать рыночный снимок из MCP: стакан, минутные и дневные свечи, статика, торговый статус.
 #   INPUTS: { client: MCPClient - клиент MCP, ticker: str | None, class_code: str | None,
-#             instrument_uid: str | None, depth: int - глубина стакана }
+#             instrument_uid: str | None, depth: int - глубина стакана,
+#             instrument: InstrumentStatic | None - уже загруженная статика, если она есть }
 #   OUTPUTS: { MarketSnapshot - снимок с предупреждениями о деградациях }
-#   SIDE_EFFECTS: [сетевые вызовы MCP через клиент]
+#   SIDE_EFFECTS: [сетевые вызовы MCP через клиент; статика не запрашивается, если передана]
 # END_CONTRACT: build_snapshot
 async def build_snapshot(
     client: MCPClient,
@@ -422,23 +428,25 @@ async def build_snapshot(
     class_code: str | None = None,
     instrument_uid: str | None = None,
     depth: int = 50,
+    instrument: InstrumentStatic | None = None,
 ) -> MarketSnapshot:
-    if not instrument_uid and not (ticker and class_code):
+    if instrument is None and not instrument_uid and not (ticker and class_code):
         raise MarketError("Нужен instrumentUid либо пара ticker и classCode")
 
     warnings: list[str] = []
     sources: list[Mapping[str, Any]] = []
     instrument_id = instrument_uid or f"{ticker}_{class_code}"
-    uid_like = bool(instrument_uid) and str(instrument_uid).count("-") >= 4
-    if uid_like:
-        identity: dict[str, Any] = {"instrumentId": instrument_uid, "idType": "INSTRUMENT_ID_TYPE_UID"}
-    else:
-        instrument_id = f"{ticker}_{class_code}" if ticker and class_code else instrument_id
-        identity = {"instrumentId": instrument_id, "idType": "INSTRUMENT_ID_TYPE_TICKER"}
 
-    instrument = await load_instrument_static(client, identity, class_code, sources)
     if instrument is None:
-        raise MarketError("Инструмент не найден по переданной идентификации")
+        # Статику просим одним инструментом с запасным: класс бумаги решает, share это или bond.
+        if is_instrument_uid(instrument_uid):
+            identity: dict[str, Any] = {"instrumentId": instrument_uid, "idType": "INSTRUMENT_ID_TYPE_UID"}
+        else:
+            instrument_id = f"{ticker}_{class_code}" if ticker and class_code else instrument_id
+            identity = {"instrumentId": instrument_id, "idType": "INSTRUMENT_ID_TYPE_TICKER"}
+        instrument = await load_instrument_static(client, identity, class_code, sources)
+        if instrument is None:
+            raise MarketError("Инструмент не найден по переданной идентификации")
     if instrument.instrument_kind in {"INSTRUMENT_TYPE_FUTURES", "INSTRUMENT_TYPE_OPTION"}:
         raise UnsupportedInstrumentClass(f"Класс {instrument.instrument_kind} вне границ C-001")
     if not instrument.api_trade_available:
@@ -457,7 +465,7 @@ async def build_snapshot(
         candles_1m_raw = await call_with_source(
             client,
             "invest_get_candles",
-            {"instrumentId": instrument_id, "interval": "CANDLE_INTERVAL_1_MIN", "to": _now_iso(), "limit": 1500},
+            {"instrumentId": instrument_id, "interval": "CANDLE_INTERVAL_1_MIN", "to": utc_now_iso(), "limit": 1500},
             sources,
         )
         candles_1m = tuple(parse_candles(candles_1m_raw, interval="1min"))
@@ -468,7 +476,7 @@ async def build_snapshot(
         candles_daily_raw = await call_with_source(
             client,
             "invest_get_candles",
-            {"instrumentId": instrument_id, "interval": "CANDLE_INTERVAL_DAY", "to": _now_iso(), "limit": 60},
+            {"instrumentId": instrument_id, "interval": "CANDLE_INTERVAL_DAY", "to": utc_now_iso(), "limit": 60},
             sources,
         )
         candles_daily = tuple(parse_candles(candles_daily_raw, interval="day")[:60])

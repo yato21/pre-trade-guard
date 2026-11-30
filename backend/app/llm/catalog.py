@@ -131,8 +131,15 @@ TOOL_CATALOG: tuple[ToolSpec, ...] = (
     ),
     ToolSpec(
         name="invest_get_last_trades",
-        description="Последние сделки: цена, объём, время. Показывает, торгуется ли бумага сейчас.",
-        properties={"instrumentId": {"type": "string", "description": "Идентификатор бумаги"}},
+        description=(
+            "Последние сделки по бумаге за окно времени: цена, объём, время. "
+            "Показывает, торгуется ли бумага сейчас."
+        ),
+        properties={
+            "instrumentId": {"type": "string", "description": "Идентификатор бумаги"},
+            "from": {"type": "string", "description": "Начало окна, ISO 8601 UTC."},
+            "to": {"type": "string", "description": "Конец окна, ISO 8601 UTC."},
+        },
         required=("instrumentId",),
     ),
     ToolSpec(
@@ -293,16 +300,6 @@ _INSTRUMENT = {"instrumentId": {"type": "string", "description": "Тикер с 
 _ACCOUNT = {"accountId": {"type": "string", "description": "Идентификатор брокерского счёта."}}
 
 _INVESTIGATION_ONLY: tuple[ToolSpec, ...] = (
-    ToolSpec(
-        name="invest_get_last_trades",
-        description="Последние сделки по бумаге за окно времени: цена, объём, время.",
-        properties={
-            **_INSTRUMENT,
-            "from": {"type": "string", "description": "Начало окна, ISO 8601 UTC."},
-            "to": {"type": "string", "description": "Конец окна, ISO 8601 UTC."},
-        },
-        required=("instrumentId",),
-    ),
     ToolSpec(
         name="invest_get_tech_analysis",
         description="Технические индикаторы по бумаге: сглаженные значения за окно.",
