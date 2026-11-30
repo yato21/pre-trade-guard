@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+import json
 from datetime import date
 from typing import Any, Mapping
 
@@ -653,3 +654,27 @@ async def test_journal_failure_does_not_break_check(app_with, monkeypatch) -> No
     response = await call(app_with, request_body())
 
     assert response.status_code == 200
+
+@pytest.mark.anyio
+async def test_investigate_stream_returns_sse_contract(app_with) -> None:
+    """Поток объяснения отдаёт SSE по контракту: событие done с валидным ответом.
+
+    Маршрут появился без серверного теста (замечание ретро-ревью 30.11): проверяем формат
+    событий и то, что в done лежит контракт, а не произвольный словарь.
+    """
+    transport = ASGITransport(app=app_with, raise_app_exceptions=False)
+    async with AsyncClient(transport=transport, base_url="http://test") as http_client:
+        response = await http_client.post("/check/investigate/stream", json=request_body())
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    events = [
+        (block.splitlines()[0], json.loads(block.splitlines()[1][len("data:") :]))
+        for block in response.text.strip().split("\n\n")
+        if block.strip()
+    ]
+    names = [name for name, _payload in events]
+    assert names[-1] == "event: done", f"поток закрылся не done: {names}"
+    done = events[-1][1]
+    assert done["contractVersion"] == 1
+    validate(done, load_schema("check.schema.json"))
