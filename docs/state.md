@@ -8,7 +8,7 @@
 
 | Компонент | Что делает | Подтверждение |
 | --- | --- | --- |
-| `POST /check` | Снимок рынка и счёта, проход по стакану, издержки, пять флагов, альтернатива | [C-001](evidence/C-001.md), [contract](../backend/contract/check.schema.json) |
+| `POST /check` | Снимок рынка и счёта, проход по стакану, издержки, пять флагов, альтернатива; работает с акциями, фондами и облигациями (статика по классу, тип бумаги из метода), лимитная заявка по облигации — цена в пунктах (`priceType`), неизвестная бумага — 404, бюджет — 429 с `Retry-After` | [C-001](evidence/C-001.md), [contract](../backend/contract/check.schema.json), [e2e-верификация](evidence/e2e-verify-2026-11-30.md) |
 | `POST /orders` | Отправка в песочницу, ключ идемпотентности, отпечаток тела | [C-002](evidence/C-002.md), [send.py](../backend/app/orders/send.py) |
 | `GET /accounts` | Список счетов | [routes.py](../backend/app/api/routes.py) |
 | Пять флагов | Проскальзывание, концентрация, ГО, затраты и события, право на сделку | [flags.py](../backend/app/checks/flags.py), [C-003](evidence/C-003.md) |
