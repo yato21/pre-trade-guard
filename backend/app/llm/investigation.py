@@ -53,6 +53,7 @@ from app.llm.catalog import (
     validate_investigation_call,
 )
 from app.llm.orchestrator import (
+    allowed_with_roundings,
     MODEL_OPTIONS,
     ToolExecutor,
     ToolResult,
@@ -459,7 +460,7 @@ async def run_investigation(
                 ttft_ms=total_ttft, elapsed_ms=elapsed, reason="empty",
             )
 
-        allowed = (
+        allowed = allowed_with_roundings(
             numbers_in_payload(payload)
             | numbers_in_payload({"derived": derived_numbers(payload)})
             | _evidence_numbers(evidence)
