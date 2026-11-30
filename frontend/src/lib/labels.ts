@@ -119,6 +119,28 @@ export function NARRATIVE_DEGRADED_NOTE(reason?: string | null): string {
   return `Текст собран кодом: ${reason}.`;
 }
 
+/**
+ * Постоянные оговорки движка: они верны для каждой заявки и не являются предупреждением.
+ *
+ * «Вероятность — верхняя граница» следует из того, что очередь не моделируется (ADR-0015),
+ * «категория риска не определена» — оценка по наибольшей ставке. Показывать их в списке
+ * предупреждений рядом с реальными — шум, поэтому они уходят в сноску под карточкой.
+ */
+const STANDING_CAVEATS = ["Вероятность исполнения — верхняя граница", "Категория риска клиента не определена"];
+
+export function splitWarnings(warnings: string[]): { warnings: string[]; caveats: string[] } {
+  const rest: string[] = [];
+  const caveats: string[] = [];
+  for (const warning of warnings) {
+    if (STANDING_CAVEATS.some((marker) => warning.startsWith(marker))) {
+      caveats.push(warning);
+    } else {
+      rest.push(warning);
+    }
+  }
+  return { warnings: rest, caveats };
+}
+
 export const CARD_SECTIONS = {
   execution: "Исполнение",
   is: "Разложение IS",

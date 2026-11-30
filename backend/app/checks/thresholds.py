@@ -46,7 +46,9 @@ DEFAULT_SHARE_WARNING = Decimal("25")
 DEFAULT_SECTOR_INFO = Decimal("30")
 DEFAULT_SECTOR_WARNING = Decimal("50")
 # Предел справочных вызовов на один снимок счёта: секторы бумажных позиций.
-DEFAULT_SECTOR_LOOKUP_LIMIT = 12
+# Три вызова на позицию (бумага → актив → бренд), с запасом на двадцать позиций: актив и бренд
+# кешируются на час, поэтому повторные проверки почти не тратят бюджет.
+DEFAULT_SECTOR_LOOKUP_LIMIT = 60
 DEFAULT_MARGIN_WARNING = Decimal("1.5")
 DEFAULT_MARGIN_INFO = Decimal("2.0")
 DEFAULT_COSTS_INFO = Decimal("10")

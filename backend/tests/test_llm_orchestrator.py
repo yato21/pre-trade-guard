@@ -254,7 +254,8 @@ async def test_invented_number_replaces_text_with_template() -> None:
     """Текст с числом, которого нет в расчёте, не показывается: клиент получает шаблон."""
     llm = FakeLLM(
         responses=[
-            FakeLLMResponse(content="Заявка исполнится на 87 процентов при 300 лотах RNFT."),
+            # Числа не связаны ни с одним значением расчёта: ни округлением, ни усечением.
+            FakeLLMResponse(content="Заявка исполнится на 4444 процента при 7777.5 лотах RNFT."),
         ]
     )
 
@@ -263,6 +264,25 @@ async def test_invented_number_replaces_text_with_template() -> None:
     assert result.degraded is True
     assert result.reason == "numbers"
     assert result.text == template_text(PAYLOAD)
+
+
+async def test_rounded_number_is_not_an_invention() -> None:
+    """Округление и усечение законного числа — не выдумка.
+
+    Модель пишет «1499 ₽» вместо «1498.65» и «87 ₽» вместо «87.6»: это читаемая форма
+    того же расчёта. Раньше такие ответы уходили в шаблон (28% отказов на неликвиде
+    и фондах в живом замере 30.11).
+    """
+    llm = FakeLLM(
+        responses=[
+            FakeLLMResponse(content="Издержки заявки — 1499 ₽, это 22,4 б.п. от стоимости."),
+        ]
+    )
+
+    result = await run_narrative(llm, RecordingExecutor(), PAYLOAD)
+
+    assert result.degraded is False
+    assert "1499" in result.text
 
 
 async def test_model_error_gives_template_without_retries() -> None:

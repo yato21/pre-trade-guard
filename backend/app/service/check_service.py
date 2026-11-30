@@ -30,10 +30,10 @@ from __future__ import annotations
 import asyncio
 import time
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
-from typing import Any, Awaitable, Callable, Mapping, Sequence
+from typing import Any, Awaitable, Callable, ClassVar, Mapping, Sequence
 
 from app.account.snapshot import (
     AccountError,
@@ -129,6 +129,11 @@ class CheckService:
     clock: Callable[[], float] = time.perf_counter
     id_factory: Callable[[], uuid.UUID] = uuid.uuid4
     today: date | None = None
+    # Последние проверки по requestId: текст карточки и расследование приходят отдельными
+    # запросами и не должны заново гонять полный расчёт (при троттлинге он не укладывается
+    # в бюджет: живой замер 30.11 дал три таймаута подряд).
+    RECENT_LIMIT: ClassVar[int] = 16
+    _recent: dict[str, CheckResponse] = field(default_factory=dict, init=False, repr=False)
 
     # START_CONTRACT: CheckService.check
     #   PURPOSE: Собрать ответ /check, соблюдая порядок квалификации и общий таймаут снимков.
@@ -140,7 +145,9 @@ class CheckService:
         """Проверка с общим бюджетом: подготовка и снимки вместе, а не по отдельности."""
         try:
             async with asyncio.timeout(self.total_timeout_seconds):
-                return await self._check_within_budget(request)
+                response = await self._check_within_budget(request)
+                self._remember(response)
+                return response
         except TimeoutError as error:
             raise McpTimedOut(
                 f"Источник не ответил за {self.total_timeout_seconds:.1f} с"
@@ -282,8 +289,9 @@ class CheckService:
         request: CheckRequest,
         llm: Any,
         on_delta: Callable[[str], Awaitable[None]] | None = None,
+        response: CheckResponse | None = None,
     ) -> NarrativeResult:
-        response = await self.check(request)
+        response = response or await self.check(request)
         payload = response.model_dump(by_alias=True, mode="json")
 
         async def call_tool(name: str, arguments: dict[str, Any]) -> ToolResult:
@@ -301,10 +309,31 @@ class CheckService:
     #   OUTPUTS: { tuple[CheckResponse, InvestigationResult] - проверка и результат расследования }
     #   SIDE_EFFECTS: [сетевые вызовы MCP и модели]
     # END_CONTRACT: CheckService.investigate
+    # Последние проверки по requestId: текст карточки и расследование приходят отдельными
+    # запросами, и повторный полный расчёт при троттлинге брокера не укладывается в бюджет
+    # (живой замер 30.11: три таймаута подряд). Храним немного и по факту запроса.
+    RECENT_LIMIT = 16
+
+    def _remember(self, response: CheckResponse) -> None:
+        key = (response.request_id or "").strip()
+        if not key:
+            return
+        self._recent[key] = response
+        while len(self._recent) > self.RECENT_LIMIT:
+            self._recent.pop(next(iter(self._recent)))
+
+    def recall(self, check_id: str | None) -> CheckResponse | None:
+        """Найти проверку по идентификатору: интерфейс присылает его заголовком X-Check-Id."""
+        key = (check_id or "").strip()
+        return self._recent.get(key) if key else None
+
     async def investigate(
-        self, request: CheckRequest, llm: Any
+        self,
+        request: CheckRequest,
+        llm: Any,
+        response: CheckResponse | None = None,
     ) -> tuple[CheckResponse, InvestigationResult]:
-        response = await self.check(request)
+        response = response or await self.check(request)
         anomalies = [anomaly.model_dump() for anomaly in response.anomalies]
         if not anomalies:
             # Спокойная заявка: ни модели, ни инструментов — расследовать нечего.
@@ -434,9 +463,8 @@ def to_response(
     else:
         all_warnings.append(WARNING_UPPER_BOUND)
     share_before, share_after, sector_after = _concentration(quantity, market, account, side)
-    if sector_after is None and not account.sectors_complete:
-        # Предупреждаем, только когда суммировать было что: пустой портфель — не ошибка.
-        all_warnings.append("Доля сектора не рассчитана: секторы бумажных позиций не получены.")
+    # Отдельного предупреждения здесь нет: о неполных секторах уже сказал снимок счёта
+    # («Секторы части позиций не получены»), а два текста про одно и то же сбивают с толку.
     margin_rub, sufficiency, margin_reason = _margin(quantity, market, account, side)
     event_days = days_until(
         [event.payment_date for event in account.dividends] + [event.at for event in account.bond_events],
