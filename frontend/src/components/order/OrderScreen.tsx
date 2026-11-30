@@ -5,7 +5,21 @@ import { DEFAULT_FORM, buildCheckRequest, parseQuantity, validateForm } from "@/
 import { type CheckApi, useCheckFlow } from "@/hooks/useCheckFlow";
 import { type LiveHintApi, useLiveHint } from "@/hooks/useLiveHint";
 import { formatLots, rub } from "@/lib/format";
-import { DIRECTION_LABELS, ORDER_STATUS_LABELS } from "@/lib/labels";
+import {
+  CARD_TITLE,
+  CHECK_BLOCKED_TITLE,
+  CHECK_ERROR_TITLE,
+  CHECK_RETRY_ACTION,
+  CTA_CAPTIONS,
+  CTA_LABELS,
+  DIRECTION_ACTIONS,
+  DIRECTION_LABELS,
+  FORM_ERROR_HINT,
+  ORDER_STATUS_LABELS,
+  ORDER_STATUS_UNKNOWN,
+  ctaOrderCaption,
+  ctaSandboxCaption,
+} from "@/lib/labels";
 import HintCard, { type HintBlockedView } from "@/components/hint";
 import { instrumentView, checkBelongsToCard } from "@/components/order/instrument";
 import Sheet from "@/components/ui/Sheet";
@@ -18,7 +32,7 @@ import PriceField from "./fields/PriceField";
 import QuantityField from "./fields/QuantityField";
 import TypeChip from "./fields/TypeChip";
 
-export interface OrderScreenProps {
+interface OrderScreenProps {
   api?: Partial<CheckApi>;
   liveApi?: LiveHintApi;
 }
@@ -121,17 +135,17 @@ export default function OrderScreen({ api, liveApi }: OrderScreenProps): ReactEl
   const blockedView = useMemo<HintBlockedView | null>(() => {
     if (hint.kind === "blocked") {
       return {
-        title: "Проверка не выполнена",
+        title: CHECK_BLOCKED_TITLE,
         message: hint.message,
-        actionLabel: "Повторить проверку",
+        actionLabel: CHECK_RETRY_ACTION,
         onRetry: live.refresh,
       };
     }
     if (hint.kind === "error") {
       return {
-        title: "Проверка не удалась",
+        title: CHECK_ERROR_TITLE,
         message: hint.message,
-        actionLabel: "Повторить проверку",
+        actionLabel: CHECK_RETRY_ACTION,
         onRetry: live.refresh,
       };
     }
@@ -141,50 +155,53 @@ export default function OrderScreen({ api, liveApi }: OrderScreenProps): ReactEl
   const cta = useMemo(() => {
     if (flow.order) {
       return {
-        label: "Заявка отправлена",
-        caption: `Номер ${flow.order.orderId} · ${ORDER_STATUS_LABELS[flow.order.status] ?? "статус неизвестен"}`,
+        label: CTA_LABELS.sent,
+        caption: ctaOrderCaption(
+          flow.order.orderId,
+          ORDER_STATUS_LABELS[flow.order.status] ?? ORDER_STATUS_UNKNOWN,
+        ),
         disabled: true,
       };
     }
     if (sending) {
-      return { label: "Отправляем…", caption: "Заявка уходит в песочницу", disabled: true };
+      return { label: CTA_LABELS.sending, caption: CTA_CAPTIONS.sending, disabled: true };
     }
     if (!form.ticker) {
       // Бумага не выбрана: заявку не из чего собрать, и под кнопкой объяснено почему.
       return {
-        label: form.direction === "buy" ? "Купить" : "Продать",
-        caption: "Выберите бумагу — без неё заявку не проверить",
+        label: DIRECTION_ACTIONS[form.direction],
+        caption: CTA_CAPTIONS.noInstrument,
         disabled: true,
       };
     }
     if (hint.kind === "blocked") {
       return {
-        label: "Проверить не удалось",
+        label: CTA_LABELS.blocked,
         caption:
           hint.reason === "qualification"
-            ? "Нужна квалификация инвестора — заявка не пройдёт"
-            : "Профиль счёта не получен: квалификация не проверена",
+            ? CTA_CAPTIONS.qualification
+            : CTA_CAPTIONS.profile,
         disabled: false,
         muted: true,
       };
     }
     if (hint.kind === "error") {
-      return { label: "Проверить ещё раз", caption: hint.message, disabled: false };
+      return { label: CTA_LABELS.error, caption: hint.message, disabled: false };
     }
     if (hint.kind === "checking") {
-      return { label: "Считаем…", caption: "Проверяем по свежему стакану", disabled: true };
+      return { label: CTA_LABELS.checking, caption: CTA_CAPTIONS.checking, disabled: true };
     }
     if (hint.kind === "ready") {
       return {
-        label: form.direction === "buy" ? "Купить" : "Продать",
-        caption: `Песочница: ${rub(hint.check.execution.is.totalRub)} издержек, на биржу не уходит`,
+        label: DIRECTION_ACTIONS[form.direction],
+        caption: ctaSandboxCaption(rub(hint.check.execution.is.totalRub)),
         disabled: sending,
       };
     }
     return {
-      label: form.direction === "buy" ? "Купить" : "Продать",
+      label: DIRECTION_ACTIONS[form.direction],
       // Форма собрана не полностью: под кнопкой говорим, чего не хватает.
-      caption: formError ?? "Введите количество — проверим заявку",
+      caption: formError ?? FORM_ERROR_HINT,
       disabled: true,
     };
   }, [flow.order, form.direction, form.ticker, formError, hint, sending]);
@@ -204,7 +221,7 @@ export default function OrderScreen({ api, liveApi }: OrderScreenProps): ReactEl
   return (
     <>
       <OrderHeader
-        title={DIRECTION_LABELS[form.direction] ?? "Покупка"}
+        title={DIRECTION_LABELS[form.direction]}
         instrument={instrument}
         accounts={accounts}
         accountId={form.accountId}
@@ -236,7 +253,6 @@ export default function OrderScreen({ api, liveApi }: OrderScreenProps): ReactEl
             label={form.direction === "buy" ? "Купить не дороже" : "Продать не дешевле"}
             error={priceError ?? flow.fieldErrors.price ?? null}
             value={form.price}
-            editable
             onChange={(value) => flow.setField({ price: value })}
           />
         ) : null}
@@ -278,7 +294,7 @@ export default function OrderScreen({ api, liveApi }: OrderScreenProps): ReactEl
         />
       </OrderSheet>
 
-      <Sheet open={sheetOpen} onClose={closeSheet} label="Последствия заявки">
+      <Sheet open={sheetOpen} onClose={closeSheet} label={CARD_TITLE}>
         <HintCard
           check={checkForCard}
           blocked={blockedView}

@@ -20,7 +20,6 @@
 #   concentration_anomaly - концентрация выше порога
 #   dividend_anomaly - дивиденд в пределах окна как повод
 #   detect_anomalies - найти аномалии по данным проверки
-#   anomaly_records - записи аномалий для ответа контракта
 # END_MODULE_MAP
 """Аномалии заявки: отклонения от собственной нормы инструмента.
 
@@ -34,7 +33,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from math import sqrt
 from statistics import median
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any, Iterable, Sequence
 
 from app.checks.thresholds import Thresholds
 from app.market.snapshot import Candle, OrderBookView
@@ -316,8 +315,3 @@ def detect_anomalies(
         concentration_anomaly(share_before, share_after, sector_after, thresholds),
     )
     return tuple(anomaly for anomaly in candidates if anomaly is not None)
-
-
-def anomaly_records(anomalies: Iterable[Anomaly]) -> list[Mapping[str, Any]]:
-    """Записи для ответа контракта: тот же порядок, что у детектора."""
-    return [anomaly.to_payload() for anomaly in anomalies]

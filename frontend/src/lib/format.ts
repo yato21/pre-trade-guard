@@ -36,6 +36,28 @@ export function formatSnapshot(snapshotAt: string): string {
 }
 
 /**
+ * Дата события из календаря: «08.12.2026». Разбирается по частям, а не через
+ * `Date`: часовой пояс не должен сдвигать день. Нет значения — прочерк,
+ * неполная дата остаётся как пришла.
+ */
+export function formatDate(value?: string | null): string {
+  if (!value) {
+    return "—";
+  }
+  const [year, month, day] = value.split("-");
+  return year && month && day ? `${day}.${month}.${year}` : value;
+}
+
+/** Время факта расследования: «12:50»; неразбираемая дата — пустая строка. */
+export function formatTime(at: string): string {
+  const date = new Date(at);
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+  return date.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+}
+
+/**
  * Русское склонение по числу: 1 лот, 2 лота, 5 лотов, 11 лотов, 21 лот.
  * Одна формула на проект — лоты, дни и любые счётные подписи (иначе получалось «через 2 дней»).
  */
@@ -86,11 +108,10 @@ export function bps(value: number): string {
 }
 
 /**
- * Валюта в шапке карточки: «₽» или код как он пришёл. Рядом живёт `currencySign`,
- * который для неизвестной валюты переводит код в верхний регистр: две функции
- * оставлены намеренно, потому что их поведение на не-рублёвой валюте разное, а
- * менять разметку карточки в этом изменении нельзя. Свести их — когда появится
- * первая не-рублёвая бумага.
+ * Валюта в карточке: «₽» или код как он пришёл. Секции карточки не трогают вид
+ * кода, поэтому `currencyUnit` оставляет его как есть. Для цены заявки и суммы
+ * дивиденда есть `currencySign`: там код приводится к верхнему регистру, чтобы
+ * «USD» не читался как строчное слово.
  */
 export function currencyUnit(currency: string): string {
   return currency.toLowerCase() === "rub" ? "₽" : currency;
@@ -112,6 +133,11 @@ export function formatCoverage(coverage: number): string {
  */
 export function formatCoverageShort(coverage: number): string {
   return `${PERCENT_INT.format(Math.floor(coverage * 100))} %`;
+}
+
+/** Отклонение цены от середины: «+0.42%» — знак плюса у неотрицательного числа. */
+export function formatSignedPercent(value: number): string {
+  return `${value >= 0 ? "+" : ""}${value.toFixed(2)}%`;
 }
 
 /** Проценты, которые уже пришли в процентах: 18.4 → «18,4 %». */

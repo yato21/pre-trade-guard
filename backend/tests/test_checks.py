@@ -81,7 +81,6 @@ def test_eligibility_cases() -> None:
         bestprice_orders=True,
         api_trade_available=True,
         sources=SOURCE,
-        thresholds=THRESHOLDS,
     )
     unavailable = eligibility_flag(
         status="SECURITY_TRADING_STATUS_NORMAL_TRADING",
@@ -91,7 +90,6 @@ def test_eligibility_cases() -> None:
         bestprice_orders=True,
         api_trade_available=True,
         sources=SOURCE,
-        thresholds=THRESHOLDS,
     )
     no_status = eligibility_flag(
         status=None,
@@ -101,7 +99,6 @@ def test_eligibility_cases() -> None:
         bestprice_orders=None,
         api_trade_available=True,
         sources=SOURCE,
-        thresholds=THRESHOLDS,
     )
 
     assert ok.severity == "ok"
@@ -132,7 +129,6 @@ def test_all_five_flags_are_ordered_and_have_numbers() -> None:
                 bestprice_orders=True,
                 api_trade_available=True,
                 sources=SOURCE,
-                thresholds=THRESHOLDS,
             ),
             costs_flag(Decimal("0.45"), Decimal("4.67"), None, SOURCE, THRESHOLDS),
             margin_flag(Decimal("3.42"), Decimal("4120"), SOURCE, THRESHOLDS),
@@ -163,7 +159,6 @@ def test_messages_avoid_evaluative_wording() -> None:
             bestprice_orders=True,
             api_trade_available=False,
             sources=SOURCE,
-            thresholds=THRESHOLDS,
         ),
     ]
 
@@ -181,7 +176,6 @@ def test_build_flags_rejects_incomplete_set() -> None:
 def test_concentration_over_full_portfolio_is_worded_as_multiple() -> None:
     """Заявка больше портфеля: говорим «во сколько раз», а не «721 процент»."""
     from app.checks.flags import concentration_flag
-    from app.checks.thresholds import Thresholds
 
     flag = concentration_flag(
         share_after=Decimal("720.74"),
@@ -199,7 +193,6 @@ def test_concentration_over_full_portfolio_is_worded_as_multiple() -> None:
 def test_concentration_within_portfolio_keeps_percent_wording() -> None:
     """Обычный случай остаётся в процентах, но с указанием базы расчёта."""
     from app.checks.flags import concentration_flag
-    from app.checks.thresholds import Thresholds
 
     flag = concentration_flag(
         share_after=Decimal("39.63"),
@@ -214,14 +207,12 @@ def test_concentration_within_portfolio_keeps_percent_wording() -> None:
 def test_dealer_normal_trading_is_normal() -> None:
     """Дилерский нормальный статус — это нормальные торги: песочница отдаёт его и по ликвидным бумагам."""
     from app.checks.flags import eligibility_flag
-    from app.checks.thresholds import Thresholds
 
     for status in ("SECURITY_TRADING_STATUS_NORMAL_TRADING", "SECURITY_TRADING_STATUS_DEALER_NORMAL_TRADING"):
         flag = eligibility_flag(
             status=status, order_type="limit", limit_orders=True, market_orders=True,
             bestprice_orders=True, api_trade_available=True,
             sources=({"tool": "invest_get_trading_statuses", "at": "2026-11-28T16:00:00Z"},),
-            thresholds=Thresholds(),
         )
         assert flag.severity == "ok", f"{status} должен считаться нормальным"
         assert "не позволяет торговать" not in flag.message
@@ -230,13 +221,11 @@ def test_dealer_normal_trading_is_normal() -> None:
 def test_unavailable_status_warns() -> None:
     """Иной статус остаётся предупреждением: гадать о доступности торгов нельзя."""
     from app.checks.flags import eligibility_flag
-    from app.checks.thresholds import Thresholds
 
     flag = eligibility_flag(
         status="SECURITY_TRADING_STATUS_NOT_AVAILABLE_FOR_TRADING", order_type="limit",
         limit_orders=False, market_orders=False, bestprice_orders=False, api_trade_available=True,
         sources=({"tool": "invest_get_trading_statuses", "at": "2026-11-28T16:00:00Z"},),
-        thresholds=Thresholds(),
     )
 
     assert flag.severity == "warning"
@@ -260,7 +249,6 @@ def test_percent_word_matches_russian_rules() -> None:
 def test_concentration_threshold_wording_is_correct() -> None:
     """Порог 25 читается как «25 процентов», а не «25 процента»."""
     from app.checks.flags import concentration_flag
-    from app.checks.thresholds import Thresholds
 
     flag = concentration_flag(
         share_after=Decimal("39.63"), sector_after=None,
@@ -274,13 +262,11 @@ def test_concentration_threshold_wording_is_correct() -> None:
 def test_unknown_trading_status_is_not_a_prohibition() -> None:
     """Отказ инструмента статуса — это «не проверено», а не запрет торговли."""
     from app.checks.flags import eligibility_flag
-    from app.checks.thresholds import Thresholds
 
     flag = eligibility_flag(
         status=None, order_type="limit", limit_orders=None, market_orders=None,
         bestprice_orders=None, api_trade_available=True,
         sources=({"tool": "invest_get_trading_statuses", "at": "2026-11-28T16:00:00Z"},),
-        thresholds=Thresholds(),
     )
 
     assert flag.severity == "info", "неизвестность не предупреждение"
@@ -293,13 +279,11 @@ def test_unknown_trading_status_is_not_a_prohibition() -> None:
 def test_explicit_prohibition_still_warns() -> None:
     """Явный запрет брокера остаётся предупреждением с нулевыми значениями."""
     from app.checks.flags import eligibility_flag
-    from app.checks.thresholds import Thresholds
 
     flag = eligibility_flag(
         status="SECURITY_TRADING_STATUS_NOT_AVAILABLE_FOR_TRADING", order_type="limit",
         limit_orders=False, market_orders=False, bestprice_orders=False, api_trade_available=True,
         sources=({"tool": "invest_get_trading_statuses", "at": "2026-11-28T16:00:00Z"},),
-        thresholds=Thresholds(),
     )
 
     assert flag.severity == "warning"

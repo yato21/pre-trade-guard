@@ -316,7 +316,7 @@ async def load_instrument_static(
     for tool in (primary, fallback):
         view = BOND_VIEW if tool == "invest_get_bond" else SHARE_VIEW
         try:
-            raw = await _call(client, tool, {**identity, **view}, sources)
+            raw = await call_with_source(client, tool, {**identity, **view}, sources)
         except MCPError as error:
             # Отказ провайдера не равен «бумаги нет»: ошибку запоминаем и поднимем, если и второй
             # инструмент не ответил. Иначе недоступность MCP выглядела бы как отсутствие инструмента.
@@ -373,10 +373,6 @@ class TradingStatus:
     market_orders: bool | None
     bestprice_orders: bool | None
 
-    @property
-    def normal(self) -> bool:
-        return self.status == "SECURITY_TRADING_STATUS_NORMAL_TRADING"
-
 
 # START_CONTRACT: parse_trading_status
 #   PURPOSE: Разобрать торговый статус и доступность типов заявок; отсутствие полей допустимо.
@@ -406,7 +402,6 @@ class MarketSnapshot:
     instrument: InstrumentStatic
     book: OrderBookView
     candles_1m: tuple[Candle, ...]
-    candles_daily: tuple[Candle, ...]
     daily: DailyStats | None
     trading: TradingStatus
     warnings: tuple[str, ...] = field(default_factory=tuple)
@@ -450,7 +445,7 @@ async def build_snapshot(
         warnings.append("Инструмент недоступен для торговли через API (apiTradeAvailableFlag=false).")
 
     instrument_id = instrument.instrument_uid if instrument_uid is None else instrument_uid
-    book_raw = await _call(
+    book_raw = await call_with_source(
         client,
         "invest_get_orderbook",
         {"instrumentId": instrument_id, "depth": depth},
@@ -459,7 +454,7 @@ async def build_snapshot(
     book = normalize_orderbook(book_raw, depth=depth, price_currency=instrument.price_currency)
 
     try:
-        candles_1m_raw = await _call(
+        candles_1m_raw = await call_with_source(
             client,
             "invest_get_candles",
             {"instrumentId": instrument_id, "interval": "CANDLE_INTERVAL_1_MIN", "to": _now_iso(), "limit": 1500},
@@ -470,7 +465,7 @@ async def build_snapshot(
         candles_1m = ()
         warnings.append("Нет минутных свечей: вероятность исполнения не построена.")
     try:
-        candles_daily_raw = await _call(
+        candles_daily_raw = await call_with_source(
             client,
             "invest_get_candles",
             {"instrumentId": instrument_id, "interval": "CANDLE_INTERVAL_DAY", "to": _now_iso(), "limit": 60},
@@ -484,7 +479,7 @@ async def build_snapshot(
         warnings.append("Нет дневных свечей: проскальзывание остатка не оценено.")
 
     try:
-        status_raw = await _call(client, "invest_get_trading_statuses", {"instrumentId": [instrument_id]}, sources)
+        status_raw = await call_with_source(client, "invest_get_trading_statuses", {"instrumentId": [instrument_id]}, sources)
         trading = parse_trading_status(status_raw)
     except MCPError as error:
         warnings.append(f"Торговый статус недоступен: {error}. Заявка не блокируется.")
@@ -494,18 +489,8 @@ async def build_snapshot(
         instrument=instrument,
         book=book,
         candles_1m=candles_1m,
-        candles_daily=candles_daily,
         daily=daily,
         trading=trading,
         warnings=tuple(warnings),
         sources=tuple(sources),
     )
-
-
-async def _call(
-    client: MCPClient,
-    tool: str,
-    arguments: dict[str, Any],
-    sources: list[Mapping[str, Any]],
-) -> dict[str, Any]:
-    return await call_with_source(client, tool, arguments, sources)

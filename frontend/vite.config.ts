@@ -20,11 +20,8 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      // Версия в пути — основной адрес; прежние пути оставлены, пока они устаревшие, а не удалённые.
+      // Клиент ходит только через /v1; прежние адреса ему больше не нужны.
       "/v1": backend,
-      "/check": backend,
-      "/orders": backend,
-      "/accounts": backend,
     },
   },
   test: {

@@ -25,7 +25,6 @@
 #   DEFAULT_ANOMALY_PRICE_MOVE_SIGMA - порог движения цены в сигмах
 #   DEFAULT_ANOMALY_EVENT_WINDOW_DAYS - окно близкого события для аномалии
 #   DEFAULT_ANOMALY_DIVIDEND_WINDOW_DAYS - окно повода по дивиденду
-#   PERCENT - множитель процентов
 # END_MODULE_MAP
 """Пороги проверок.
 
@@ -59,7 +58,6 @@ DEFAULT_ANOMALY_SPREAD_SKEW_FACTOR = Decimal("2")
 DEFAULT_ANOMALY_PRICE_MOVE_SIGMA = Decimal("1.5")
 DEFAULT_ANOMALY_EVENT_WINDOW_DAYS = 7
 DEFAULT_ANOMALY_DIVIDEND_WINDOW_DAYS = 14
-PERCENT = Decimal(100)
 
 
 # START_CONTRACT: Thresholds

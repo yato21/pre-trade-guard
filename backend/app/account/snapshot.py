@@ -9,15 +9,17 @@
 #
 # START_MODULE_MAP
 #   Position - позиция портфеля с Decimal-количеством и текущей ценой
+#   ZERO - нулевая денежная величина для сравнений
+#   QUALIFIED_CATEGORIES - категории риска клиента, которые проходят квалификацию
 #   Portfolio - счёт и позиции
 #   parse_portfolio - портфель MCP в Decimal
-#   MarginMetrics - ликвидный портфель, начальная и минимальная маржа, достаточность, недостача
+#   MarginMetrics - ликвидный портфель и начальная маржа
 #   parse_margin - метрики маржи
 #   RiskRate - ставка long и short для категории риска
 #   parse_risk_rates - список ставок из ответа MCP
 #   select_risk_rate - ставка по riskLevelCode клиента либо наибольшая long с estimated
-#   OrderPrice - комиссия и НКД из invest_get_order_price
-#   parse_order_price - комиссия и НКД
+#   OrderPrice - комиссия из invest_get_order_price
+#   parse_order_price - комиссия из invest_get_order_price
 #   parse_sector - сектор из invest_get_asset и invest_get_brand
 #   DividendEvent - дивиденд с датой выплаты
 #   parse_dividends - дивиденды целиком: даты, сумма, доходность, регулярность
@@ -25,9 +27,14 @@
 #   parse_bond_events - события облигации, пустой список допустим
 #   Profile - квалификационный статус и допустимые классы инструментов
 #   parse_profile - профиль пользователя
+#   SECTOR_CALLS_PER_POSITION - справочные вызовы сектора на одну позицию
+#   MONEY_TICKER_PREFIX - префикс тикера денежной позиции
+#   MONEY_CLASS_CODES - режимы торгов денежных позиций
 #   AccountSnapshot - полный счётный снимок
 #   build_account_snapshot - собрать снимок из MCP
 #   days_until - ближайшее событие в пределах горизонта в днях
+#   nearest_dividend - ближайший будущий дивиденд
+#   days_before - сколько дней осталось до даты
 #   AccountError - счётные данные непригодны
 # END_MODULE_MAP
 """Счётный снимок.
@@ -89,8 +96,7 @@ class Position:
 
 # START_CONTRACT: Portfolio
 #   PURPOSE: Держать счёт и позиции вместе с итогами по классам активов.
-#   INPUTS: { account_id: str, positions: tuple[Position, ...], total_shares: Decimal,
-#             total_bonds: Decimal, total_currencies: Decimal }
+#   INPUTS: { account_id: str, positions: tuple[Position, ...] }
 #   OUTPUTS: { Portfolio - портфель }
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: Portfolio
@@ -98,9 +104,6 @@ class Position:
 class Portfolio:
     account_id: str
     positions: tuple[Position, ...]
-    total_shares: Decimal
-    total_bonds: Decimal
-    total_currencies: Decimal
 
     def position_for(self, instrument_uid: str) -> Position | None:
         for position in self.positions:
@@ -151,16 +154,12 @@ def parse_portfolio(payload: Mapping[str, Any], account_id: str | None = None) -
     return Portfolio(
         account_id=resolved_account,
         positions=tuple(positions),
-        total_shares=parse_quotation(payload.get("totalAmountShares", 0)),
-        total_bonds=parse_quotation(payload.get("totalAmountBonds", 0)),
-        total_currencies=parse_quotation(payload.get("totalAmountCurrencies", 0)),
     )
 
 
 # START_CONTRACT: MarginMetrics
 #   PURPOSE: Хранить метрики маржи, по которым считается флаг margin.
-#   INPUTS: { liquid_portfolio: Decimal, starting_margin: Decimal, minimal_margin: Decimal,
-#             sufficiency_level: Decimal, missing_funds: Decimal }
+#   INPUTS: { liquid_portfolio: Decimal, starting_margin: Decimal }
 #   OUTPUTS: { MarginMetrics - метрики }
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: MarginMetrics
@@ -168,13 +167,6 @@ def parse_portfolio(payload: Mapping[str, Any], account_id: str | None = None) -
 class MarginMetrics:
     liquid_portfolio: Decimal
     starting_margin: Decimal
-    minimal_margin: Decimal
-    sufficiency_level: Decimal
-    missing_funds: Decimal
-
-    @property
-    def needs_margin(self) -> bool:
-        return self.starting_margin > ZERO
 
     def sufficiency_after(self, delta_margin: Decimal) -> Decimal | None:
         total = self.starting_margin + delta_margin
@@ -195,9 +187,6 @@ def parse_margin(payload: Mapping[str, Any]) -> MarginMetrics:
     return MarginMetrics(
         liquid_portfolio=parse_quotation(payload.get("liquidPortfolio", 0)),
         starting_margin=parse_quotation(payload.get("startingMargin", 0)),
-        minimal_margin=parse_quotation(payload.get("minimalMargin", 0)),
-        sufficiency_level=parse_quotation(payload.get("fundsSufficiencyLevel", 0)),
-        missing_funds=parse_quotation(payload.get("amountOfMissingFunds", 0)),
     )
 
 
@@ -206,7 +195,6 @@ class RiskRate:
     risk_level_code: str
     long_rate: Decimal
     short_rate: Decimal
-    max_lots: int | None = None
 
 
 # START_CONTRACT: parse_risk_rates
@@ -236,13 +224,11 @@ def parse_risk_rates(payload: Mapping[str, Any]) -> tuple[RiskRate, ...]:
     for raw in raw_rates:
         long_rate = parse_quotation(raw.get("longRiskRate", raw.get("long", 0)))
         short_rate = parse_quotation(raw.get("shortRiskRate", raw.get("short", 0)))
-        max_lots = raw.get("maxLots")
         rates.append(
             RiskRate(
                 risk_level_code=str(raw.get("riskLevelCode") or ""),
                 long_rate=long_rate,
                 short_rate=short_rate,
-                max_lots=int(max_lots) if max_lots is not None else None,
             )
         )
     return tuple(rates)
@@ -268,7 +254,6 @@ def select_risk_rate(rates: Sequence[RiskRate], risk_level_code: str) -> tuple[R
 @dataclass(frozen=True)
 class OrderPrice:
     commission: Decimal
-    aci: Decimal | None = None
 
 
 # START_CONTRACT: parse_order_price
@@ -286,9 +271,7 @@ def parse_order_price(payload: Mapping[str, Any]) -> OrderPrice:
         or payload.get("executionCommission")
         or 0
     )
-    aci_raw = payload.get("aci") or payload.get("accruedInterest")
-    aci = parse_quotation(aci_raw) if aci_raw not in (None, "") else None
-    return OrderPrice(commission=parse_quotation(commission_raw), aci=aci)
+    return OrderPrice(commission=parse_quotation(commission_raw))
 
 
 # START_CONTRACT: parse_sector
@@ -713,31 +696,6 @@ def days_until(events: Iterable[date | None], today: date, horizon_days: int = 5
         if 0 <= delta <= horizon_days and (nearest is None or delta < nearest):
             nearest = delta
     return nearest
-
-
-__all__ = [
-    "AccountSnapshot",
-    "AccountError",
-    "BondEvent",
-    "DividendEvent",
-    "MarginMetrics",
-    "OrderPrice",
-    "Portfolio",
-    "Position",
-    "Profile",
-    "RiskRate",
-    "build_account_snapshot",
-    "days_until",
-    "parse_bond_events",
-    "parse_dividends",
-    "parse_margin",
-    "parse_order_price",
-    "parse_portfolio",
-    "parse_profile",
-    "parse_risk_rates",
-    "parse_sector",
-    "select_risk_rate",
-]
 
 
 # START_CONTRACT: nearest_dividend

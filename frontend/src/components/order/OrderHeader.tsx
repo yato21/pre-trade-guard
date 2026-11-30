@@ -2,12 +2,13 @@ import { type ReactElement } from "react";
 
 import { type Account, type InstrumentCard } from "@/api/types";
 import { brandColors } from "@/lib/brand";
-import { price } from "@/lib/format";
+import { HEADER_LABELS } from "@/lib/labels";
+import { currencySign, price } from "@/lib/format";
 import { type InstrumentView } from "@/components/order/instrument";
 import Dropdown from "@/components/ui/Dropdown";
 import InstrumentPicker from "./InstrumentPicker";
 
-export interface OrderHeaderProps {
+interface OrderHeaderProps {
   title: string;
   instrument: InstrumentView;
   accounts: Account[];
@@ -50,7 +51,7 @@ export default function OrderHeader({
         <button
           type="button"
           onClick={onBack}
-          aria-label="Назад"
+          aria-label={HEADER_LABELS.back}
           className="rounded-chip px-1.5 py-1 text-glyph leading-none"
         >
           ‹
@@ -62,7 +63,7 @@ export default function OrderHeader({
         <div className="min-w-0">
           <InstrumentPicker value={instrument} onSelect={onSelectInstrument} />
           <div className="mt-1 whitespace-nowrap font-numbers text-price-sm font-bold tabular-nums tracking-tight xs:text-price">
-            {instrument.price ? `${price(instrument.price)} ₽` : "—"}
+            {instrument.price ? `${price(instrument.price)} ${currencySign(instrument.currency)}` : "—"}
           </div>
         </div>
 
@@ -80,7 +81,7 @@ export default function OrderHeader({
                 strokeLinecap="round"
               />
             </svg>
-            Стакан
+            {HEADER_LABELS.book}
           </button>
           <button
             type="button"
@@ -91,7 +92,7 @@ export default function OrderHeader({
               className={`size-2 rounded-full ${attention ? "bg-warning" : "bg-transparent"}`}
               aria-hidden="true"
             />
-            Проверка
+            {HEADER_LABELS.check}
           </button>
         </div>
       </div>
@@ -101,8 +102,8 @@ export default function OrderHeader({
         value={accountId}
         options={accounts.map((account) => ({ value: account.id, label: account.name }))}
         onChange={onAccountChange}
-        label="Счёт"
-        placeholder="Счёт не загружен"
+        label={HEADER_LABELS.account}
+        placeholder={HEADER_LABELS.accountEmpty}
         disabled={accounts.length === 0}
         className="z-20 mt-4.5 w-full"
         triggerClassName="flex w-full items-center gap-2 rounded-inner bg-veil px-3.5 py-3 text-left text-body text-white outline-none hover:bg-veil-hover focus-visible:ring-2 focus-visible:ring-veil-ring disabled:hover:bg-veil"

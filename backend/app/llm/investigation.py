@@ -12,7 +12,6 @@
 #   InvestigationResult - объяснение, признак деградации, причина, доказательства и метрики
 #   ToolExecutor - тип исполнителя инструмента
 #   MAX_INVESTIGATION_TOOL_CALLS - предел вызовов инструментов за расследование
-#   MAX_INVESTIGATION_MODEL_CALLS - предел обращений к модели: сбор и письмо
 #   INVESTIGATION_TIMEOUT_SECONDS - общий таймаут расследования
 #   EVIDENCE_CONTENT_LIMIT - предел символов содержимого одного доказательства
 #   INVESTIGATION_PROMPT - системная инструкция фазы сбора доказательств
@@ -65,7 +64,6 @@ from app.llm.orchestrator import (
 log = structlog.get_logger("llm.investigation")
 
 MAX_INVESTIGATION_TOOL_CALLS = 4
-MAX_INVESTIGATION_MODEL_CALLS = 2
 INVESTIGATION_TIMEOUT_SECONDS = 10.0
 EVIDENCE_CONTENT_LIMIT = 4000
 
@@ -130,12 +128,10 @@ class InvestigationResult:
     degraded: bool
     evidence: tuple[ToolEvidence, ...] = ()
     sources: tuple[Mapping[str, Any], ...] = ()
-    model_calls: int = 0
     ttft_ms: float | None = None
     elapsed_ms: float = 0.0
     reason: str | None = None
     invented_numbers: list[str] = field(default_factory=list)
-    unknown_tickers: list[str] = field(default_factory=list)
 
 
 def _now() -> str:
@@ -261,8 +257,8 @@ def _evidence_message(evidence: Iterable[ToolEvidence]) -> str:
 #   INPUTS: { llm: клиент с complete(), call_tool: исполнитель, payload: ответ расчёта,
 #             anomalies: список аномалий, available_tools: Sequence[str] | None,
 #             account_id: str | None - счёт заявки для инструментов счёта }
-#   OUTPUTS: { tuple[list[ToolEvidence], list[dict], int, float | None] - пакет, источники,
-#             число обращений к модели и время до первого токена }
+#   OUTPUTS: { tuple[list[ToolEvidence], list[dict], float | None] - пакет, источники,
+#             время до первого токена }
 #   SIDE_EFFECTS: [вызовы модели и инструментов]
 # END_CONTRACT: collect_evidence
 async def collect_evidence(
@@ -282,7 +278,6 @@ async def collect_evidence(
         {"role": "system", "content": INVESTIGATION_PROMPT},
         {"role": "user", "content": _analysis_message(payload, anomalies, account_id)},
     ]
-    model_calls = 0
     ttft_ms: float | None = None
 
     response = await llm.complete(
@@ -295,7 +290,6 @@ async def collect_evidence(
         },
         stream=True,
     )
-    model_calls += 1
     ttft_ms = response.ttft_ms
 
     attempts = 0
@@ -360,7 +354,7 @@ async def collect_evidence(
         messages.append({"role": "assistant", "tool_calls": [call]})
         messages.append({"role": "tool", "tool_call_id": call_id, "content": item.content})
 
-    return evidence, sources, model_calls, ttft_ms
+    return evidence, sources, ttft_ms
 
 
 # START_CONTRACT: write_explanation
@@ -451,7 +445,7 @@ async def run_investigation(
         return InvestigationResult(text="", degraded=False, reason=None, elapsed_ms=0.0)
 
     try:
-        evidence, sources, model_calls, ttft_ms = await collect_evidence(
+        evidence, sources, ttft_ms = await collect_evidence(
             llm, call_tool, payload, items, available_tools, account_id
         )
         if not evidence:
@@ -459,21 +453,19 @@ async def run_investigation(
                 text="",
                 degraded=True,
                 sources=tuple(sources),
-                model_calls=model_calls,
                 ttft_ms=ttft_ms,
                 elapsed_ms=(time.monotonic() - started) * 1000,
                 reason="no_evidence",
             )
 
         text, write_ttft = await write_explanation(llm, payload, items, evidence, account_id)
-        model_calls += 1
         total_ttft = write_ttft if write_ttft is not None else ttft_ms
         elapsed = (time.monotonic() - started) * 1000
 
         if not text:
             return InvestigationResult(
                 text=template_explanation(evidence), degraded=True, evidence=tuple(evidence), sources=tuple(sources),
-                model_calls=model_calls, ttft_ms=total_ttft, elapsed_ms=elapsed, reason="empty",
+                ttft_ms=total_ttft, elapsed_ms=elapsed, reason="empty",
             )
 
         allowed = (
@@ -495,10 +487,9 @@ async def run_investigation(
             )
             return InvestigationResult(
                 text=template_explanation(evidence), degraded=True, evidence=tuple(evidence), sources=tuple(sources),
-                model_calls=model_calls, ttft_ms=total_ttft, elapsed_ms=elapsed,
+                ttft_ms=total_ttft, elapsed_ms=elapsed,
                 reason="numbers" if invented else "tickers",
                 invented_numbers=invented,
-                unknown_tickers=unknown,
             )
 
         return InvestigationResult(
@@ -506,7 +497,6 @@ async def run_investigation(
             degraded=False,
             evidence=tuple(evidence),
             sources=tuple(sources),
-            model_calls=model_calls,
             ttft_ms=total_ttft,
             elapsed_ms=elapsed,
         )

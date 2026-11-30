@@ -1,8 +1,9 @@
 import { type ButtonHTMLAttributes } from "react";
 import "./ui.css";
 
-export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: "primary" | "secondary" | "ghost";
+interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  /** secondary и block — часть кита: экран заявки использует только primary. */
+  variant?: "primary" | "secondary";
   block?: boolean;
   small?: boolean;
 }

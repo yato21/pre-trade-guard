@@ -1,10 +1,8 @@
 import { type ReactElement, useId } from "react";
 
-export interface PriceFieldProps {
+interface PriceFieldProps {
   label: string;
   value: string;
-  editable: boolean;
-  hint?: string | null;
   /** Текст ошибки: показывается под полем и связывается с ним. */
   error?: string | null;
   onChange: (value: string) => void;
@@ -14,8 +12,6 @@ export interface PriceFieldProps {
 export default function PriceField({
   label,
   value,
-  editable,
-  hint = null,
   error = null,
   onChange,
 }: PriceFieldProps): ReactElement {
@@ -29,19 +25,15 @@ export default function PriceField({
         }`}
       >
         <span className="text-label text-text-2">{label}</span>
-        {editable ? (
-          <input
-            inputMode="decimal"
-            value={value}
-            onChange={(event) => onChange(event.target.value)}
-            className="w-full bg-transparent text-title text-text outline-none"
-            aria-label={label}
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? errorId : undefined}
-          />
-        ) : (
-          <span className="text-title text-text">{hint ?? "По рынку"}</span>
-        )}
+        <input
+          inputMode="decimal"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          className="w-full bg-transparent text-title text-text outline-none"
+          aria-label={label}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
+        />
       </label>
       {error ? (
         <p id={errorId} role="alert" className="mt-1 text-caption text-negative">

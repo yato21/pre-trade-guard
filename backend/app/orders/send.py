@@ -234,7 +234,7 @@ class OrderSender:
         canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
-    def _persist(self, key: str, response: OrderResponse) -> None:
+    def _persist(self) -> None:
         if self._store_path is None:
             return
         self._store_path.parent.mkdir(parents=True, exist_ok=True)
@@ -302,5 +302,5 @@ class OrderSender:
                 raise OrderRejected("Брокер отклонил заявку")
             self._results[request.idempotency_key] = response
             self._fingerprints[request.idempotency_key] = fingerprint
-            self._persist(request.idempotency_key, response)
+            self._persist()
             return response

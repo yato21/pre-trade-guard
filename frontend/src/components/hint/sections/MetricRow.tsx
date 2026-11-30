@@ -1,6 +1,6 @@
 import { type ReactElement } from "react";
 
-export interface MetricRowProps {
+interface MetricRowProps {
   label: string;
   value: string;
   unit?: string;

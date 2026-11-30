@@ -36,8 +36,6 @@
 #   JournalEventRequest - событие журнала от клиента
 #   JournalEventResponse - ответ на запись события журнала
 #   DividendFacts - дивидендный блок: проверено ли и что найдено
-#   ErrorDetail - тело ошибки с кодом
-#   ErrorEnvelope - конверт ошибки
 #   format_money - деньги в строку с округлением half-up на границе сериализации
 #   format_bps - базисные пункты в число с двумя знаками
 # END_MODULE_MAP
@@ -354,16 +352,6 @@ class CheckResponse(ContractModel):
         if len(set(ids)) != len(ids):
             raise ValueError("flags: идентификаторы флагов не должны повторяться")
         return self
-
-
-class ErrorDetail(ContractModel):
-    code: ErrorCode
-    message: str = Field(min_length=1)
-    details: dict[str, Any] | None = None
-
-
-class ErrorEnvelope(ContractModel):
-    error: ErrorDetail
 
 
 # START_CONTRACT: format_money

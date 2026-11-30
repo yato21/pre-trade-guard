@@ -14,7 +14,6 @@
 #   FORBIDDEN_ACTIONS - части имён, запрещённые в каталоге: действия с эффектами
 #   TOOL_CATALOG - курируемый список read-only инструментов
 #   catalog_declarations - объявления инструментов для модели
-#   catalog_names - имена инструментов каталога
 #   validate_call - проверить вызов по каталогу и вернуть нормализованные аргументы
 #   inject_context_arguments - подставить счёт в аргументы инструмента
 #   FULL_VIEW_TOOLS - инструменты, у которых просим полный вид ответа
@@ -102,10 +101,6 @@ def _instrument_with_id_type(description: str) -> dict[str, dict[str, Any]]:
     }
 
 
-def _instrument(description: str) -> dict[str, dict[str, Any]]:
-    return {"instrumentId": {"type": "string", "description": description}}
-
-
 TOOL_CATALOG: tuple[ToolSpec, ...] = (
     ToolSpec(
         name="invest_get_share",
@@ -137,7 +132,7 @@ TOOL_CATALOG: tuple[ToolSpec, ...] = (
     ToolSpec(
         name="invest_get_last_trades",
         description="Последние сделки: цена, объём, время. Показывает, торгуется ли бумага сейчас.",
-        properties=_instrument("Идентификатор бумаги"),
+        properties={"instrumentId": {"type": "string", "description": "Идентификатор бумаги"}},
         required=("instrumentId",),
     ),
     ToolSpec(
@@ -423,10 +418,6 @@ _assert_catalog_is_sane()
 def catalog_declarations() -> list[dict[str, Any]]:
     """Объявления инструментов для запроса к модели."""
     return [spec.declaration() for spec in TOOL_CATALOG]
-
-
-def catalog_names() -> tuple[str, ...]:
-    return tuple(spec.name for spec in TOOL_CATALOG)
 
 
 # START_CONTRACT: validate_call

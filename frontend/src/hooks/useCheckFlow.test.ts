@@ -104,7 +104,7 @@ describe("useCheckFlow", () => {
     expect(result.current.order?.orderId).toBe("ord-1");
   });
 
-  it("keeps the card and exposes a rejection code", async () => {
+  it("keeps the card when a send is rejected", async () => {
     const client = api({
       postOrder: vi.fn().mockRejectedValue(new ApiError("ORDER_REJECTED", "Брокер отклонил заявку.", 409)),
     });
@@ -115,21 +115,20 @@ describe("useCheckFlow", () => {
     await act(() => result.current.send());
 
     expect(result.current.status).toBe("error");
-    expect(result.current.error?.code).toBe("ORDER_REJECTED");
     expect(result.current.check).toBe(check);
   });
 
-  it("reports a network failure and allows retry", async () => {
+  it("reports a network failure and recovers on a new check", async () => {
     const failing = vi.fn().mockRejectedValue(new ApiError("NETWORK", "Сервер проверки недоступен.", 0));
     const client = api({ postCheck: failing });
     const { result } = renderHook(() => useCheckFlow(client, SELECTED));
     await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
 
     await act(() => result.current.runCheck());
-    expect(result.current.error?.code).toBe("NETWORK");
+    expect(result.current.status).toBe("error");
 
     failing.mockResolvedValue(check);
-    await act(() => result.current.retry());
+    await act(() => result.current.runCheck());
     expect(result.current.status).toBe("checked");
   });
 });
@@ -147,7 +146,8 @@ describe("useCheckFlow", () => {
     await act(() => result.current.send());
     expect(result.current.status).toBe("error");
 
-    await act(() => result.current.retry());
+    // Повтор упавшей отправки — то же действие экрана: ключ идемпотентности остаётся.
+    await act(() => result.current.send());
 
     expect(postOrder).toHaveBeenCalledTimes(2);
     const first = postOrder.mock.calls[0][0] as { idempotencyKey: string };
@@ -156,7 +156,7 @@ describe("useCheckFlow", () => {
     expect(result.current.status).toBe("sent");
   });
 
-  it("retries a failed check instead of sending a stale card", async () => {
+  it("after a failed check send does not send a stale card", async () => {
     const postCheck = vi
       .fn()
       .mockRejectedValueOnce(new ApiError("MCP_TIMEOUT", "Таймаут.", 504))
@@ -166,9 +166,13 @@ describe("useCheckFlow", () => {
     const { result } = renderHook(() => useCheckFlow(client, SELECTED));
     await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
     await act(() => result.current.runCheck());
-    await act(() => result.current.retry());
 
+    // Упавшая проверка не открывает отправку даже повторным нажатием.
+    await act(() => result.current.send());
     expect(postOrder).not.toHaveBeenCalled();
+    expect(result.current.status).toBe("error");
+
+    await act(() => result.current.runCheck());
     expect(postCheck).toHaveBeenCalledTimes(2);
     expect(result.current.status).toBe("checked");
   });
@@ -440,9 +444,11 @@ describe("useCheckFlow: сброс при смене бумаги", () => {
     await act(() => result.current.runCheck());
     expect(result.current.status).toBe("error");
 
-    // Повтор по-прежнему повторяет проверку, а не отправляет заявку.
-    await act(() => result.current.retry());
+    // Повторное нажатие отправки не отправляет: упала проверка, а не отправка.
+    await act(() => result.current.send());
     expect(client.postOrder).not.toHaveBeenCalled();
+    expect(result.current.status).toBe("error");
+    await act(() => result.current.runCheck());
     expect(result.current.status).toBe("checked");
     expect(result.current.check).toBe(check);
   });

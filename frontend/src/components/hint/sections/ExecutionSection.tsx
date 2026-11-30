@@ -1,24 +1,22 @@
-import { type ReactElement, useId } from "react";
+import { type ReactElement } from "react";
 
 import { type AsIsExecution } from "@/api/types";
 import { formatCoverage, formatNumber } from "@/lib/format";
+import { CARD_SECTIONS } from "@/lib/labels";
 import MetricRow from "./MetricRow";
+import Section from "./Section";
 
-export interface ExecutionSectionProps {
+interface ExecutionSectionProps {
   execution: AsIsExecution;
   priceUnit: string;
 }
 
 export default function ExecutionSection({ execution, priceUnit }: ExecutionSectionProps): ReactElement {
-  const titleId = useId();
   const noFill = execution.filledLots <= 0;
   const partial = !noFill && execution.coverage < 1;
 
   return (
-    <section className="check-card__section" aria-labelledby={titleId}>
-      <h3 className="check-card__section-title" id={titleId}>
-        Исполнение
-      </h3>
+    <Section title={CARD_SECTIONS.execution}>
       {noFill ? (
         <p className="check-card__execution-note" role="status">
           Сейчас не исполнится: в стакане нет уровней в пределах лимита. Заявка может остаться в очереди.
@@ -38,6 +36,6 @@ export default function ExecutionSection({ execution, priceUnit }: ExecutionSect
         <MetricRow label="Покрытие стакана" value={formatCoverage(execution.coverage)} />
         <MetricRow label="Заполнено, лотов" value={formatNumber(execution.filledLots)} />
       </dl>
-    </section>
+    </Section>
   );
 }

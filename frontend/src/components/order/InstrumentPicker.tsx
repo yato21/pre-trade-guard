@@ -6,9 +6,13 @@ import { brandColors, logoText } from "@/lib/brand";
 import {
   INSTRUMENT_KIND_LABELS,
   PICKER_EMPTY_HINT,
+  PICKER_LIST_LABEL,
   PICKER_LOADING,
   PICKER_PLACEHOLDER,
   PICKER_QUAL_MARK,
+  PICKER_QUERY_PLACEHOLDER,
+  PICKER_RETRY,
+  PICKER_SEARCH_LABEL,
   PICKER_TOO_OFTEN,
   PICKER_UNAVAILABLE,
   PICKER_WEEKEND_MARK,
@@ -17,7 +21,7 @@ import {
 } from "@/lib/labels";
 import { type InstrumentView } from "./instrument";
 
-export interface InstrumentPickerProps {
+interface InstrumentPickerProps {
   /** Текущая бумага экрана: имя и тикер для подписи. Пустые строки — бумага не выбрана. */
   value: InstrumentView;
   /** Карточка выбранной бумаги: из неё экран берёт лот, класс и имя. */
@@ -256,7 +260,7 @@ export default function InstrumentPicker({ value, onSelect }: InstrumentPickerPr
   const listVisible = failure === null && !loading && items.length > 0;
 
   return (
-    <div ref={rootRef} className="relative z-20">
+    <div ref={rootRef} className="relative z-20 flex min-h-7 items-center">
       <button
         ref={triggerRef}
         type="button"
@@ -292,7 +296,7 @@ export default function InstrumentPicker({ value, onSelect }: InstrumentPickerPr
           <input
             ref={inputRef}
             role="combobox"
-            aria-label="Поиск бумаги"
+            aria-label={PICKER_SEARCH_LABEL}
             aria-expanded={open}
             aria-controls={listVisible ? listId : undefined}
             aria-activedescendant={listVisible && items[active] ? `${listId}-${active}` : undefined}
@@ -301,7 +305,7 @@ export default function InstrumentPicker({ value, onSelect }: InstrumentPickerPr
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={onKeyDown}
-            placeholder="Тикер или название"
+            placeholder={PICKER_QUERY_PLACEHOLDER}
             className="h-field w-full rounded-field bg-field px-3 text-body text-text outline-none placeholder:text-text-3"
           />
 
@@ -313,7 +317,7 @@ export default function InstrumentPicker({ value, onSelect }: InstrumentPickerPr
                 onClick={retry}
                 className="mt-2 text-caption font-medium text-link hover:text-link-hover"
               >
-                Повторить
+                {PICKER_RETRY}
               </button>
             </div>
           ) : (
@@ -329,7 +333,7 @@ export default function InstrumentPicker({ value, onSelect }: InstrumentPickerPr
                 )}
               </div>
               {listVisible ? (
-                <ul id={listId} role="listbox" aria-label="Бумаги" className="mt-2 max-h-72 overflow-auto">
+                <ul id={listId} role="listbox" aria-label={PICKER_LIST_LABEL} className="mt-2 max-h-72 overflow-auto">
                   {items.map((item, index) => (
                     <li
                       key={item.instrumentUid}

@@ -1,11 +1,11 @@
 import { type ReactElement } from "react";
 
 import { type CheckResponse } from "@/api/types";
-import { formatLots, currencyUnit, formatNumber, formatSnapshot } from "@/lib/format";
-import { DIRECTION_LABELS, ORDER_TYPE_LABELS } from "@/lib/labels";
+import { formatLots, currencyUnit, formatNumber, formatSignedPercent, formatSnapshot } from "@/lib/format";
+import { CARD_TITLE, DIRECTION_LABELS, ORDER_TYPE_LABELS } from "@/lib/labels";
 import Badge from "@/components/ui/Badge";
 
-export interface HeaderProps {
+interface HeaderProps {
   check: CheckResponse;
   titleId: string;
   estimated: boolean;
@@ -23,7 +23,7 @@ export default function Header({ check, titleId, estimated }: HeaderProps): Reac
     <header className="check-card__header">
       <div className="check-card__identity">
         <h2 className="check-card__title" id={titleId}>
-          Последствия заявки
+          {CARD_TITLE}
         </h2>
         <p className="check-card__instrument">
           <span className="check-card__ticker">{check.instrument.ticker}</span>
@@ -44,7 +44,7 @@ export default function Header({ check, titleId, estimated }: HeaderProps): Reac
             <span>Предел</span>
             <span className="num">{formatNumber(price)} {unit}</span>
             {distance !== null ? (
-              <span>{distance >= 0 ? "+" : ""}{distance.toFixed(2)}% к середине</span>
+              <span>{formatSignedPercent(distance)} к середине</span>
             ) : null}
           </p>
         ) : null}

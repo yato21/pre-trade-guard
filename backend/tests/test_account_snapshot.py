@@ -140,8 +140,6 @@ def test_parse_portfolio_converts_to_decimal_and_skips_cash() -> None:
     assert position.quantity == Decimal("10")
     assert position.current_price == Decimal("300.1")
     assert position.value == Decimal("3001.0")
-    assert portfolio.total_shares == Decimal("3151.5")
-    assert portfolio.total_currencies == Decimal("5000")
 
 
 def test_parse_portfolio_requires_account() -> None:
@@ -154,10 +152,6 @@ def test_parse_margin_and_sufficiency_after_trade() -> None:
 
     assert margin.liquid_portfolio == Decimal("100000")
     assert margin.starting_margin == Decimal("25000")
-    assert margin.minimal_margin == Decimal("12000")
-    assert margin.sufficiency_level == Decimal("4")
-    assert margin.missing_funds == Decimal("0")
-    assert margin.needs_margin is True
     assert margin.sufficiency_after(Decimal("0")) == Decimal("4")
     assert margin.sufficiency_after(Decimal("-25000")) is None
 
@@ -169,7 +163,6 @@ def test_risk_rate_selected_by_client_category() -> None:
 
     assert selected is not None
     assert selected.long_rate == Decimal("0.35")
-    assert selected.max_lots == 50
     assert estimated is False
 
 
@@ -184,13 +177,11 @@ def test_empty_category_falls_back_to_worst_long_and_marks_estimate() -> None:
     assert select_risk_rate((), "1") == (None, True)
 
 
-def test_order_price_reads_commission_and_aci() -> None:
+def test_order_price_reads_commission() -> None:
+    """Комиссия из invest_get_order_price переводится в Decimal."""
     share = parse_order_price({"commission": q("0", 450_000_000)})
-    bond = parse_order_price({"commission": q("0", 450_000_000), "aci": q("12", 500_000_000)})
 
     assert share.commission == Decimal("0.45")
-    assert share.aci is None
-    assert bond.aci == Decimal("12.5")
 
 
 def test_sector_from_brand_then_asset_and_none() -> None:

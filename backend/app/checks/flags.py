@@ -19,7 +19,6 @@
 #   NORMAL_STATUSES - торговые статусы нормальных торгов
 #   percent_word - форма слова «процент» для значения
 #   ORDER_TYPE_NAMES - русские названия типов заявок для текста
-#   BPS - множитель базисных пунктов
 # END_MODULE_MAP
 """Пять флагов.
 
@@ -45,7 +44,6 @@ NORMAL_STATUSES = frozenset({
     "SECURITY_TRADING_STATUS_DEALER_NORMAL_TRADING",
 })
 ORDER_TYPE_NAMES = {"limit": "лимитная", "market": "рыночная", "bestprice": "по лучшей цене"}
-BPS = Decimal(10000)
 
 
 @dataclass(frozen=True)
@@ -315,7 +313,7 @@ def costs_flag(
 # START_CONTRACT: eligibility_flag
 #   PURPOSE: Оценить торговый статус, доступность типа заявки и доступность инструмента через API.
 #   INPUTS: { status: str | None, order_type: str, limit_orders: bool | None, market_orders: bool | None,
-#             bestprice_orders: bool | None, api_trade_available: bool, sources, thresholds }
+#             bestprice_orders: bool | None, api_trade_available: bool, sources }
 #   OUTPUTS: { FlagData - флаг eligibility }
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: eligibility_flag
@@ -328,7 +326,6 @@ def eligibility_flag(
     bestprice_orders: bool | None,
     api_trade_available: bool,
     sources: Sequence[Mapping[str, Any]],
-    thresholds: Thresholds,
 ) -> FlagData:
     available_by_type = {
         "limit": limit_orders,

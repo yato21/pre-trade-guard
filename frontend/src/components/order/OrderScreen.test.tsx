@@ -279,11 +279,9 @@ describe("экран заявки: состояния подсказки", () =>
     await waitFor(() => expect(api.listAccounts).toHaveBeenCalled());
 
     expect(screen.queryByLabelText("Купить не дороже")).toBeNull();
-    expect(screen.queryByText("По рынку")).toBeNull();
 
     await chooseOrderType("Лучшая цена");
     expect(screen.queryByLabelText("Купить не дороже")).toBeNull();
-    expect(screen.queryByText("По рынку")).toBeNull();
   });
 });
 
@@ -571,5 +569,15 @@ describe("экран заявки: сумма заявки", () => {
     const pill = await screen.findByTestId("notional-pill", {}, { timeout: 3000 });
     expect(pill).toHaveTextContent(/87 625 ₽/);
     expect(pill).toHaveTextContent(/за 100 лотов/);
+  });
+});
+
+describe("экран заявки: единица количества", () => {
+  it("единица «лот» — отдельный блок 60×56, а не часть поля", () => {
+    setup(vi.fn());
+
+    const unit = screen.getByTestId("quantity-unit");
+    expect(unit).toHaveTextContent("лот");
+    expect(unit).toHaveClass("h-field", "w-unit", "rounded-field");
   });
 });

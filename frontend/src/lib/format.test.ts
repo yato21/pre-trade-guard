@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import {
   bps,
+  formatDate,
   formatDaysUntil,
+  formatSignedPercent,
+  formatTime,
   pluralRu,
   currencySign,
   currencyUnit,
@@ -112,5 +115,32 @@ describe("склонение по числу (pluralRu)", () => {
     expect(formatDaysUntil(5)).toBe(" (через 5 дней)");
     expect(formatDaysUntil(11)).toBe(" (через 11 дней)");
     expect(formatDaysUntil(null)).toBe("");
+  });
+});
+
+describe("дата, время и знак отклонения", () => {
+  it("дата события — «день.месяц.год», а не ISO", () => {
+    expect(formatDate("2026-12-08")).toBe("08.12.2026");
+    expect(formatDate("2026-01-02")).toBe("02.01.2026");
+  });
+
+  it("пустой даты нет — прочерк, неполная остаётся как пришла", () => {
+    expect(formatDate(null)).toBe("—");
+    expect(formatDate(undefined)).toBe("—");
+    expect(formatDate("")).toBe("—");
+    expect(formatDate("2026-12")).toBe("2026-12");
+  });
+
+  it("время факта — часы и минуты, неразбираемая дата — пустая строка", () => {
+    expect(formatTime("2026-11-17T12:50:00")).toBe("12:50");
+    expect(formatTime("2026-11-17T09:05:00")).toBe("09:05");
+    expect(formatTime("не дата")).toBe("");
+  });
+
+  it("отклонение от середины — знак и два знака после точки", () => {
+    expect(formatSignedPercent(0.4213)).toBe("+0.42%");
+    expect(formatSignedPercent(-1.2)).toBe("-1.20%");
+    expect(formatSignedPercent(0)).toBe("+0.00%");
+    expect(formatSignedPercent(-0.004)).toBe("-0.00%");
   });
 });

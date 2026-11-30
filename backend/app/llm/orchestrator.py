@@ -19,7 +19,6 @@
 #   STYLE_EXAMPLE - пример стиля, а не шаблон ответа
 #   BPS - базисный пункт как отношение для перевода издержек в рубли
 #   derived_numbers - человеческие числа от кода: разница цен, сумма заявки, издержки, комиссия, проскальзывание
-#   tools_enabled - инструменты в нарративе opt-in
 #   NUMBER_PATTERN - шаблон числа в тексте для сверки с расчётом
 #   META_KEYS - метаполя ответа, чьи цифры не считаются числами расчёта (включая имена инструментов)
 #   MODEL_PAYLOAD_DROP - служебные поля ответа, которые модели не нужны
@@ -327,26 +326,6 @@ def derived_numbers(payload: Mapping[str, Any]) -> dict[str, Any]:
     return derived
 
 
-# START_CONTRACT: tools_enabled
-#   PURPOSE: Инструменты в нарративе — opt-in: без явного списка они не передаются модели.
-#   INPUTS: { available_tools: Sequence[str] | None - имена разрешённых инструментов }
-#   OUTPUTS: { bool - переданы ли инструменты }
-#   SIDE_EFFECTS: [none]
-# END_CONTRACT: tools_enabled
-def tools_enabled(available_tools: Sequence[str] | None) -> bool:
-    return bool(available_tools)
-
-
-def _order_message(payload: Mapping[str, Any]) -> dict[str, Any]:
-    return {
-        "role": "user",
-        "content": (
-            "Данные расчёта (единственный источник чисел), JSON:\n"
-            + json.dumps(payload, ensure_ascii=False, default=str)
-        ),
-    }
-
-
 # START_CONTRACT: run_narrative
 #   PURPOSE: Собрать текст карточки: план вызовов, исполнение выбранных инструментов, текст и проверка.
 #   INPUTS: { llm: клиент с complete(), call_tool: исполнитель инструмента,
@@ -384,7 +363,7 @@ async def run_narrative(
         model_payload["derived"] = derived
         allowed_numbers = allowed_numbers | numbers_in_payload({"derived": derived})
     tools: list[dict[str, Any]] = []
-    if tools_enabled(available_tools):
+    if available_tools:
         names = set(available_tools or ())
         tools = [
             declaration
@@ -395,7 +374,13 @@ async def run_narrative(
 
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": system_prompt},
-        _order_message(model_payload),
+        {
+            "role": "user",
+            "content": (
+                "Данные расчёта (единственный источник чисел), JSON:\n"
+                + json.dumps(model_payload, ensure_ascii=False, default=str)
+            ),
+        },
     ]
     executed: set[str] = set()
     model_calls = 0

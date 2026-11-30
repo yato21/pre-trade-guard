@@ -135,9 +135,6 @@ class TTLCache:
     def put(self, key: str, payload: dict[str, Any]) -> None:
         self._items[key] = (self._clock(), payload)
 
-    def clear(self) -> None:
-        self._items.clear()
-
 
 # START_CONTRACT: MCPClient
 #   PURPOSE: Одна сессия MCP на процесс: initialize, tools/call, кэш и журнал источников.

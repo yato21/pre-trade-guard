@@ -1,14 +1,8 @@
 import { type ReactElement } from "react";
 
 import { type OrderType } from "@/api/types";
-import { ORDER_TYPE_OPTIONS } from "@/lib/labels";
+import { ORDER_TYPE_CHIP_LABELS, ORDER_TYPE_OPTIONS } from "@/lib/labels";
 import Dropdown from "@/components/ui/Dropdown";
-
-const CHIP_LABELS: Record<OrderType, string> = {
-  limit: "Лимитная заявка",
-  market: "Рыночная заявка",
-  bestprice: "Лучшая цена",
-};
 
 export interface TypeChipProps {
   value: OrderType;
@@ -22,7 +16,7 @@ export default function TypeChip({ value, onChange }: TypeChipProps): ReactEleme
       value={value}
       options={ORDER_TYPE_OPTIONS.map((option) => ({
         value: option.value,
-        label: CHIP_LABELS[option.value] ?? option.label,
+        label: ORDER_TYPE_CHIP_LABELS[option.value],
       }))}
       onChange={(next) => onChange(next as OrderType)}
       label="Тип заявки"

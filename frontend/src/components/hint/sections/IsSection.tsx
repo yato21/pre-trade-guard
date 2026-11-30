@@ -1,22 +1,19 @@
-import { type ReactElement, useId } from "react";
+import { type ReactElement } from "react";
 
 import { type IsExecution } from "@/api/types";
 import { formatNumber } from "@/lib/format";
+import { CARD_SECTIONS } from "@/lib/labels";
 import MetricRow from "./MetricRow";
+import Section from "./Section";
 
-export interface IsSectionProps {
+interface IsSectionProps {
   execution: IsExecution;
   priceUnit: string;
 }
 
 export default function IsSection({ execution, priceUnit }: IsSectionProps): ReactElement {
-  const titleId = useId();
-
   return (
-    <section className="check-card__section" aria-labelledby={titleId}>
-      <h3 className="check-card__section-title" id={titleId}>
-        Разложение IS
-      </h3>
+    <Section title={CARD_SECTIONS.is}>
       <dl className="check-card__list">
         <MetricRow label="Задержка" value={formatNumber(execution.delayBps)} unit="б.п." />
         <MetricRow label="Влияние" value={formatNumber(execution.impactBps)} unit="б.п." />
@@ -36,6 +33,6 @@ export default function IsSection({ execution, priceUnit }: IsSectionProps): Rea
           </dd>
         </div>
       </dl>
-    </section>
+    </Section>
   );
 }

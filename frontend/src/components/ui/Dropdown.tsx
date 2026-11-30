@@ -1,13 +1,11 @@
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactElement, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
-export interface DropdownOption {
+interface DropdownOption {
   value: string;
   label: string;
-  /** Подпись справа: класс бумаги, тип счёта и прочее. */
-  hint?: string;
 }
 
-export interface DropdownProps {
+interface DropdownProps {
   value: string;
   options: DropdownOption[];
   onChange: (value: string) => void;
@@ -146,16 +144,11 @@ export default function Dropdown({
               }`}
             >
               <span className="truncate">{option.label}</span>
-              <span className="ml-auto flex items-center gap-3">
-                {option.hint ? (
-                  <span className="text-caption text-text-3">{option.hint}</span>
-                ) : null}
-                <span
-                  aria-hidden="true"
-                  className={`text-caption text-link ${option.value === value ? "" : "invisible"}`}
-                >
-                  ✓
-                </span>
+              <span
+                aria-hidden="true"
+                className={`ml-auto text-caption text-link ${option.value === value ? "" : "invisible"}`}
+              >
+                ✓
               </span>
             </li>
           ))}

@@ -1,11 +1,13 @@
-import { type ReactElement, useId } from "react";
+import { type ReactElement } from "react";
 
 import { type Alternative } from "@/api/types";
 import { formatLots, formatNumber } from "@/lib/format";
+import { CARD_SECTIONS } from "@/lib/labels";
 import Button from "@/components/ui/Button";
 import MetricRow from "./MetricRow";
+import Section from "./Section";
 
-export interface AlternativeSectionProps {
+interface AlternativeSectionProps {
   alternative: Alternative | null | undefined;
   priceUnit: string;
   applying: boolean;
@@ -18,13 +20,8 @@ export default function AlternativeSection({
   applying,
   onApply,
 }: AlternativeSectionProps): ReactElement {
-  const titleId = useId();
-
   return (
-    <section className="check-card__section" aria-labelledby={titleId}>
-      <h3 className="check-card__section-title" id={titleId}>
-        Альтернатива
-      </h3>
+    <Section title={CARD_SECTIONS.alternative}>
       {alternative ? (
         <div className="check-card__alternative">
           <dl className="check-card__list">
@@ -54,6 +51,6 @@ export default function AlternativeSection({
       ) : (
         <p className="check-card__empty">Альтернатива не построена</p>
       )}
-    </section>
+    </Section>
   );
 }

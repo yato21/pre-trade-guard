@@ -1,6 +1,6 @@
 import { type ReactElement, useId } from "react";
 
-export interface QuantityFieldProps {
+interface QuantityFieldProps {
   value: string;
   onChange: (value: string) => void;
   onStep: (delta: number) => void;
