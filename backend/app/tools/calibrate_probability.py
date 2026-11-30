@@ -4,7 +4,7 @@
 #   SCOPE: Построение окон по закрытым свечам, варианты расчёта, метрики, CLI и артефакт.
 #     Продуктовый расчёт и контракт /check не меняются.
 #   DEPENDS: M-MCP-CLIENT, M-MARKET-SNAPSHOT
-#   LINKS: M-EXECUTION-ALTERNATIVES, V-M-CHECK-UI
+#   LINKS: M-EXECUTION-ALTERNATIVES
 # END_MODULE_CONTRACT
 #
 # START_MODULE_MAP

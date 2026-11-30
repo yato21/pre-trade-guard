@@ -1,6 +1,6 @@
 import { type ReactElement } from "react";
 
-export interface CtaBarProps {
+interface CtaBarProps {
   label: string;
   caption: string;
   disabled: boolean;

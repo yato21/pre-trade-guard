@@ -1,10 +1,11 @@
 import { type ReactElement } from "react";
 
 import { type Flag } from "@/api/types";
-import { type HintState, BLOCKED_LINE_TEXT } from "@/domain/hint";
+import { type HintState } from "@/domain/hint";
 import { formatLots, bps, formatCoverageShort, formatPercentValue, rub } from "@/lib/format";
+import { BLOCKED_LINE_TEXT, CHECK_BLOCKED_TITLE, CHECK_ERROR_TITLE } from "@/lib/labels";
 
-export interface LiveHintLineProps {
+interface LiveHintLineProps {
   hint: HintState;
   quantity: number;
   onOpen: () => void;
@@ -61,7 +62,7 @@ export default function LiveHintLine({
       >
         <Dot className="bg-negative" />
         <span>
-          <b className="font-bold text-text">Проверка не выполнена</b>
+          <b className="font-bold text-text">{CHECK_BLOCKED_TITLE}</b>
           <br />
           {BLOCKED_LINE_TEXT[hint.reason]}
         </span>
@@ -80,7 +81,7 @@ export default function LiveHintLine({
       >
         <Dot className="bg-negative" />
         <span>
-          <b className="font-bold text-text">Проверка не удалась</b>
+          <b className="font-bold text-text">{CHECK_ERROR_TITLE}</b>
           <br />
           {hint.message}
         </span>

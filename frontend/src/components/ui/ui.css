@@ -37,14 +37,6 @@
   border-color: var(--text-tertiary);
 }
 
-.ui-button--ghost {
-  color: var(--text-primary);
-  background: transparent;
-}
-
-.ui-button--ghost:hover:not(:disabled) {
-  background: var(--surface-muted);
-}
 
 .ui-button--block {
   width: 100%;
@@ -77,10 +69,4 @@
   background: var(--surface-muted);
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
-}
-
-.ui-badge--accent {
-  color: var(--text-primary);
-  background: var(--accent);
-  border-color: transparent;
 }

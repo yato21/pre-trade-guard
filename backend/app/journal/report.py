@@ -12,7 +12,6 @@
 #   params_to_text - плоские параметры в одну ячейку
 #   guard_cell - обезвредить ячейку, которая начинается с формулы
 #   to_csv - выгрузить события таблицей
-#   write_csv - записать выгрузку файлом
 #   summary - сводка по сессиям: сколько их и сколько изменило решение
 #   verify_file - проверить цепочку хешей в файле журнала
 # END_MODULE_MAP
@@ -112,13 +111,6 @@ def to_csv(events: Sequence[Mapping[str, Any]]) -> str:
             ]
         )
     return buffer.getvalue()
-
-
-def write_csv(path: Path, events: Sequence[Mapping[str, Any]]) -> Path:
-    """Записать выгрузку файлом: UTF-8 с меткой порядка байтов для Excel."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(to_csv(events), encoding="utf-8-sig")
-    return path
 
 
 # START_CONTRACT: summary

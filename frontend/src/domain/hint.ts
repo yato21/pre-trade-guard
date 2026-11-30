@@ -1,5 +1,6 @@
 import { ApiError } from "@/api/client";
 import { type CheckResponse } from "@/api/types";
+import { BLOCKED_TEXT } from "@/lib/labels";
 
 /**
  * Состояние подсказки на экране заявки. Отдельно от потока проверки: `stale`
@@ -16,18 +17,8 @@ export type HintState =
 /** Причина отказа: непроверенный профиль и непроверенная квалификация — разные факты (ADR-0026). */
 export type HintBlockedReason = "profile" | "qualification";
 
-export const BLOCKED_TEXT: Record<HintBlockedReason, string> = {
-  profile:
-    "Профиль счёта не ответил, поэтому проверить заявку нельзя: без него не понять, что вам можно торговать. Повторите проверку.",
-  qualification:
-    "Бумага требует подтверждённой квалификации, а её статус не проверен. Заявку не считаем, пока статус не подтвердится.",
-};
-
-/** Короткий текст для живой строки: подробное объяснение живёт в листе. */
-export const BLOCKED_LINE_TEXT: Record<HintBlockedReason, string> = {
-  profile: "Профиль счёта не получен: квалификация не проверена. Расчёт не показываем.",
-  qualification: "Бумага недоступна: нужна квалификация инвестора. Расчёт не показываем.",
-};
+/** Тексты отказа живут в словаре; домен их только реэкспортирует для прежних импортов. */
+export { BLOCKED_LINE_TEXT, BLOCKED_TEXT } from "@/lib/labels";
 
 /** Код отмены: не ошибка экрана, а следствие нового ввода. */
 export function isAborted(error: unknown): boolean {

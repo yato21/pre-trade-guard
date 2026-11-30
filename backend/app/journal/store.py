@@ -30,7 +30,6 @@
 #   instance_id - идентификатор процесса, который пишет события
 #   clean_value - очистить значение клиента перед записью
 #   safe_session - привести идентификатор сессии к безопасному виду
-#   utc_now - текущее время в UTC в формате ISO-8601
 #   sessions_of - сгруппировать события по сессиям
 # END_MODULE_MAP
 """Журнал действий: JSONL, append-only, с цепочкой хешей и якорем.
@@ -54,11 +53,12 @@ import socket
 from contextlib import contextmanager
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 import structlog
+
+from app.clock import utc_now_iso
 
 log = structlog.get_logger("journal")
 
@@ -82,17 +82,6 @@ ANCHOR_SUFFIX = ".head"
 
 # Идентификатор сессии приходит заголовком: пускаем только безопасные символы.
 SESSION_PATTERN = re.compile(r"[A-Za-z0-9._:-]{1,64}")
-
-
-# START_CONTRACT: utc_now
-#   PURPOSE: Время события в UTC в формате ISO-8601 с суффиксом Z.
-#   INPUTS: {}
-#   OUTPUTS: { str - отметка времени }
-#   SIDE_EFFECTS: [none]
-# END_CONTRACT: utc_now
-def utc_now() -> str:
-    """Отметка времени в UTC: одинаковый вид в любом часовом поясе."""
-    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 # START_CONTRACT: instance_id
@@ -261,48 +250,45 @@ class JournalStore:
         event_id: str | None,
     ) -> dict[str, Any] | None:
         """Собрать и записать событие под блокировкой: состояние сверено с файлом и якорем."""
-        try:
-            self._sync_from_storage()
-            session = safe_session(session_id) or safe_session(correlation_id) or "unknown"
-            identity = clean_value(event_id)
-            # Пространство имён — сессия: чужой eventId не может погасить чужое событие.
-            key = f"{session}:{identity}" if identity else ""
-            if key and key in self._event_ids:
-                return None
-            seq = self._seq.get(session, 0) + 1
-            event = {
-                "eventVersion": EVENT_VERSION,
-                "eventId": identity or hashlib.sha256(
-                    f"{session}:{seq}:{action}:{utc_now()}".encode("utf-8")
-                ).hexdigest()[:HASH_LENGTH],
-                "sessionId": session,
-                "seq": seq,
-                "correlationId": clean_value(correlation_id),
-                "step": step if step in STEP_NAMES else "unknown",
-                "action": clean_value(action),
-                "at": utc_now(),
-                "instance": instance_id(),
-                "before": _clean_params(before),
-                "after": _clean_params(after),
-                "prevHash": self._prev_hash,
-            }
-            event["hash"] = _chain_digest(self._prev_hash, event)
-            if len(_canonical(event).encode("utf-8")) > MAX_EVENT_BYTES:
-                log.warning("journal_event_too_large", path=str(self.path))
-                return None
-            self._rotate_if_needed()
-            self._write_line(event)
-            self._count += 1
-            self._write_anchor(event)
-            if key:
-                self._event_ids.add(key)
-            self._seq[session] = seq
-            self._prev_hash = event["hash"]
-            return event
-        except (OSError, ValueError, TypeError):
-            # Ошибку не глушим: вызывающий решает, отличить ли сбой записи от слишком большого
-            # события. Журнал по-прежнему не ломает проверку заявки — см. append_with_reason.
-            raise
+        # Ошибку не глушим: вызывающий решает, отличить ли сбой записи от слишком большого
+        # события. Журнал по-прежнему не ломает проверку заявки — см. append_with_reason.
+        self._sync_from_storage()
+        session = safe_session(session_id) or safe_session(correlation_id) or "unknown"
+        identity = clean_value(event_id)
+        # Пространство имён — сессия: чужой eventId не может погасить чужое событие.
+        key = f"{session}:{identity}" if identity else ""
+        if key and key in self._event_ids:
+            return None
+        seq = self._seq.get(session, 0) + 1
+        event = {
+            "eventVersion": EVENT_VERSION,
+            "eventId": identity or hashlib.sha256(
+                f"{session}:{seq}:{action}:{utc_now_iso()}".encode("utf-8")
+            ).hexdigest()[:HASH_LENGTH],
+            "sessionId": session,
+            "seq": seq,
+            "correlationId": clean_value(correlation_id),
+            "step": step if step in STEP_NAMES else "unknown",
+            "action": clean_value(action),
+            "at": utc_now_iso(),
+            "instance": instance_id(),
+            "before": _clean_params(before),
+            "after": _clean_params(after),
+            "prevHash": self._prev_hash,
+        }
+        event["hash"] = _chain_digest(self._prev_hash, event)
+        if len(_canonical(event).encode("utf-8")) > MAX_EVENT_BYTES:
+            log.warning("journal_event_too_large", path=str(self.path))
+            return None
+        self._rotate_if_needed()
+        self._write_line(event)
+        self._count += 1
+        self._write_anchor(event)
+        if key:
+            self._event_ids.add(key)
+        self._seq[session] = seq
+        self._prev_hash = event["hash"]
+        return event
 
     def read(self) -> tuple[dict[str, Any], ...]:
         """Прочитать события текущего файла по порядку записи; битые строки пропускаются."""
@@ -508,13 +494,9 @@ class JournalStore:
             older = self.path.with_name(f"{self.path.name}.{index}")
             newer = self.path.with_name(f"{self.path.name}.{index + 1}")
             if older.exists():
-                if index + 1 > keep:
-                    older.unlink()
-                    _anchor_path(older).unlink(missing_ok=True)
-                else:
-                    older.replace(newer)
-                    if _anchor_path(older).exists():
-                        _anchor_path(older).replace(_anchor_path(newer))
+                older.replace(newer)
+                if _anchor_path(older).exists():
+                    _anchor_path(older).replace(_anchor_path(newer))
         # Хеш головы переносится в следующий сегмент: цепочка остаётся непрерывной.
         carried = self._prev_hash
         self.path.replace(self.path.with_name(f"{self.path.name}.1"))

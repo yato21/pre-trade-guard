@@ -15,7 +15,6 @@ from app.llm.catalog import (
     TOOL_CATALOG,
     CatalogError,
     catalog_declarations,
-    catalog_names,
     validate_call,
 )
 
@@ -41,10 +40,10 @@ def test_catalog_is_small_enough() -> None:
 
 def test_catalog_has_no_side_effects() -> None:
     """В каталоге нет инструментов с действиями, меняющими состояние."""
-    for name in catalog_names():
-        lowered = name.lower()
+    for spec in TOOL_CATALOG:
+        lowered = spec.name.lower()
         for action in FORBIDDEN_ACTIONS:
-            assert action not in lowered, f"{name} содержит действие «{action}»"
+            assert action not in lowered, f"{spec.name} содержит действие «{action}»"
 
 
 def test_catalog_rejects_side_effect_tools_by_name() -> None:
@@ -52,12 +51,6 @@ def test_catalog_rejects_side_effect_tools_by_name() -> None:
     for name in SIDE_EFFECT_TOOLS:
         with pytest.raises(CatalogError):
             validate_call(name, {"instrumentId": "SBER_TQBR"})
-
-
-def test_catalog_names_are_unique() -> None:
-    """Одно имя — один инструмент: дубль в каталоге сломал бы проверку выбора."""
-    names = catalog_names()
-    assert len(names) == len(set(names))
 
 
 def test_declarations_are_openai_tool_format() -> None:

@@ -1,3 +1,4 @@
+import { newId } from "@/lib/ids";
 import { type InstrumentCardResponse, type InstrumentKind, type InstrumentsResponse, type InvestigationResponse, type NarrativeResponse, type Account, type CheckRequest, type CheckResponse, type OrderRequest, type OrderResponse } from "./types";
 
 export class ApiError extends Error {
@@ -30,9 +31,7 @@ function sessionId(): string {
   if (existing) {
     return existing;
   }
-  const created = typeof crypto !== "undefined" && "randomUUID" in crypto
-    ? crypto.randomUUID()
-    : `s-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const created = newId();
   window.sessionStorage.setItem(SESSION_KEY, created);
   return created;
 }
@@ -92,7 +91,7 @@ export function fetchNarrative(body: CheckRequest, options: RequestOptions = {})
 }
 
 /** Параметры поиска бумаги: пустой запрос означает «показать избранное клиента». */
-export interface InstrumentQuery {
+interface InstrumentQuery {
   query?: string;
   kinds?: InstrumentKind[];
   limit?: number;
@@ -145,7 +144,7 @@ export interface JournalEvent {
   eventId?: string;
 }
 
-export interface JournalEventResult {
+interface JournalEventResult {
   recorded: boolean;
   sessionId: string;
   seq?: number | null;

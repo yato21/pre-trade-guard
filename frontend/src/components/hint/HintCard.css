@@ -13,18 +13,18 @@
 .check-card__blocked-text {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 15px;
+  font-size: var(--text-body);
   line-height: 24px;
 }
 
 .check-card__blocked-action {
-  height: 56px;
+  height: var(--spacing-field);
   border: 0;
   border-radius: var(--radius-l);
   background: var(--color-field);
   color: var(--text-primary);
   font: inherit;
-  font-size: 17px;
+  font-size: var(--text-title);
   font-weight: 500;
   cursor: pointer;
 }
@@ -66,7 +66,7 @@
 
 .check-card__class-code {
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: var(--text-caption);
   font-weight: 600;
 }
 
@@ -95,7 +95,7 @@
 .check-card__snapshot {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: var(--text-caption);
 }
 
 .check-card__snapshot time {
@@ -112,7 +112,7 @@
 
 .check-card__section-title {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--text-body);
   font-weight: 600;
   line-height: 1.3;
 }
@@ -267,7 +267,7 @@
 }
 
 .check-card__flag-values .check-card__row dd {
-  font-size: 13px;
+  font-size: var(--text-caption);
 }
 
 .check-card__alternative {
@@ -315,7 +315,7 @@
 }
 
 .check-card__anomaly--critical {
-  color: var(--danger, #b42318);
+  color: var(--color-negative);
 }
 
 .check-card__fact-time {
@@ -325,7 +325,7 @@
 .check-card__note {
   margin: var(--space-2) 0 0;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: var(--text-caption);
 }
 
 @container (max-width: 480px) {

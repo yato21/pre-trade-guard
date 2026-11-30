@@ -1,8 +1,10 @@
-import { type ReactElement, useId } from "react";
+import { type ReactElement } from "react";
 
 import { type NarrativeResponse } from "@/api/types";
+import { CARD_SECTIONS } from "@/lib/labels";
+import Section from "./Section";
 
-export interface NarrativeSectionProps {
+interface NarrativeSectionProps {
   narrative: NarrativeResponse | null;
   loading: boolean;
 }
@@ -11,19 +13,14 @@ export default function NarrativeSection({
   narrative,
   loading,
 }: NarrativeSectionProps): ReactElement | null {
-  const titleId = useId();
-
   if (!narrative && !loading) {
     return null;
   }
 
   return (
-    <section className="check-card__section" aria-labelledby={titleId}>
-      <h3 className="check-card__section-title" id={titleId}>
-        Что это значит
-      </h3>
+    <Section title={CARD_SECTIONS.narrative}>
       {loading ? (
-        <p className="check-card__note">Текст готовится…</p>
+        <p className="check-card__note">Текст готовится...</p>
       ) : (
         <>
           <p className="check-card__narrative">{narrative?.text}</p>
@@ -34,6 +31,6 @@ export default function NarrativeSection({
           ) : null}
         </>
       )}
-    </section>
+    </Section>
   );
 }

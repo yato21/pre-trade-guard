@@ -3,7 +3,7 @@
 #   SCOPE: Обёртка клиента, журнал вызовов, запуск сервиса по заявкам из fixtures/orders и запись JSON.
 #           Эталонные числа не пишутся: их считает человек.
 #   DEPENDS: M-CHECK-SERVICE, M-MCP-CLIENT
-#   LINKS: M-FIXTURE-RECORDER, V-M-FIXTURE-RECORDER
+#   LINKS: M-MCP-CLIENT, V-M-MCP-CLIENT
 # END_MODULE_CONTRACT
 #
 # START_MODULE_MAP

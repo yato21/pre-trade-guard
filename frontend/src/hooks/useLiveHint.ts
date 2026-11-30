@@ -8,7 +8,7 @@ export interface LiveHintApi {
   postCheck: (body: CheckRequest, options?: RequestOptions) => Promise<CheckResponse>;
 }
 
-export interface LiveHintOptions {
+interface LiveHintOptions {
   api?: LiveHintApi;
   /** Пауза после последнего ввода: клиент печатает, а мы не считаем на каждую цифру. */
   delayMs?: number;
@@ -16,7 +16,7 @@ export interface LiveHintOptions {
   minIntervalMs?: number;
 }
 
-export interface LiveHintResult {
+interface LiveHintResult {
   hint: HintState;
   /** Последний полученный ответ: из него лист берёт детали. */
   check: CheckResponse | null;

@@ -11,6 +11,7 @@ from httpx import ASGITransport, AsyncClient
 from app.api.contract_schema import load_schema, validate
 from app.main import create_app
 from app.orders.send import OrderResponse
+from app.mcp.client import MCPThrottled, MCPTimeout, MCPUnavailable
 from app.service.errors import OrderRejected, PriceOutOfBounds
 
 
@@ -143,3 +144,38 @@ async def test_accounts_are_listed_for_the_form() -> None:
 
     assert response.status_code == 200
     assert response.json() == [{"id": "acc-1", "name": "Брокерский", "type": "BROKER", "status": "OPEN"}]
+
+@pytest.mark.anyio
+async def test_broker_timeout_maps_to_504_instead_of_500() -> None:
+    """Таймаут брокера на отправке — код контракта MCP_TIMEOUT, а не внутренняя ошибка.
+
+    Раньше /orders не маппил ошибки MCP: клиент получал 500 INTERNAL там, где контракт
+    обещает 504, и по ответу нельзя было понять, что заявку надо повторить.
+    """
+    app = make_app(MCPTimeout("брокер не ответил"))
+
+    response = await call(app, body())
+
+    assert response.status_code == 504
+    assert response.json()["error"]["code"] == "MCP_TIMEOUT"
+
+
+@pytest.mark.anyio
+async def test_broker_unavailable_maps_to_503() -> None:
+    app = make_app(MCPUnavailable("нет связи с MCP"))
+
+    response = await call(app, body())
+
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "MCP_UNAVAILABLE"
+
+
+@pytest.mark.anyio
+async def test_throttled_broker_is_503_not_500() -> None:
+    """Ограничение частоты брокера — тоже недоступность с точки зрения контракта."""
+    app = make_app(MCPThrottled("слишком часто"))
+
+    response = await call(app, body())
+
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "MCP_UNAVAILABLE"

@@ -1,16 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { type JournalEvent, ApiError, fetchInvestigation, fetchNarrative, listAccounts, postCheck, postOrder, postJournalEvent } from "@/api/client";
+import { type JournalEvent, fetchInvestigation, fetchNarrative, listAccounts, postCheck, postOrder, postJournalEvent } from "@/api/client";
 import { type Account, type CheckRequest, type CheckResponse, type InvestigationResponse, type NarrativeResponse, type OrderRequest, type OrderResponse } from "@/api/types";
 import { accountLabel } from "@/domain/account";
 import { type OrderFormValue, DEFAULT_FORM, buildCheckRequest, validateForm } from "@/domain/order";
+import { newId } from "@/lib/ids";
 
-export type FlowStatus = "idle" | "checking" | "checked" | "sending" | "sent" | "error";
-
-export interface FlowError {
-  code: string;
-  message: string;
-}
+type FlowStatus = "idle" | "checking" | "checked" | "sending" | "sent" | "error";
 
 export interface CheckApi {
   listAccounts: () => Promise<Account[]>;
@@ -20,10 +16,9 @@ export interface CheckApi {
   postOrder: (body: OrderRequest) => Promise<OrderResponse>;
 }
 
-export interface UseCheckFlowResult {
+interface UseCheckFlowResult {
   form: OrderFormValue;
   accounts: Account[];
-  accountsError: string | null;
   fieldErrors: Partial<Record<keyof OrderFormValue, string>>;
   status: FlowStatus;
   check: CheckResponse | null;
@@ -34,7 +29,6 @@ export interface UseCheckFlowResult {
   /** Сбой записи в журнал действий: видно, но сценарий не ломает. */
   journalError: string | null;
   order: OrderResponse | null;
-  error: FlowError | null;
   setField: (patch: Partial<OrderFormValue>) => void;
   /** Принять результат живой проверки: числа уже пришли, текст — по требованию. */
   adopt: (check: CheckResponse, request: CheckRequest) => void;
@@ -48,17 +42,6 @@ export interface UseCheckFlowResult {
   runCheck: () => Promise<void>;
   send: () => Promise<void>;
   applyAlternative: (price: string) => Promise<void>;
-  retry: () => Promise<void>;
-}
-
-function newKey(): string {
-  const generator = globalThis.crypto?.randomUUID;
-  return generator ? generator.call(globalThis.crypto) : `key-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-}
-
-function toFlowError(failure: unknown, fallback: string): FlowError {
-  const apiError = failure instanceof ApiError ? failure : new ApiError("INTERNAL", fallback, 0);
-  return { code: apiError.code, message: apiError.message };
 }
 
 export function useCheckFlow(
@@ -75,7 +58,6 @@ export function useCheckFlow(
   }).current;
   const [form, setForm] = useState<OrderFormValue>(initialForm);
   const [accounts, setAccounts] = useState<Account[]>([]);
-  const [accountsError, setAccountsError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof OrderFormValue, string>>>({});
   const [status, setStatus] = useState<FlowStatus>("idle");
   const [check, setCheck] = useState<CheckResponse | null>(null);
@@ -88,7 +70,6 @@ export function useCheckFlow(
   const [journalError, setJournalError] = useState<string | null>(null);
   const [investigationLoading, setInvestigationLoading] = useState(false);
   const [order, setOrder] = useState<OrderResponse | null>(null);
-  const [error, setError] = useState<FlowError | null>(null);
 
   const formRef = useRef(form);
   const checkRef = useRef(check);
@@ -117,11 +98,7 @@ export function useCheckFlow(
           return next;
         });
       })
-      .catch(() => {
-        if (!cancelled) {
-          setAccountsError("Счета не загрузились. Проверка недоступна.");
-        }
-      });
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
@@ -147,7 +124,6 @@ export function useCheckFlow(
     // Правка формы отменяет право отправки: до нового ответа заявка не «checked».
     setStatus((previous) => (previous === "sending" ? previous : "idle"));
     setOrder(null);
-    setError(null);
   }, []);
 
   /**
@@ -216,14 +192,13 @@ export function useCheckFlow(
   const adopt = useCallback((result: CheckResponse, request: CheckRequest) => {
     ++checkTokenRef.current;
     failedActionRef.current = null;
-    sendKeyRef.current = newKey();
+    sendKeyRef.current = newId();
     lastRequestRef.current = request;
     detailsTokenRef.current = null;
     setCheck(result);
     setStatus((previous) =>
       previous === "sending" || previous === "sent" ? previous : "checked",
     );
-    setError(null);
     setNarrative(null);
     setNarrativeLoading(false);
     setInvestigation(null);
@@ -248,7 +223,6 @@ export function useCheckFlow(
     setNarrativeLoading(false);
     setInvestigation(null);
     setInvestigationLoading(false);
-    setError(null);
     // Статус «sending»/«sent» — про уже отправленную заявку, а не про ответ проверки.
     setStatus((previous) => (previous === "sending" || previous === "sent" ? previous : "idle"));
   }, []);
@@ -277,7 +251,6 @@ export function useCheckFlow(
       const token = ++checkTokenRef.current;
       failedActionRef.current = null;
       setStatus("checking");
-      setError(null);
       setNarrative(null);
       setNarrativeLoading(false);
       setInvestigation(null);
@@ -288,7 +261,7 @@ export function useCheckFlow(
         if (token !== checkTokenRef.current) {
           return;
         }
-        sendKeyRef.current = newKey();
+        sendKeyRef.current = newId();
         setCheck(result);
         setStatus("checked");
         lastRequestRef.current = buildCheckRequest(current);
@@ -301,7 +274,6 @@ export function useCheckFlow(
         // C-020: неудачная проверка не оставляет числа прошлой заявки на экране.
         setCheck(null);
         failedActionRef.current = "check";
-        setError(toFlowError(failure, "Проверка не удалась."));
         setStatus("error");
       }
     },
@@ -314,9 +286,8 @@ export function useCheckFlow(
       return;
     }
     const current = formRef.current;
-    const idempotencyKey = (sendKeyRef.current ??= newKey());
+    const idempotencyKey = (sendKeyRef.current ??= newId());
     setStatus("sending");
-    setError(null);
     try {
       const result = await client.postOrder({ ...buildCheckRequest(current), idempotencyKey });
       sendKeyRef.current = null;
@@ -332,16 +303,22 @@ export function useCheckFlow(
       setStatus("sent");
     } catch (failure) {
       failedActionRef.current = "send";
-      setError(toFlowError(failure, "Отправка не удалась."));
       setStatus("error");
     }
   }, [client]);
 
+  /**
+   * Отправка из «checked» и повтор упавшей отправки: ключ идемпотентности уже
+   * лежит в `sendKeyRef`, поэтому вторая попытка не создаёт вторую заявку.
+   * Проверку повторяет экран через `live.refresh`, а не этот хук.
+   */
   const send = useCallback(async () => {
-    if (status !== "checked" || checkRef.current === null) {
+    if (checkRef.current === null) {
       return;
     }
-    await performSend();
+    if (status === "checked" || (status === "error" && failedActionRef.current === "send")) {
+      await performSend();
+    }
   }, [performSend, status]);
 
   const applyAlternative = useCallback(
@@ -380,21 +357,9 @@ export function useCheckFlow(
     }
   }, []);
 
-  const retry = useCallback(async () => {
-    if (status !== "error") {
-      return;
-    }
-    if (failedActionRef.current === "send" && checkRef.current !== null) {
-      await performSend();
-      return;
-    }
-    await runCheck();
-  }, [performSend, runCheck, status]);
-
   return {
     form,
     accounts,
-    accountsError,
     fieldErrors,
     status,
     check,
@@ -404,7 +369,6 @@ export function useCheckFlow(
     journalError,
     investigationLoading,
     order,
-    error,
     setField,
     adopt,
     reset,
@@ -412,6 +376,5 @@ export function useCheckFlow(
     runCheck,
     send,
     applyAlternative,
-    retry,
   };
 }

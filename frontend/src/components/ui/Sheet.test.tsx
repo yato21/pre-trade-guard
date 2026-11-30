@@ -81,7 +81,7 @@ describe("лист подсказки", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("до 1024 — ручка, от 1024 — крестик", () => {
+  it("до 1024 — ручка, от 1024 — крестик, и он закрывает панель", () => {
     mockViewport(false);
     const { unmount } = render(
       <Sheet open onClose={() => {}} label="Подсказка">
@@ -93,25 +93,16 @@ describe("лист подсказки", () => {
     unmount();
 
     mockViewport(true);
-    render(
-      <Sheet open onClose={() => {}} label="Подсказка">
-        <p>Содержимое</p>
-      </Sheet>,
-    );
-    expect(screen.getByRole("button", { name: "Закрыть" })).toBeInTheDocument();
-    expect(screen.queryByTestId("sheet-grip")).toBeNull();
-  });
-
-  it("крестик закрывает панель", () => {
-    mockViewport(true);
     const onClose = vi.fn();
     render(
       <Sheet open onClose={onClose} label="Подсказка">
         <p>Содержимое</p>
       </Sheet>,
     );
+    const close = screen.getByRole("button", { name: "Закрыть" });
+    expect(screen.queryByTestId("sheet-grip")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Закрыть" }));
+    fireEvent.click(close);
 
     expect(onClose).toHaveBeenCalledTimes(1);
   });

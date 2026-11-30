@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import {
   bps,
+  formatDate,
+  formatDaysUntil,
+  formatSignedPercent,
+  formatTime,
+  pluralRu,
   currencySign,
   currencyUnit,
   formatCoverage,
@@ -79,5 +84,63 @@ describe("format: деньги, проценты и валюта", () => {
     expect(currencyUnit("usd")).toBe("usd");
     expect(currencySign("rub")).toBe("₽");
     expect(currencySign("usd")).toBe("USD");
+  });
+});
+
+describe("склонение по числу (pluralRu)", () => {
+  const LOTS = ["лот", "лота", "лотов"] as const;
+
+  it("один — первая форма, два-четыре — вторая, остальное — третья", () => {
+    expect(pluralRu(1, LOTS)).toBe("лот");
+    expect(pluralRu(21, LOTS)).toBe("лот");
+    expect(pluralRu(2, LOTS)).toBe("лота");
+    expect(pluralRu(4, LOTS)).toBe("лота");
+    expect(pluralRu(5, LOTS)).toBe("лотов");
+    expect(pluralRu(0, LOTS)).toBe("лотов");
+  });
+
+  it("одиннадцать-четырнадцать — исключение", () => {
+    expect(pluralRu(11, LOTS)).toBe("лотов");
+    expect(pluralRu(12, LOTS)).toBe("лотов");
+    expect(pluralRu(14, LOTS)).toBe("лотов");
+    expect(pluralRu(111, LOTS)).toBe("лотов");
+  });
+
+  it("дни до дивиденда склоняются, а не «через 2 дней»", () => {
+    expect(formatDaysUntil(0)).toBe(" (сегодня)");
+    expect(formatDaysUntil(1)).toBe(" (через 1 день)");
+    expect(formatDaysUntil(2)).toBe(" (через 2 дня)");
+    expect(formatDaysUntil(3)).toBe(" (через 3 дня)");
+    expect(formatDaysUntil(4)).toBe(" (через 4 дня)");
+    expect(formatDaysUntil(5)).toBe(" (через 5 дней)");
+    expect(formatDaysUntil(11)).toBe(" (через 11 дней)");
+    expect(formatDaysUntil(null)).toBe("");
+  });
+});
+
+describe("дата, время и знак отклонения", () => {
+  it("дата события — «день.месяц.год», а не ISO", () => {
+    expect(formatDate("2026-12-08")).toBe("08.12.2026");
+    expect(formatDate("2026-01-02")).toBe("02.01.2026");
+  });
+
+  it("пустой даты нет — прочерк, неполная остаётся как пришла", () => {
+    expect(formatDate(null)).toBe("—");
+    expect(formatDate(undefined)).toBe("—");
+    expect(formatDate("")).toBe("—");
+    expect(formatDate("2026-12")).toBe("2026-12");
+  });
+
+  it("время факта — часы и минуты, неразбираемая дата — пустая строка", () => {
+    expect(formatTime("2026-11-17T12:50:00")).toBe("12:50");
+    expect(formatTime("2026-11-17T09:05:00")).toBe("09:05");
+    expect(formatTime("не дата")).toBe("");
+  });
+
+  it("отклонение от середины — знак и два знака после точки", () => {
+    expect(formatSignedPercent(0.4213)).toBe("+0.42%");
+    expect(formatSignedPercent(-1.2)).toBe("-1.20%");
+    expect(formatSignedPercent(0)).toBe("+0.00%");
+    expect(formatSignedPercent(-0.004)).toBe("-0.00%");
   });
 });

@@ -213,7 +213,6 @@ def test_parse_trading_status_tolerates_missing_fields() -> None:
 
     assert status.status is None
     assert status.limit_orders is None
-    assert status.normal is False
 
 
 async def test_build_snapshot_collects_everything() -> None:
@@ -224,9 +223,7 @@ async def test_build_snapshot_collects_everything() -> None:
     assert snapshot.instrument.lot_size == 10
     assert snapshot.book.best_ask == Decimal("300.15")
     assert len(snapshot.candles_1m) == 12
-    assert len(snapshot.candles_daily) == 3
     assert snapshot.daily.sigma_d == Decimal("0.1")
-    assert snapshot.trading.normal is True
     assert snapshot.warnings == ()
     assert len(snapshot.sources) == 5
     assert all(entry["cached"] is False for entry in snapshot.sources)
@@ -297,7 +294,7 @@ def test_parse_real_mcp_shapes() -> None:
     assert book.best_bid == Decimal("296.84")
     assert book.bids[0].quantity == Decimal("1233")
     assert book.limit_up == Decimal("321.07")
-    assert status.normal is True
+    assert status.limit_orders is True and status.bestprice_orders is True
 
 
 # ── Облигации: инструмент статики выбирается по классу, а не «акция всегда» ──

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import csv
 
-from app.journal.report import JOURNAL_CSV_DELIMITER, params_to_text, summary, to_csv, verify_file, write_csv
+from app.journal.report import JOURNAL_CSV_DELIMITER, params_to_text, summary, to_csv, verify_file
 from app.journal.store import JournalStore, sessions_of
 
 
@@ -167,16 +167,11 @@ def test_csv_quotes_values_with_delimiter() -> None:
     assert '"note=а;б"' in content
 
 
-def test_write_csv_and_verify_file(tmp_path: Path) -> None:
-    """Выгрузка пишется файлом, а целостность журнала проверяется отдельно."""
+def test_verify_file_reports_new_journal(tmp_path: Path) -> None:
+    """Целостность журнала проверяется отдельно от выгрузки."""
     journal = store(tmp_path)
     journal.append(step="check", action="проверка", session_id="s-1")
 
-    path = write_csv(tmp_path / "journal.csv", journal.read())
-
-    written = path.read_bytes()
-    assert written.startswith(b"\xef\xbb\xbf"), "Excel ждёт метку порядка байтов"
-    assert "sessionId;" in written.decode("utf-8-sig")
     report = verify_file(tmp_path / "journal.jsonl")
     assert report["ok"] is True and report["events"] == 1
     assert report["anchored"] is True, "якорь есть у нового журнала"

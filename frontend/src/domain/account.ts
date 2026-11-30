@@ -1,15 +1,10 @@
 import { type Account } from "@/api/types";
-
-const ACCOUNT_LABELS: Record<string, string> = {
-  ACCOUNT_TYPE_TINKOFF: "Брокерский счёт",
-  ACCOUNT_TYPE_TINKOFF_IIS: "ИИС",
-  ACCOUNT_TYPE_TINKOFF_IIA: "ИИА",
-};
+import { ACCOUNT_DEFAULT_LABEL, ACCOUNT_TYPE_LABELS } from "@/lib/labels";
 
 export function accountLabel(account: Account): string {
-  const mapped = ACCOUNT_LABELS[account.type];
+  const mapped = ACCOUNT_TYPE_LABELS[account.type];
   if (mapped) {
     return mapped;
   }
-  return account.name && account.name !== account.type ? account.name : "Счёт";
+  return account.name && account.name !== account.type ? account.name : ACCOUNT_DEFAULT_LABEL;
 }

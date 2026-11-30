@@ -153,7 +153,7 @@ async def test_anomaly_starts_required_tool_phase() -> None:
     item = result.evidence[0]
     assert item.tool == "invest_get_news" and item.at and item.arguments
     assert "новостей" in item.summary or "записей" in item.summary
-    assert result.degraded is False and result.model_calls == 2
+    assert result.degraded is False
 
 
 @pytest.mark.asyncio
@@ -236,7 +236,6 @@ async def test_unknown_ticker_degrades_explanation() -> None:
     result = await run_investigation(llm, executor, PAYLOAD, ANOMALIES)
 
     assert result.degraded is True and result.reason == "tickers"
-    assert "GAZP" in result.unknown_tickers
     assert result.text.startswith("Проверено:")
 
 

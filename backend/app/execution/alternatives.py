@@ -21,9 +21,6 @@
 #   DRIFT_SLOPE - наклон за пределами десяти тиков
 #   MAX_GRID_K - верхняя граница сетки
 #   WARNING_UPPER_BOUND - оговорка про верхнюю границу вероятности
-#   Side - сторона заявки buy или sell
-#   BPS - множитель базисных пунктов
-#   ZERO - нулевая величина
 # END_MODULE_MAP
 """Альтернативное лимитное исполнение.
 
@@ -36,13 +33,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Literal, Sequence
+from typing import Sequence
 
-from app.execution.book import ExecutionError
+from app.execution.book import ExecutionError, ordered_levels
 from app.market.snapshot import Candle, OrderBookView, windows
+from app.scalars import BPS, ZERO, Side
 
-BPS = Decimal(10000)
-ZERO = Decimal(0)
 MAX_GRID_K = 10
 DRIFT_SLOPE = Decimal("0.42")
 DRIFT_POINTS: tuple[tuple[int, Decimal], ...] = (
@@ -53,8 +49,6 @@ DRIFT_POINTS: tuple[tuple[int, Decimal], ...] = (
     (10, Decimal("4.21")),
 )
 WARNING_UPPER_BOUND = "Вероятность исполнения — верхняя граница: позиция в очереди не моделируется."
-
-Side = Literal["buy", "sell"]
 
 
 @dataclass(frozen=True)
@@ -97,11 +91,9 @@ class Alternative:
 def depth_facts(book: OrderBookView, side: Side, price: Decimal) -> DepthFacts:
     if side not in ("buy", "sell"):
         raise ExecutionError(f"Неизвестная сторона заявки: {side}")
-    # Порядок уровней не гарантирован поставщиком: сортируем так же, как проход по стакану.
-    if side == "buy":
-        levels = sorted(book.bids, key=lambda level: level.price, reverse=True)
-    else:
-        levels = sorted(book.asks, key=lambda level: level.price)
+    # Порядок уровней не гарантирован поставщиком: та же расстановка, что и в проходе по стакану.
+    # Покупка смотрит на свою сторону книги — bids от лучшей цены, продажа — на asks.
+    levels = ordered_levels(book.bids, descending=True) if side == "buy" else ordered_levels(book.asks)
     queue_ahead = ZERO
     volume_to_price = ZERO
     # Пустая сторона означает, что глубины мы не видели вовсе: это тоже усечение.

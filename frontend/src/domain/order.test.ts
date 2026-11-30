@@ -1,16 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { buildCheckRequest, validateForm } from "@/domain/order";
-import { accountLabel } from "./account";
-
-describe("account labels", () => {
-  it("replaces the broker enum with a human label", () => {
-    expect(accountLabel({ id: "a", name: "ACCOUNT_TYPE_TINKOFF", type: "ACCOUNT_TYPE_TINKOFF", status: "OPEN" })).toBe(
-      "Брокерский счёт",
-    );
-    expect(accountLabel({ id: "a", name: "Мой счёт", type: "ACCOUNT_TYPE_TINKOFF_IIS", status: "OPEN" })).toBe("ИИС");
-  });
-});
 
 describe("form validation", () => {
   const base = {

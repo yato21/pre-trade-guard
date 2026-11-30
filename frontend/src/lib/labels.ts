@@ -1,4 +1,5 @@
 import { type Direction, type InstrumentKind, type OrderType } from "@/api/types";
+import { pluralRu } from "@/lib/format";
 
 /**
  * Подписи и варианты выбора для интерфейса — в одном месте (ADR-0029).
@@ -14,11 +15,23 @@ export const DIRECTION_OPTIONS: { value: Direction; label: string }[] = [
   { value: "sell", label: "Продать" },
 ];
 
+/** Действие кнопки: «Купить»/«Продать» — те же слова, что в переключателе направления. */
+export const DIRECTION_ACTIONS: Record<Direction, string> = Object.fromEntries(
+  DIRECTION_OPTIONS.map((option) => [option.value, option.label]),
+) as Record<Direction, string>;
+
 export const ORDER_TYPE_OPTIONS: { value: OrderType; label: string }[] = [
   { value: "limit", label: "Лимитная" },
   { value: "market", label: "Рыночная" },
   { value: "bestprice", label: "Лучшая цена" },
 ];
+
+/** Подписи пилюли типа заявки: длиннее, чем пункт списка, поэтому отдельный словарь. */
+export const ORDER_TYPE_CHIP_LABELS: Record<OrderType, string> = {
+  limit: "Лимитная заявка",
+  market: "Рыночная заявка",
+  bestprice: "Лучшая цена",
+};
 
 /** Подписи направления в шапке карточки: «Покупка», а не «Купить». */
 export const DIRECTION_LABELS: Record<Direction, string> = {
@@ -38,12 +51,20 @@ export const ORDER_STATUS_LABELS: Record<string, string> = {
   EXECUTION_REPORT_STATUS_CANCELLED: "отменена",
 };
 
+/** Статус, которого нет в словаре: показываем данные, но не выдумываем слово. */
+export const ORDER_STATUS_UNKNOWN = "статус неизвестен";
+
 /** Тексты выбора бумаги: подписи живут в одном словаре, а не внутри компонента (ADR-0029). */
 export const PICKER_PLACEHOLDER = "Выбрать бумагу";
 export const PICKER_EMPTY_HINT = "Начните вводить тикер или название";
 export const PICKER_LOADING = "Ищем бумагу...";
 export const PICKER_UNAVAILABLE = "Каталог недоступен";
 export const PICKER_TOO_OFTEN = "Слишком часто: повторите позже";
+/** Подписи поля поиска и списка каталога: имя региона и подсказка в поле. */
+export const PICKER_SEARCH_LABEL = "Поиск бумаги";
+export const PICKER_QUERY_PLACEHOLDER = "Тикер или название";
+export const PICKER_LIST_LABEL = "Бумаги";
+export const PICKER_RETRY = "Повторить";
 
 /** Отказ по бюджету с известным ожиданием: клиенту нужно понять, сколько ждать. */
 export function pickerTooOftenWait(seconds: number): string {
@@ -52,15 +73,7 @@ export function pickerTooOftenWait(seconds: number): string {
 
 /** Сколько бумаг нашлось: текст для диктора — смена состояния списка должна быть слышна (C-024). */
 export function pickerFound(count: number): string {
-  const lastDigit = count % 10;
-  const lastTwoDigits = count % 100;
-  if (lastDigit === 1 && lastTwoDigits !== 11) {
-    return `Найдено: ${count} бумага`;
-  }
-  if (lastDigit >= 2 && lastDigit <= 4 && (lastTwoDigits < 12 || lastTwoDigits > 14)) {
-    return `Найдено: ${count} бумаги`;
-  }
-  return `Найдено: ${count} бумаг`;
+  return `Найдено: ${count} ${pluralRu(count, ["бумага", "бумаги", "бумаг"])}`;
 }
 
 /** Классы каталога в человеческом виде: «акция», а не `share`. */
@@ -72,3 +85,91 @@ export const INSTRUMENT_KIND_LABELS: Record<InstrumentKind, string> = {
 
 export const PICKER_QUAL_MARK = "только для квала";
 export const PICKER_WEEKEND_MARK = "выходные";
+
+/** Заголовок карточки: он же имя листа, в котором карточка открывается. */
+export const CARD_TITLE = "Последствия заявки";
+
+/** Заголовки секций карточки: по этому имени диктор и тесты находят регион. */
+export const CARD_SECTIONS = {
+  execution: "Исполнение",
+  is: "Разложение IS",
+  flags: "Проверки",
+  alternative: "Альтернатива",
+  narrative: "Что это значит",
+  dividends: "Дивиденды",
+  investigation: "Что могло повлиять",
+  warnings: "Предупреждения",
+} as const;
+
+/** Отказ и сбой проверки: заголовки карточки и подпись единственного действия. */
+export const CHECK_BLOCKED_TITLE = "Проверка не выполнена";
+export const CHECK_ERROR_TITLE = "Проверка не удалась";
+export const CHECK_RETRY_ACTION = "Повторить проверку";
+
+/** Подпись под кнопкой, когда форма собрана не полностью. */
+export const FORM_ERROR_HINT = "Введите количество — проверим заявку";
+
+/** Подписи нижней кнопки по состоянию сценария. */
+export const CTA_LABELS = {
+  sent: "Заявка отправлена",
+  sending: "Отправляем…",
+  blocked: "Проверить не удалось",
+  error: "Проверить ещё раз",
+  checking: "Считаем…",
+} as const;
+
+/** Подписи под кнопкой: объясняют, почему она выключена или что произойдёт. */
+export const CTA_CAPTIONS = {
+  sending: "Заявка уходит в песочницу",
+  noInstrument: "Выберите бумагу — без неё заявку не проверить",
+  qualification: "Нужна квалификация инвестора — заявка не пройдёт",
+  profile: "Профиль счёта не получен: квалификация не проверена",
+  checking: "Проверяем по свежему стакану",
+} as const;
+
+/** Отправленная заявка: номер и подпись статуса — данные поверх словаря. */
+export function ctaOrderCaption(orderId: string, status: string): string {
+  return `Номер ${orderId} · ${status}`;
+}
+
+/** Цена исполнения в песочнице: издержки уже отформатированы в `lib/format`. */
+export function ctaSandboxCaption(costs: string): string {
+  return `Песочница: ${costs} издержек, на биржу не уходит`;
+}
+
+/** Шапка экрана: подписи кнопок и строки счёта. */
+export const HEADER_LABELS = {
+  back: "Назад",
+  book: "Стакан",
+  check: "Проверка",
+  account: "Счёт",
+  accountEmpty: "Счёт не загружен",
+} as const;
+
+/**
+ * Отказ проверки: причина без чисел и одно действие (ADR-0026). Ключи
+ * повторяют `HintBlockedReason`, но тип живёт в домене: словарь не тянет домен
+ * наверх, а домен берёт готовые тексты отсюда.
+ */
+export const BLOCKED_TEXT = {
+  profile:
+    "Профиль счёта не ответил, поэтому проверить заявку нельзя: без него не понять, что вам можно торговать. Повторите проверку.",
+  qualification:
+    "Бумага требует подтверждённой квалификации, а её статус не проверен. Заявку не считаем, пока статус не подтвердится.",
+} as const;
+
+/** Короткий текст для живой строки: подробное объяснение живёт в листе. */
+export const BLOCKED_LINE_TEXT = {
+  profile: "Профиль счёта не получен: квалификация не проверена. Расчёт не показываем.",
+  qualification: "Бумага недоступна: нужна квалификация инвестора. Расчёт не показываем.",
+} as const;
+
+/** Подписи типов счёта: брокерский, ИИС, ИИА. */
+export const ACCOUNT_TYPE_LABELS: Record<string, string> = {
+  ACCOUNT_TYPE_TINKOFF: "Брокерский счёт",
+  ACCOUNT_TYPE_TINKOFF_IIS: "ИИС",
+  ACCOUNT_TYPE_TINKOFF_IIA: "ИИА",
+};
+
+/** Счёт без известного типа и имени: нейтральная подпись. */
+export const ACCOUNT_DEFAULT_LABEL = "Счёт";

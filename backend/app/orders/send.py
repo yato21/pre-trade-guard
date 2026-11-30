@@ -48,7 +48,7 @@ from app.execution.price import validate_limit_price
 from app.market.snapshot import parse_quotation
 from app.mcp.client import MCPError, MCPThrottled, MCPTimeout, MCPUnavailable
 from app.service.check_service import CheckService
-from app.service.errors import OrderRejected
+from app.service.errors import OrderRejected, to_api_error
 
 ORDER_SCHEMA = "orders.schema.json"
 DAY = "TIME_IN_FORCE_DAY"
@@ -234,7 +234,7 @@ class OrderSender:
         canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
-    def _persist(self, key: str, response: OrderResponse) -> None:
+    def _persist(self) -> None:
         if self._store_path is None:
             return
         self._store_path.parent.mkdir(parents=True, exist_ok=True)
@@ -291,9 +291,12 @@ class OrderSender:
             try:
                 result = await self._service.client.call_tool("invest_create_order", arguments)
             except (MCPTimeout, MCPUnavailable, MCPThrottled):
+                # Таймаут и недоступность остаются собой: их коды выбирает HTTP-слой, как и для /check.
                 raise
             except MCPError as error:
-                raise OrderRejected(f"Брокер отклонил заявку: {error}") from error
+                raise to_api_error(
+                    error, label="Брокер отклонил заявку", mcp_error=OrderRejected
+                ) from error
             created_at = self._clock().strftime("%Y-%m-%dT%H:%M:%SZ")
             response = parse_order_result(
                 result.data, request, created_at, checked.instrument.instrument_uid
@@ -302,5 +305,5 @@ class OrderSender:
                 raise OrderRejected("Брокер отклонил заявку")
             self._results[request.idempotency_key] = response
             self._fingerprints[request.idempotency_key] = fingerprint
-            self._persist(request.idempotency_key, response)
+            self._persist()
             return response

@@ -11,6 +11,9 @@
 #   check - POST /check
 #   narrative - POST /check/narrative: текст карточки поверх посчитанных чисел
 #   investigate - POST /check/investigate: расследование аномалии заявки
+#   cached_state - значение из app.state, созданное не более одного раза
+#   check_service - сервис проверки заявки на процесс
+#   order_sender - отправитель заявок на процесс
 #   llm_client - ленивый клиент модели из окружения и .env
 #   create_order - POST /orders
 #   list_accounts - GET /accounts
@@ -19,7 +22,7 @@
 #   journal_session - идентификатор сессии из заголовка
 #   record - записать событие журнала, не ломая ответ клиенту
 #   JOURNAL_SCHEMA - файл схемы контракта журнала
-#   validate_journal_response - проверить ответ журнала схемой
+#   validate_response - проверить ответ ручки схемой контракта
 #   journal_event - POST /journal/events: событие от клиента
 #   journal_export - GET /journal/export.csv: журнал таблицей
 #   journal_report - GET /journal/summary: сводка и целостность цепочки
@@ -28,7 +31,6 @@
 #   DEFAULT_INSTRUMENTS_LIMIT - предел выдачи списка по умолчанию
 #   MAX_INSTRUMENTS_LIMIT - максимальный предел выдачи списка
 #   MAX_INSTRUMENTS_QUERY_LENGTH - предел длины строки поиска: длиннее — 422 INVALID_REQUEST
-#   validate_instruments_response - проверить ответ каталога схемой
 #   instrument_summary_payload - строка каталога в JSON контракта
 #   instrument_card_payload - карточка инструмента в JSON контракта
 #   instruments_budget - бюджет сервиса инструментов на процесс из настроек
@@ -36,6 +38,7 @@
 #   instruments_error - доменная ошибка каталога в код контракта
 #   list_instruments - GET /v1/instruments: поиск по запросу или избранное клиента
 #   instrument_card - GET /v1/instruments/{uid}: карточка инструмента
+#   log - логгер HTTP-слоя
 #   api_error_handler - ApiError в конверт ошибки с кодом и статусом
 #   validation_error_handler - ValidationError в INVALID_REQUEST 422
 #   unexpected_error_handler - непредвиденная ошибка в конверт INTERNAL 500
@@ -48,7 +51,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal, Mapping
+from typing import Any, Callable, Literal, Mapping
 
 from fastapi import APIRouter, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -90,11 +93,56 @@ from app.service.errors import (
     InstrumentNotTradableError,
     InstrumentsBudgetExhaustedError,
     InternalFailure,
-    McpDown,
-    McpTimedOut,
+    to_api_error,
 )
 
 router = APIRouter()
+# Логгер HTTP-слоя: используется в record(), чтобы сбой журнала был виден, но не ломал ответ.
+log = structlog.get_logger("http")
+
+# Отсутствие значения в app.state отличается от явно записанного None: клиент модели может быть
+# «не настроен», и это уже готовый ответ, а не повод создавать его заново на каждом запросе.
+_MISSING = object()
+
+
+# START_CONTRACT: cached_state
+#   PURPOSE: Взять значение из app.state или создать его один раз: сервис проверки, клиент модели,
+#     отправитель заявки и каталог живут на процесс, а не на запрос.
+#   INPUTS: { app: Any - приложение с app.state, attribute: str - имя поля,
+#             factory: Callable[[], Any] - создатель значения }
+#   OUTPUTS: { Any - готовое значение }
+#   SIDE_EFFECTS: [запоминает созданное значение в app.state]
+# END_CONTRACT: cached_state
+def cached_state(app: Any, attribute: str, factory: Callable[[], Any]) -> Any:
+    """Значение из app.state, созданное не более одного раза."""
+    value = getattr(app.state, attribute, _MISSING)
+    if value is _MISSING:
+        value = factory()
+        setattr(app.state, attribute, value)
+    return value
+
+
+# START_CONTRACT: check_service
+#   PURPOSE: Дать сервис проверки на процесс: клиент MCP берётся из app.state и один на приложение.
+#   INPUTS: { app: Any - приложение с app.state }
+#   OUTPUTS: { CheckService - сервис проверки }
+#   SIDE_EFFECTS: [создаёт сервис и запоминает его в app.state]
+# END_CONTRACT: check_service
+def check_service(app: Any) -> CheckService:
+    """Сервис проверки заявки, собранный один раз на процесс."""
+    return cached_state(app, "check_service", lambda: CheckService(client=app.state.resolve_client()))
+
+
+# START_CONTRACT: order_sender
+#   PURPOSE: Дать отправитель заявок на процесс поверх того же сервиса проверки: иначе проверка
+#     перед отправкой делала бы второй набор вызовов MCP.
+#   INPUTS: { app: Any - приложение с app.state }
+#   OUTPUTS: { OrderSender - отправитель заявок }
+#   SIDE_EFFECTS: [создаёт отправитель и запоминает его в app.state]
+# END_CONTRACT: order_sender
+def order_sender(app: Any) -> OrderSender:
+    """Отправитель заявок, собранный один раз на процесс."""
+    return cached_state(app, "order_sender", lambda: OrderSender(check_service(app)))
 
 
 # START_CONTRACT: llm_client
@@ -143,18 +191,24 @@ def journal_store(app: Any) -> JournalStore | None:
 JOURNAL_SCHEMA = "journal.schema.json"
 
 
-# START_CONTRACT: validate_journal_response
-#   PURPOSE: Проверить ответ журнала схемой: расхождение должно падать у нас, а не уходить клиенту.
-#   INPUTS: { payload: Mapping - ответ маршрута журнала }
+# START_CONTRACT: validate_response
+#   PURPOSE: Проверить ответ ручки схемой контракта: расхождение модели и схемы должно падать у нас,
+#     а не уходить клиенту. Пять копий этого блока успели разойтись текстами, поэтому он один.
+#   INPUTS: { payload: Mapping - ответ ручки, schema_name: str | None - файл схемы,
+#             label: str - начало сообщения об ошибке }
 #   OUTPUTS: { None - ответ соответствует схеме }
 #   SIDE_EFFECTS: [none]
-# END_CONTRACT: validate_journal_response
-def validate_journal_response(payload: Mapping[str, Any]) -> None:
-    """Проверка ответа журнала схемой контракта."""
+# END_CONTRACT: validate_response
+def validate_response(
+    payload: Mapping[str, Any],
+    schema_name: str | None = None,
+    label: str = "Ответ не соответствует схеме контракта",
+) -> None:
+    """Проверка ответа схемой контракта: без имени схемы берётся схема /check."""
     try:
-        validate_or_raise(dict(payload), load_schema(JOURNAL_SCHEMA))
+        validate_or_raise(dict(payload), load_schema(schema_name) if schema_name else None)
     except ContractViolation as error:
-        raise InternalFailure(f"Ответ журнала не соответствует схеме контракта: {error}") from error
+        raise InternalFailure(f"{label}: {error}") from error
 
 
 def journal_export_enabled(app: Any) -> bool:
@@ -191,19 +245,19 @@ def record(action: str, step: str, before: dict[str, Any], after: dict[str, Any]
 
 
 def llm_client(app: Any) -> Any:
-    if hasattr(app.state, "llm_client"):
-        return app.state.llm_client
-    env: dict[str, str] = dict(load_env_file(REPO_ROOT / ".env"))
-    env.update(os.environ)
-    client = create_llm_client(
-        base_url=env.get("LLM_BASE_URL"),
-        model=env.get("LLM_MODEL"),
-        # Разбор таймаута — в адаптере: опечатка в настройке не должна давать 500.
-        timeout_seconds=parse_timeout(env.get("LLM_TIMEOUT")),
-        api_key=env.get("LLM_API_KEY"),
-    )
-    app.state.llm_client = client
-    return client
+    """Клиент модели, собранный один раз лениво из окружения с подмешиванием .env."""
+    def create() -> Any:
+        env: dict[str, str] = dict(load_env_file(REPO_ROOT / ".env"))
+        env.update(os.environ)
+        return create_llm_client(
+            base_url=env.get("LLM_BASE_URL"),
+            model=env.get("LLM_MODEL"),
+            # Разбор таймаута — в адаптере: опечатка в настройке не должна давать 500.
+            timeout_seconds=parse_timeout(env.get("LLM_TIMEOUT")),
+            api_key=env.get("LLM_API_KEY"),
+        )
+
+    return cached_state(app, "llm_client", create)
 
 
 # START_CONTRACT: check
@@ -214,11 +268,7 @@ def llm_client(app: Any) -> Any:
 # END_CONTRACT: check
 @router.post("/check", response_model=CheckResponse)
 async def check(request: CheckRequest, http_request: Request) -> CheckResponse:
-    service: CheckService = getattr(http_request.app.state, "check_service", None)
-    if service is None:
-        service = CheckService(client=http_request.app.state.resolve_client())
-
-    response = await service.check(request)
+    response = await check_service(http_request.app).check(request)
 
     record(
         action="проверка заявки",
@@ -239,10 +289,7 @@ async def check(request: CheckRequest, http_request: Request) -> CheckResponse:
         correlation_id=str(response.request_id),
     )
 
-    try:
-        validate_or_raise(response.model_dump(by_alias=True, mode="json"))
-    except ContractViolation as error:
-        raise InternalFailure(f"Ответ не соответствует схеме контракта: {error}") from error
+    validate_response(response.model_dump(by_alias=True, mode="json"))
     return response
 
 
@@ -255,11 +302,7 @@ async def check(request: CheckRequest, http_request: Request) -> CheckResponse:
 # END_CONTRACT: narrative
 @router.post("/check/narrative", response_model=NarrativeResponse)
 async def narrative(request: CheckRequest, http_request: Request) -> NarrativeResponse:
-    service: CheckService = getattr(http_request.app.state, "check_service", None)
-    if service is None:
-        service = CheckService(client=http_request.app.state.resolve_client())
-
-    result = await service.narrative(request, llm_client(http_request.app))
+    result = await check_service(http_request.app).narrative(request, llm_client(http_request.app))
     response = NarrativeResponse(
         contractVersion=1,
         requestId=result.request_id or str(uuid.uuid4()),
@@ -270,10 +313,7 @@ async def narrative(request: CheckRequest, http_request: Request) -> NarrativeRe
         ttftMs=result.ttft_ms,
         elapsedMs=result.elapsed_ms,
     )
-    try:
-        validate_or_raise(response.model_dump(by_alias=True, mode="json"))
-    except ContractViolation as error:
-        raise InternalFailure(f"Ответ не соответствует схеме контракта: {error}") from error
+    validate_response(response.model_dump(by_alias=True, mode="json"))
     return response
 
 
@@ -285,11 +325,9 @@ async def narrative(request: CheckRequest, http_request: Request) -> NarrativeRe
 # END_CONTRACT: investigate
 @router.post("/check/investigate", response_model=InvestigationResponse)
 async def investigate(request: CheckRequest, http_request: Request) -> InvestigationResponse:
-    service: CheckService = getattr(http_request.app.state, "check_service", None)
-    if service is None:
-        service = CheckService(client=http_request.app.state.resolve_client())
-
-    check, result = await service.investigate(request, llm_client(http_request.app))
+    check, result = await check_service(http_request.app).investigate(
+        request, llm_client(http_request.app)
+    )
     response = InvestigationResponse(
         contractVersion=1,
         requestId=check.request_id,
@@ -310,10 +348,7 @@ async def investigate(request: CheckRequest, http_request: Request) -> Investiga
         ttftMs=result.ttft_ms,
         elapsedMs=result.elapsed_ms,
     )
-    try:
-        validate_or_raise(response.model_dump(by_alias=True, mode="json"))
-    except ContractViolation as error:
-        raise InternalFailure(f"Ответ не соответствует схеме контракта: {error}") from error
+    validate_response(response.model_dump(by_alias=True, mode="json"))
     return response
 
 
@@ -325,15 +360,12 @@ async def investigate(request: CheckRequest, http_request: Request) -> Investiga
 # END_CONTRACT: create_order
 @router.post("/orders", response_model=OrderResponse)
 async def create_order(request: OrderRequest, http_request: Request) -> OrderResponse:
-    sender: OrderSender | None = getattr(http_request.app.state, "order_sender", None)
-    if sender is None:
-        service: CheckService = getattr(http_request.app.state, "check_service", None)
-        if service is None:
-            service = CheckService(client=http_request.app.state.resolve_client())
-        sender = OrderSender(service)
-        http_request.app.state.order_sender = sender
+    sender = order_sender(http_request.app)
 
-    response = await sender.send(request)
+    try:
+        response = await sender.send(request)
+    except (MCPTimeout, MCPUnavailable, MCPError) as error:
+        raise to_api_error(error, label="Заявка не отправлена") from error
 
     record(
         action="отправка заявки",
@@ -352,10 +384,11 @@ async def create_order(request: OrderRequest, http_request: Request) -> OrderRes
         correlation_id=response.order_id,
     )
 
-    try:
-        validate_or_raise(response.model_dump(by_alias=True, mode="json"), load_schema(ORDER_SCHEMA))
-    except ContractViolation as error:
-        raise InternalFailure(f"Ответ не соответствует схеме отправки: {error}") from error
+    validate_response(
+        response.model_dump(by_alias=True, mode="json"),
+        ORDER_SCHEMA,
+        "Ответ не соответствует схеме отправки",
+    )
     return response
 
 
@@ -379,7 +412,11 @@ async def journal_event(request: JournalEventRequest, http_request: Request) -> 
     store = journal_store(http_request.app)
     if store is None:
         answer = JournalEventResponse(recorded=False, sessionId=session, reason="disabled")
-        validate_journal_response(answer.model_dump(by_alias=True, mode="json"))
+        validate_response(
+            answer.model_dump(by_alias=True, mode="json"),
+            JOURNAL_SCHEMA,
+            "Ответ журнала не соответствует схеме контракта",
+        )
         return answer
     outcome = store.append_with_reason(
         step=request.step,
@@ -398,7 +435,11 @@ async def journal_event(request: JournalEventRequest, http_request: Request) -> 
         answer = JournalEventResponse(
             recorded=True, sessionId=outcome.event["sessionId"], seq=outcome.event["seq"]
         )
-    validate_journal_response(answer.model_dump(by_alias=True, mode="json"))
+    validate_response(
+        answer.model_dump(by_alias=True, mode="json"),
+        JOURNAL_SCHEMA,
+        "Ответ журнала не соответствует схеме контракта",
+    )
     return answer
 
 
@@ -444,7 +485,7 @@ async def journal_report(http_request: Request) -> Response:
         if store is not None
         else {"ok": True, "brokenAt": None, "events": 0, "anchored": False, "reason": None}
     )
-    validate_journal_response(result)
+    validate_response(result, JOURNAL_SCHEMA, "Ответ журнала не соответствует схеме контракта")
     return JSONResponse(content=result)
 
 
@@ -453,10 +494,8 @@ async def list_accounts(http_request: Request) -> list[dict[str, str]]:
     client = http_request.app.state.resolve_client()
     try:
         result = await client.call_tool("invest_list_accounts", {})
-    except MCPTimeout as error:
-        raise McpTimedOut(f"Счета не загрузились: {error}") from error
-    except (MCPUnavailable, MCPError) as error:
-        raise McpDown(f"Счета не загрузились: {error}") from error
+    except (MCPTimeout, MCPUnavailable, MCPError) as error:
+        raise to_api_error(error, label="Счета не загрузились") from error
     accounts = result.data.get("accounts") or []
     return [
         {
@@ -479,19 +518,6 @@ MAX_INSTRUMENTS_LIMIT = 50
 # тикер или имя бумаги много короче 64 символов, а неограниченный ключ даёт неограниченный рост
 # памяти на публичном адресе. Всё длиннее — 422 INVALID_REQUEST нашим конвертом ошибок.
 MAX_INSTRUMENTS_QUERY_LENGTH = 64
-
-
-# START_CONTRACT: validate_instruments_response
-#   PURPOSE: Проверить ответ каталога схемой: расхождение контракта падает у нас, а не у клиента.
-#   INPUTS: { payload: Mapping - ответ ручки каталога }
-#   OUTPUTS: { None - ответ соответствует схеме }
-#   SIDE_EFFECTS: [none]
-# END_CONTRACT: validate_instruments_response
-def validate_instruments_response(payload: Mapping[str, Any]) -> None:
-    try:
-        validate_or_raise(dict(payload), load_schema(INSTRUMENTS_SCHEMA))
-    except ContractViolation as error:
-        raise InternalFailure(f"Ответ каталога не соответствует схеме контракта: {error}") from error
 
 
 # START_CONTRACT: instrument_summary_payload
@@ -566,12 +592,10 @@ def instruments_budget(app: Any) -> InstrumentsBudget:
 #   SIDE_EFFECTS: [создаёт клиент MCP и бюджет при первом обращении, пишет в app.state]
 # END_CONTRACT: instrument_catalog
 def instrument_catalog(app: Any) -> InstrumentCatalog:
-    cached = getattr(app.state, "instrument_catalog", None)
-    if cached is not None:
-        return cached
-    catalog = InstrumentCatalog(call=app.state.resolve_client())
-    app.state.instrument_catalog = catalog
-    return catalog
+    """Каталог инструментов, собранный один раз на процесс."""
+    return cached_state(
+        app, "instrument_catalog", lambda: InstrumentCatalog(call=app.state.resolve_client())
+    )
 
 
 # START_CONTRACT: instruments_error
@@ -588,10 +612,10 @@ def instruments_error(error: Exception) -> ApiError:
     if isinstance(error, InstrumentNotFound):
         return InstrumentMissing(str(error))
     if isinstance(error, MCPTimeout):
-        return McpTimedOut(f"Каталог не ответил: {error}")
+        return to_api_error(error, label="Каталог не ответил")
     if isinstance(error, (MCPUnavailable, MCPError)):
-        return McpDown(f"Каталог недоступен: {error}")
-    raise error
+        return to_api_error(error, label="Каталог недоступен")
+    return to_api_error(error, label="Каталог")
 
 
 # Ручки каталога: GET /v1/instruments и GET /v1/instruments/{uid}; префикс /v1 добавляет create_app.
@@ -619,7 +643,7 @@ async def list_instruments(
     except (InstrumentNotFound, InstrumentNotTradable, InstrumentsBudgetExhausted, MCPError) as error:
         raise instruments_error(error) from error
     payload = {"contractVersion": 1, "items": [instrument_summary_payload(item) for item in found]}
-    validate_instruments_response(payload)
+    validate_response(payload, INSTRUMENTS_SCHEMA, "Ответ каталога не соответствует схеме контракта")
     return payload
 
 
@@ -637,8 +661,9 @@ async def instrument_card(http_request: Request, uid: str) -> dict[str, Any]:
     except (InstrumentNotFound, InstrumentNotTradable, InstrumentsBudgetExhausted, MCPError) as error:
         raise instruments_error(error) from error
     payload = {"contractVersion": 1, "instrument": instrument_card_payload(card)}
-    validate_instruments_response(payload)
+    validate_response(payload, INSTRUMENTS_SCHEMA, "Ответ каталога не соответствует схеме контракта")
     return payload
+
 
 
 # START_CONTRACT: api_error_handler

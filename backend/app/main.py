@@ -32,6 +32,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app import __version__
 from app.api.routes import (
     api_error_handler,
     instruments_budget,
@@ -101,7 +102,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     configure_logging()
     app = FastAPI(
         title="Pre-trade guard",
-        version="0.1.0",
+        version=__version__,
         docs_url=None,
         redoc_url=None,
         lifespan=_lifespan,
@@ -116,7 +117,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.state.resolve_settings = resolve_settings
     app.state.client = None
-    app.state.check_service = None
 
     def resolve_client() -> MCPClient:
         """Одна MCP-сессия на процесс: клиент создаётся при первом /check и живёт до остановки.

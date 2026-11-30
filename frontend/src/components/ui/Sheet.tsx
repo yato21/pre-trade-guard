@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 
 /** Их брейкпоинт: до 1024 — нижний лист, от 1024 — панель справа. */
-export const PANEL_QUERY = "(min-width: 1024px)";
+const PANEL_QUERY = "(min-width: 1024px)";
 
 /** Свайп вниз закрывает лист, если утащили дальше этого. */
 const CLOSE_DRAG_PX = 96;
@@ -12,7 +12,7 @@ const CLOSE_DRAG_PX = 96;
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-export interface SheetProps {
+interface SheetProps {
   open: boolean;
   onClose: () => void;
   /** Подпись для экранного диктора: видимого заголовка у листа нет. */

@@ -2,7 +2,7 @@
 #   PURPOSE: Прогнать пять заявок SBER (лимит и маркет в обе стороны) и проверить ответы на дефекты.
 #   SCOPE: Живой прогон и офлайн-прогон на фикстурах, проверка NaN, sources и объяснения деградаций.
 #   DEPENDS: M-CHECK-SERVICE
-#   LINKS: M-LIVE-SMOKE, V-M-LIVE-SMOKE
+#   LINKS: M-CHECK-API, M-ORDER-SEND, V-M-ORDER-SEND
 # END_MODULE_CONTRACT
 #
 # START_MODULE_MAP
@@ -169,6 +169,9 @@ async def run(orders: int, fixtures: Path | None) -> int:
         app.state.check_service = CheckService(client=live_client, today=date.today())
     else:
         manifest = json.loads((fixtures / "manifest.json").read_text(encoding="utf-8"))
+        # Счёт берём из самой фикстуры: в офлайне живого списка счетов нет, а без него
+        # первый же запрос падал с UnboundLocalError (найдено аудитом чистки).
+        account_id = str(manifest["cases"][0]["request"]["accountId"])
         payloads = json.loads((fixtures / "mcp" / f"{manifest['cases'][0]['name']}.json").read_text(encoding="utf-8"))
         app.state.check_service = CheckService(
             client=FixtureClient(payloads), today=date(2026, 11, 17), clock=lambda: 0.0

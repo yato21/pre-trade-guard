@@ -3,20 +3,20 @@ import { type ReactElement, useId } from "react";
 import { type Flag } from "@/api/types";
 import { FLAG_TITLES, SEVERITY, humanizeKey } from "@/domain/check";
 import { formatFlagValue } from "@/lib/format";
+import { CARD_SECTIONS } from "@/lib/labels";
 import Badge from "@/components/ui/Badge";
+import Section from "./Section";
 
-export interface FlagsSectionProps {
+interface FlagsSectionProps {
   flags: Flag[];
 }
 
 export default function FlagsSection({ flags }: FlagsSectionProps): ReactElement {
+  // Заголовки флагов ссылаются на id заголовка секции, поэтому он нужен снаружи.
   const titleId = useId();
 
   return (
-    <section className="check-card__section" aria-labelledby={titleId}>
-      <h3 className="check-card__section-title" id={titleId}>
-        Проверки
-      </h3>
+    <Section title={CARD_SECTIONS.flags} id={titleId}>
       {flags.length === 0 ? (
         <p className="check-card__empty">Проверки не вернулись</p>
       ) : (
@@ -60,6 +60,6 @@ export default function FlagsSection({ flags }: FlagsSectionProps): ReactElement
           })}
         </div>
       )}
-    </section>
+    </Section>
   );
 }

@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/api/client";
 import { type CheckResponse } from "@/api/types";
@@ -36,431 +36,389 @@ function api(overrides: Record<string, unknown> = {}) {
   };
 }
 
+afterEach(() => {
+  // Подмена fetch живёт только внутри теста: снимаем её даже после падения.
+  vi.unstubAllGlobals();
+});
+
 describe("useCheckFlow", () => {
-  it("loads accounts and picks the first one", async () => {
-    const client = api();
-    const { result } = renderHook(() => useCheckFlow(client));
+  describe("загрузка и проверка", () => {
+    it("loads accounts and picks the first one", async () => {
+      const client = api();
+      const { result } = renderHook(() => useCheckFlow(client));
 
-    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
-    expect(result.current.accounts).toHaveLength(1);
-    // Бумага не выбирается за клиента: до выбора каталога её в форме нет.
-    expect(result.current.form.ticker).toBe("");
-    expect(result.current.form.classCode).toBe("");
-  });
-
-  it("runs a check and moves to checked", async () => {
-    const client = api();
-    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
-    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
-
-    await act(() => result.current.runCheck());
-
-    expect(client.postCheck).toHaveBeenCalledTimes(1);
-    expect(result.current.status).toBe("checked");
-    expect(result.current.check).toBe(check);
-  });
-
-  it("after a field change the previous check cannot be sent", async () => {
-    const postOrder = vi.fn().mockResolvedValue({ orderId: "ord-1", status: "NEW" });
-    const client = api({ postOrder });
-    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
-    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
-    await act(() => result.current.runCheck());
-
-    act(() => result.current.setField({ quantity: 20 }));
-    await act(() => result.current.send());
-
-    expect(result.current.status).not.toBe("checked");
-    expect(postOrder).not.toHaveBeenCalled();
-  });
-
-  it("applies an alternative price and re-checks without sending", async () => {
-    const client = api();
-    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
-    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
-
-    await act(() => result.current.applyAlternative("87.6"));
-
-    expect(result.current.form.price).toBe("87.6");
-    expect(result.current.form.orderType).toBe("limit");
-    expect(client.postCheck).toHaveBeenCalledTimes(1);
-    expect(client.postOrder).not.toHaveBeenCalled();
-    expect(result.current.status).toBe("checked");
-  });
-
-  it("sends only in checked state and stores the order", async () => {
-    const client = api();
-    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
-    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
-
-    await act(() => result.current.send());
-    expect(client.postOrder).not.toHaveBeenCalled();
-
-    await act(() => result.current.runCheck());
-    await act(() => result.current.send());
-
-    expect(client.postOrder).toHaveBeenCalledTimes(1);
-    expect(result.current.status).toBe("sent");
-    expect(result.current.order?.orderId).toBe("ord-1");
-  });
-
-  it("keeps the card and exposes a rejection code", async () => {
-    const client = api({
-      postOrder: vi.fn().mockRejectedValue(new ApiError("ORDER_REJECTED", "Брокер отклонил заявку.", 409)),
-    });
-    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
-    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
-    await act(() => result.current.runCheck());
-
-    await act(() => result.current.send());
-
-    expect(result.current.status).toBe("error");
-    expect(result.current.error?.code).toBe("ORDER_REJECTED");
-    expect(result.current.check).toBe(check);
-  });
-
-  it("reports a network failure and allows retry", async () => {
-    const failing = vi.fn().mockRejectedValue(new ApiError("NETWORK", "Сервер проверки недоступен.", 0));
-    const client = api({ postCheck: failing });
-    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
-    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
-
-    await act(() => result.current.runCheck());
-    expect(result.current.error?.code).toBe("NETWORK");
-
-    failing.mockResolvedValue(check);
-    await act(() => result.current.retry());
-    expect(result.current.status).toBe("checked");
-  });
-});
-
-
-  it("retries a failed send with the same idempotency key", async () => {
-    const postOrder = vi
-      .fn()
-      .mockRejectedValueOnce(new ApiError("ORDER_REJECTED", "Брокер отклонил заявку.", 409))
-      .mockResolvedValueOnce({ orderId: "ord-2", status: "NEW" });
-    const client = api({ postOrder });
-    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
-    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
-    await act(() => result.current.runCheck());
-    await act(() => result.current.send());
-    expect(result.current.status).toBe("error");
-
-    await act(() => result.current.retry());
-
-    expect(postOrder).toHaveBeenCalledTimes(2);
-    const first = postOrder.mock.calls[0][0] as { idempotencyKey: string };
-    const second = postOrder.mock.calls[1][0] as { idempotencyKey: string };
-    expect(first.idempotencyKey).toBe(second.idempotencyKey);
-    expect(result.current.status).toBe("sent");
-  });
-
-  it("retries a failed check instead of sending a stale card", async () => {
-    const postCheck = vi
-      .fn()
-      .mockRejectedValueOnce(new ApiError("MCP_TIMEOUT", "Таймаут.", 504))
-      .mockResolvedValueOnce(check);
-    const postOrder = vi.fn().mockResolvedValue({ orderId: "ord-3", status: "NEW" });
-    const client = api({ postCheck, postOrder });
-    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
-    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
-    await act(() => result.current.runCheck());
-    await act(() => result.current.retry());
-
-    expect(postOrder).not.toHaveBeenCalled();
-    expect(postCheck).toHaveBeenCalledTimes(2);
-    expect(result.current.status).toBe("checked");
-  });
-
-  it("ignores a late check response after the form changed", async () => {
-    let resolveCheck: ((value: CheckResponse) => void) | undefined;
-    const postCheck = vi.fn().mockReturnValue(new Promise<CheckResponse>((resolve) => {
-      resolveCheck = resolve;
-    }));
-    const client = api({ postCheck });
-    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
-    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
-
-    let pending: Promise<void>;
-    await act(() => {
-      pending = result.current.runCheck();
-    });
-    act(() => result.current.setField({ quantity: 20 }));
-    await act(async () => {
-      resolveCheck?.(check);
-      await pending;
+      await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+      expect(result.current.accounts).toHaveLength(1);
+      // Бумага не выбирается за клиента: до выбора каталога её в форме нет.
+      expect(result.current.form.ticker).toBe("");
+      expect(result.current.form.classCode).toBe("");
     });
 
-    expect(result.current.status).not.toBe("checked");
-    expect(result.current.check).toBeNull();
-  });
+    it("runs a check and moves to checked", async () => {
+      const client = api();
+      const { result } = renderHook(() => useCheckFlow(client, SELECTED));
+      await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
 
-  it("does not start a second check while one is running", async () => {
-    let resolveCheck: ((value: CheckResponse) => void) | undefined;
-    const postCheck = vi.fn().mockReturnValue(new Promise<CheckResponse>((resolve) => {
-      resolveCheck = resolve;
-    }));
-    const client = api({ postCheck });
-    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
-    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+      await act(() => result.current.runCheck());
 
-    let pending: Promise<void>;
-    await act(() => {
-      pending = result.current.runCheck();
+      expect(client.postCheck).toHaveBeenCalledTimes(1);
+      expect(result.current.status).toBe("checked");
+      expect(result.current.check).toBe(check);
     });
-    await act(() => result.current.applyAlternative("87.6"));
 
-    expect(postCheck).toHaveBeenCalledTimes(1);
-    await act(async () => {
-      resolveCheck?.(check);
-      await pending;
+    it("applies an alternative price and re-checks without sending", async () => {
+      const client = api();
+      const { result } = renderHook(() => useCheckFlow(client, SELECTED));
+      await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+
+      await act(() => result.current.applyAlternative("87.6"));
+
+      expect(result.current.form.price).toBe("87.6");
+      expect(result.current.form.orderType).toBe("limit");
+      expect(client.postCheck).toHaveBeenCalledTimes(1);
+      expect(client.postOrder).not.toHaveBeenCalled();
+      expect(result.current.status).toBe("checked");
+    });
+
+    it("reports a network failure and recovers on a new check", async () => {
+      const failing = vi.fn().mockRejectedValue(new ApiError("NETWORK", "Сервер проверки недоступен.", 0));
+      const client = api({ postCheck: failing });
+      const { result } = renderHook(() => useCheckFlow(client, SELECTED));
+      await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+
+      await act(() => result.current.runCheck());
+      expect(result.current.status).toBe("error");
+
+      failing.mockResolvedValue(check);
+      await act(() => result.current.runCheck());
+      expect(result.current.status).toBe("checked");
     });
   });
 
-describe("useCheckFlow: текст карточки", () => {
-  it("запрашивает текст после чисел и отдаёт его карточке", async () => {
-    const client = api();
-    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
-    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
-
-    await act(async () => {
-      await result.current.runCheck();
-    });
-
-    await waitFor(() => expect(result.current.narrative?.text).toBe("Текст карточки"));
-    expect(client.fetchNarrative).toHaveBeenCalledTimes(1);
-    expect(result.current.narrativeLoading).toBe(false);
-  });
-
-  it("отказ запроса текста не ломает карточку", async () => {
-    const client = api({
-      fetchNarrative: vi.fn().mockRejectedValue(new ApiError("INTERNAL", "нет текста", 500)),
-    });
-    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
-    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
-
-    await act(async () => {
-      await result.current.runCheck();
-    });
-
-    await waitFor(() => expect(result.current.narrativeLoading).toBe(false));
-    expect(result.current.check).not.toBeNull();
-    expect(result.current.status).toBe("checked");
-    expect(result.current.narrative).toBeNull();
-  });
-});
-
-describe("useCheckFlow: расследование аномалии", () => {
-  const anomaly = {
-    kind: "near_event" as const,
-    severity: "warning" as const,
-    message: "Событие через 2 дн.",
-    actual: 2,
-    threshold: 7,
-    window: "7 календарных дней",
-  };
-
-  it("не запускает расследование на спокойной заявке", async () => {
-    const client = api();
-    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
-    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
-
-    await act(async () => {
-      await result.current.runCheck();
-    });
-
-    expect(client.fetchInvestigation).not.toHaveBeenCalled();
-    expect(result.current.investigation).toBeNull();
-  });
-
-  it("запускает расследование при аномалии и отдаёт факты", async () => {
-    const client = api({
-      postCheck: vi.fn().mockResolvedValue({ ...check, anomalies: [anomaly] }),
-      fetchInvestigation: vi.fn().mockResolvedValue({
-        contractVersion: 1,
-        requestId: "i-1",
-        anomalies: [anomaly],
-        facts: [{ tool: "invest_get_share_dividends", at: "2026-11-17T12:50:00Z", arguments: {}, summary: "записей 1" }],
-        text: "Событие через два дня.",
-        degraded: false,
-        sources: [],
-      }),
-    });
-    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
-    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
-
-    await act(async () => {
-      await result.current.runCheck();
-    });
-
-    await waitFor(() => expect(result.current.investigation?.text).toBe("Событие через два дня."));
-    expect(client.fetchInvestigation).toHaveBeenCalledTimes(1);
-    expect(result.current.investigationLoading).toBe(false);
-  });
-});
-
-describe("useCheckFlow: отказ расследования", () => {
-  const anomaly = {
-    kind: "near_event" as const,
-    severity: "warning" as const,
-    message: "Событие через 2 дн.",
-    actual: 2,
-    threshold: 7,
-    window: "7 календарных дней",
-  };
-
-  it("сетевой отказ виден как незавершённое расследование", async () => {
-    const client = api({
-      postCheck: vi.fn().mockResolvedValue({ ...check, anomalies: [anomaly] }),
-      fetchInvestigation: vi.fn().mockRejectedValue(new ApiError("INTERNAL", "нет сети", 0)),
-    });
-    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
-    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
-
-    await act(async () => {
-      await result.current.runCheck();
-    });
-
-    await waitFor(() => expect(result.current.investigation?.degraded).toBe(true));
-    expect(result.current.investigation?.reason).toBe("network");
-    expect(result.current.check).not.toBeNull();
-  });
-});
-
-describe("useCheckFlow: журнал сессии", () => {
-  it("отмечает применение альтернативы событием журнала", async () => {
-    const calls: string[] = [];
-    const fetchMock = vi.fn(async (path: string, _init?: RequestInit) => {
-      calls.push(String(path));
-      return new Response(JSON.stringify({ recorded: true, sessionId: "s-1", seq: 2 }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
+  describe("отправка заявки", () => {
+    it("sends only in checked state, and a rejected send keeps the card", async () => {
+      const client = api({
+        postOrder: vi.fn().mockRejectedValue(new ApiError("ORDER_REJECTED", "Брокер отклонил заявку.", 409)),
       });
-    });
-    vi.stubGlobal("fetch", fetchMock);
-    const client = api();
+      const { result } = renderHook(() => useCheckFlow(client, SELECTED));
+      await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
 
-    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
-    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+      // До проверки отправки нет.
+      await act(() => result.current.send());
+      expect(client.postOrder).not.toHaveBeenCalled();
 
-    await act(() => result.current.applyAlternative("87.6"));
+      await act(() => result.current.runCheck());
+      await act(() => result.current.send());
 
-    expect(calls).toContain("/v1/journal/events");
-    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body ?? "{}"));
-    expect(body.step).toBe("alternative_applied");
-    vi.unstubAllGlobals();
-  });
-});
-
-describe("useCheckFlow: сбой журнала виден", () => {
-  it("показывает ошибку, когда событие журнала не записалось", async () => {
-    const fetchMock = vi.fn(async () => {
-      throw new Error("нет сети");
-    });
-    vi.stubGlobal("fetch", fetchMock);
-    const client = api();
-
-    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
-    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
-
-    await act(() => result.current.applyAlternative("87.6"));
-
-    await waitFor(() => expect(result.current.journalError).toContain("Журнал действий"));
-    vi.unstubAllGlobals();
-  });
-});
-
-describe("useCheckFlow: старая карточка не остаётся", () => {
-  it("сбрасывает результат, когда повторная проверка не прошла", async () => {
-    const client = api();
-    (client.postCheck as ReturnType<typeof vi.fn>)
-      .mockResolvedValueOnce(check)
-      .mockRejectedValueOnce(new ApiError("MCP_TIMEOUT", "Таймаут", 504));
-
-    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
-    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
-    await act(() => result.current.runCheck());
-    await waitFor(() => expect(result.current.check).not.toBeNull());
-
-    await act(() => result.current.runCheck());
-
-    expect(result.current.status).toBe("error");
-    expect(result.current.check).toBeNull();
-  });
-});
-
-describe("useCheckFlow: сброс при смене бумаги", () => {
-  it("забывает числа и текст и отбрасывает ответ в полёте", async () => {
-    let resolveCheck: ((value: CheckResponse) => void) | undefined;
-    const postCheck = vi.fn().mockReturnValue(new Promise<CheckResponse>((resolve) => {
-      resolveCheck = resolve;
-    }));
-    const client = api({ postCheck });
-    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
-    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
-
-    let pending: Promise<void>;
-    await act(() => {
-      pending = result.current.runCheck();
-    });
-    expect(result.current.status).toBe("checking");
-
-    act(() => result.current.reset());
-
-    expect(result.current.check).toBeNull();
-    expect(result.current.narrative).toBeNull();
-    expect(result.current.status).toBe("idle");
-
-    // Ответ прежней бумаги приходит после смены — он не принимается.
-    await act(async () => {
-      resolveCheck?.(check);
-      await pending;
+      // Отказ отправки — состояние ошибки, но карточка проверки остаётся.
+      expect(result.current.status).toBe("error");
+      expect(result.current.check).toBe(check);
     });
 
-    expect(result.current.check).toBeNull();
-    expect(result.current.status).toBe("idle");
+    it("retries a failed send with the same idempotency key", async () => {
+      const postOrder = vi
+        .fn()
+        .mockRejectedValueOnce(new ApiError("ORDER_REJECTED", "Брокер отклонил заявку.", 409))
+        .mockResolvedValueOnce({ orderId: "ord-2", status: "NEW" });
+      const client = api({ postOrder });
+      const { result } = renderHook(() => useCheckFlow(client, SELECTED));
+      await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+      await act(() => result.current.runCheck());
+      await act(() => result.current.send());
+      expect(result.current.status).toBe("error");
+
+      // Повтор упавшей отправки — то же действие экрана: ключ идемпотентности остаётся.
+      await act(() => result.current.send());
+
+      expect(postOrder).toHaveBeenCalledTimes(2);
+      const first = postOrder.mock.calls[0][0] as { idempotencyKey: string };
+      const second = postOrder.mock.calls[1][0] as { idempotencyKey: string };
+      expect(first.idempotencyKey).toBe(second.idempotencyKey);
+      expect(result.current.status).toBe("sent");
+      expect(result.current.order?.orderId).toBe("ord-2");
+    });
   });
 
-  it("после сброса новая проверка и повтор после её сбоя работают", async () => {
-    const postCheck = vi
-      .fn()
-      .mockResolvedValueOnce(check)
-      .mockRejectedValueOnce(new ApiError("MCP_TIMEOUT", "Таймаут.", 504))
-      .mockResolvedValueOnce(check);
-    const client = api({ postCheck });
-    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
-    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+  describe("устаревшая проверка", () => {
+    it("смена поля и упавшая проверка делают прежнюю карточку неотправляемой", async () => {
+      // 1. Смена поля после проверки: прежний ответ больше нельзя отправить,
+      // и брокер не получает заявку со устаревшей карточкой.
+      const postOrderAfterChange = vi.fn();
+      const first = renderHook(() => useCheckFlow(api({ postOrder: postOrderAfterChange }), SELECTED));
+      await waitFor(() => expect(first.result.current.form.accountId).toBe("acc-1"));
+      await act(() => first.result.current.runCheck());
+      act(() => first.result.current.setField({ quantity: 20 }));
+      await act(() => first.result.current.send());
+      expect(postOrderAfterChange).not.toHaveBeenCalled();
+      expect(first.result.current.status).not.toBe("checked");
+      expect(first.result.current.order).toBeNull();
+      first.unmount();
 
-    await act(() => result.current.runCheck());
-    expect(result.current.status).toBe("checked");
+      // 2. Упавшая проверка не открывает отправку даже повторным нажатием.
+      const failing = vi
+        .fn()
+        .mockRejectedValueOnce(new ApiError("MCP_TIMEOUT", "Таймаут.", 504))
+        .mockResolvedValueOnce(check);
+      const postOrderAfterFailure = vi.fn();
+      const second = renderHook(() =>
+        useCheckFlow(api({ postCheck: failing, postOrder: postOrderAfterFailure }), SELECTED),
+      );
+      await waitFor(() => expect(second.result.current.form.accountId).toBe("acc-1"));
+      await act(() => second.result.current.runCheck());
 
-    act(() => result.current.reset());
+      await act(() => second.result.current.send());
+      expect(postOrderAfterFailure).not.toHaveBeenCalled();
+      expect(failing).toHaveBeenCalledTimes(1);
+      expect(second.result.current.status).toBe("error");
 
-    await act(() => result.current.runCheck());
-    expect(result.current.status).toBe("error");
+      await act(() => second.result.current.runCheck());
+      expect(failing).toHaveBeenCalledTimes(2);
+      expect(second.result.current.status).toBe("checked");
+    });
 
-    // Повтор по-прежнему повторяет проверку, а не отправляет заявку.
-    await act(() => result.current.retry());
-    expect(client.postOrder).not.toHaveBeenCalled();
-    expect(result.current.status).toBe("checked");
-    expect(result.current.check).toBe(check);
+    it("не принимает поздний ответ прежней проверки и не стартует вторую", async () => {
+      let resolveCheck: ((value: CheckResponse) => void) | undefined;
+      const postCheck = vi.fn().mockReturnValue(new Promise<CheckResponse>((resolve) => {
+        resolveCheck = resolve;
+      }));
+      const client = api({ postCheck });
+      const { result } = renderHook(() => useCheckFlow(client, SELECTED));
+      await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+
+      let pending: Promise<void>;
+      await act(() => {
+        pending = result.current.runCheck();
+      });
+
+      // Вторая проверка, пока первая в полёте, не стартует.
+      await act(() => result.current.applyAlternative("87.6"));
+      expect(postCheck).toHaveBeenCalledTimes(1);
+
+      // Форма изменилась — поздний ответ прежней проверки не принимается.
+      act(() => result.current.setField({ quantity: 20 }));
+      await act(async () => {
+        resolveCheck?.(check);
+        await pending;
+      });
+
+      expect(result.current.status).not.toBe("checked");
+      expect(result.current.check).toBeNull();
+    });
   });
 
-  it("не отменяет уже отправленную заявку", async () => {
-    const client = api();
-    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
-    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
-    await act(() => result.current.runCheck());
-    await act(() => result.current.send());
-    expect(result.current.status).toBe("sent");
+  describe("текст карточки", () => {
+    it("запрашивает текст после чисел и отдаёт его карточке", async () => {
+      const client = api();
+      const { result } = renderHook(() => useCheckFlow(client, SELECTED));
+      await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
 
-    act(() => result.current.reset());
+      await act(async () => {
+        await result.current.runCheck();
+      });
 
-    // Заявка уже ушла: сброс ответа проверки её не отменяет и не «разрешает» отправку.
-    expect(result.current.status).toBe("sent");
-    expect(result.current.order?.orderId).toBe("ord-1");
-    await act(() => result.current.send());
-    expect(client.postOrder).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(result.current.narrative?.text).toBe("Текст карточки"));
+      expect(client.fetchNarrative).toHaveBeenCalledTimes(1);
+      expect(result.current.narrativeLoading).toBe(false);
+    });
+
+    it("отказ запроса текста не ломает карточку", async () => {
+      const client = api({
+        fetchNarrative: vi.fn().mockRejectedValue(new ApiError("INTERNAL", "нет текста", 500)),
+      });
+      const { result } = renderHook(() => useCheckFlow(client, SELECTED));
+      await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+
+      await act(async () => {
+        await result.current.runCheck();
+      });
+
+      await waitFor(() => expect(result.current.narrativeLoading).toBe(false));
+      expect(result.current.check).not.toBeNull();
+      expect(result.current.status).toBe("checked");
+      expect(result.current.narrative).toBeNull();
+    });
+  });
+
+  describe("расследование аномалии", () => {
+    const anomaly = {
+      kind: "near_event" as const,
+      severity: "warning" as const,
+      message: "Событие через 2 дн.",
+      actual: 2,
+      threshold: 7,
+      window: "7 календарных дней",
+    };
+
+    it("не запускает расследование на спокойной заявке", async () => {
+      const client = api();
+      const { result } = renderHook(() => useCheckFlow(client, SELECTED));
+      await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+
+      await act(async () => {
+        await result.current.runCheck();
+      });
+
+      expect(client.fetchInvestigation).not.toHaveBeenCalled();
+      expect(result.current.investigation).toBeNull();
+    });
+
+    it("запускает расследование при аномалии и отдаёт факты", async () => {
+      const client = api({
+        postCheck: vi.fn().mockResolvedValue({ ...check, anomalies: [anomaly] }),
+        fetchInvestigation: vi.fn().mockResolvedValue({
+          contractVersion: 1,
+          requestId: "i-1",
+          anomalies: [anomaly],
+          facts: [{ tool: "invest_get_share_dividends", at: "2026-11-17T12:50:00Z", arguments: {}, summary: "записей 1" }],
+          text: "Событие через два дня.",
+          degraded: false,
+          sources: [],
+        }),
+      });
+      const { result } = renderHook(() => useCheckFlow(client, SELECTED));
+      await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+
+      await act(async () => {
+        await result.current.runCheck();
+      });
+
+      await waitFor(() => expect(result.current.investigation?.text).toBe("Событие через два дня."));
+      expect(client.fetchInvestigation).toHaveBeenCalledTimes(1);
+      expect(result.current.investigationLoading).toBe(false);
+    });
+
+    it("сетевой отказ виден как незавершённое расследование", async () => {
+      const client = api({
+        postCheck: vi.fn().mockResolvedValue({ ...check, anomalies: [anomaly] }),
+        fetchInvestigation: vi.fn().mockRejectedValue(new ApiError("INTERNAL", "нет сети", 0)),
+      });
+      const { result } = renderHook(() => useCheckFlow(client, SELECTED));
+      await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+
+      await act(async () => {
+        await result.current.runCheck();
+      });
+
+      await waitFor(() => expect(result.current.investigation?.degraded).toBe(true));
+      expect(result.current.investigation?.reason).toBe("network");
+      expect(result.current.check).not.toBeNull();
+    });
+  });
+
+  describe("журнал сессии", () => {
+    it("отмечает применение альтернативы событием журнала", async () => {
+      const calls: string[] = [];
+      const fetchMock = vi.fn(async (path: string, _init?: RequestInit) => {
+        calls.push(String(path));
+        return new Response(JSON.stringify({ recorded: true, sessionId: "s-1", seq: 2 }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      });
+      vi.stubGlobal("fetch", fetchMock);
+      const client = api();
+
+      const { result } = renderHook(() => useCheckFlow(client, SELECTED));
+      await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+
+      await act(() => result.current.applyAlternative("87.6"));
+
+      expect(calls).toContain("/v1/journal/events");
+      const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body ?? "{}"));
+      expect(body.step).toBe("alternative_applied");
+    });
+
+    it("показывает ошибку, когда событие журнала не записалось", async () => {
+      const fetchMock = vi.fn(async () => {
+        throw new Error("нет сети");
+      });
+      vi.stubGlobal("fetch", fetchMock);
+      const client = api();
+
+      const { result } = renderHook(() => useCheckFlow(client, SELECTED));
+      await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+
+      await act(() => result.current.applyAlternative("87.6"));
+
+      await waitFor(() => expect(result.current.journalError).toContain("Журнал действий"));
+    });
+  });
+
+  describe("сброс", () => {
+    it("сброс и сбой повторной проверки не оставляют старую карточку", async () => {
+      const postCheck = vi
+        .fn()
+        .mockResolvedValueOnce(check)
+        .mockRejectedValueOnce(new ApiError("MCP_TIMEOUT", "Таймаут.", 504))
+        .mockResolvedValueOnce(check);
+      const postOrder = vi.fn();
+      const client = api({ postCheck, postOrder });
+      const { result } = renderHook(() => useCheckFlow(client, SELECTED));
+      await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+
+      await act(() => result.current.runCheck());
+      await waitFor(() => expect(result.current.check).not.toBeNull());
+
+      // Упавшая повторная проверка стирает прежний результат.
+      await act(() => result.current.runCheck());
+      expect(result.current.status).toBe("error");
+      expect(result.current.check).toBeNull();
+
+      // Сброс не ломает следующую проверку: она снова наполняет карточку.
+      act(() => result.current.reset());
+      await act(() => result.current.runCheck());
+      expect(result.current.status).toBe("checked");
+      expect(result.current.check).toBe(check);
+      // Ни прежняя, ни стёртая карточка не отправили заявку брокеру.
+      expect(postOrder).not.toHaveBeenCalled();
+    });
+
+    it("забывает числа и текст и отбрасывает ответ в полёте", async () => {
+      let resolveCheck: ((value: CheckResponse) => void) | undefined;
+      const postCheck = vi.fn().mockReturnValue(new Promise<CheckResponse>((resolve) => {
+        resolveCheck = resolve;
+      }));
+      const client = api({ postCheck });
+      const { result } = renderHook(() => useCheckFlow(client, SELECTED));
+      await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+
+      let pending: Promise<void>;
+      await act(() => {
+        pending = result.current.runCheck();
+      });
+      expect(result.current.status).toBe("checking");
+
+      act(() => result.current.reset());
+
+      expect(result.current.check).toBeNull();
+      expect(result.current.narrative).toBeNull();
+      expect(result.current.status).toBe("idle");
+
+      // Ответ прежней бумаги приходит после смены — он не принимается.
+      await act(async () => {
+        resolveCheck?.(check);
+        await pending;
+      });
+
+      expect(result.current.check).toBeNull();
+      expect(result.current.status).toBe("idle");
+    });
+
+    it("не отменяет уже отправленную заявку", async () => {
+      const client = api();
+      const { result } = renderHook(() => useCheckFlow(client, SELECTED));
+      await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+      await act(() => result.current.runCheck());
+      await act(() => result.current.send());
+      expect(result.current.status).toBe("sent");
+
+      act(() => result.current.reset());
+
+      // Заявка уже ушла: сброс ответа проверки её не отменяет и не «разрешает» отправку.
+      expect(result.current.status).toBe("sent");
+      expect(result.current.order?.orderId).toBe("ord-1");
+      await act(() => result.current.send());
+      expect(client.postOrder).toHaveBeenCalledTimes(1);
+    });
   });
 });

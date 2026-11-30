@@ -17,9 +17,8 @@
 #   SYSTEM_PROMPT - системная инструкция оркестратора для читателя без словаря
 #   TOOLS_RULE - правило про вызов инструментов, добавляемое только при включённых инструментах
 #   STYLE_EXAMPLE - пример стиля, а не шаблон ответа
-#   BPS - базисный пункт как отношение для перевода издержек в рубли
+#   MODEL_OPTIONS - опции вызова модели: без рассуждений и с коротким ответом
 #   derived_numbers - человеческие числа от кода: разница цен, сумма заявки, издержки, комиссия, проскальзывание
-#   tools_enabled - инструменты в нарративе opt-in
 #   NUMBER_PATTERN - шаблон числа в тексте для сверки с расчётом
 #   META_KEYS - метаполя ответа, чьи цифры не считаются числами расчёта (включая имена инструментов)
 #   MODEL_PAYLOAD_DROP - служебные поля ответа, которые модели не нужны
@@ -28,6 +27,7 @@
 #   numbers_in_text - нормализованные числа, которые видит клиент
 #   numbers_in_payload - все числа, которые есть в ответе расчёта
 #   template_text - детерминированный текст без модели
+#   sources_entry - запись источника для карточки и расследования (общая с расследованием)
 #   run_narrative - собрать текст карточки: план, инструменты, проверка чисел
 # END_MODULE_MAP
 """Оркестратор текста карточки.
@@ -46,12 +46,13 @@ import re
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
 from typing import Any
 
 import structlog
 
+from app.clock import utc_now_iso
 from app.execution.is_cost import order_notional
+from app.scalars import BPS
 
 from app.llm.catalog import (
     CatalogError,
@@ -67,6 +68,9 @@ log = structlog.get_logger("llm.orchestrator")
 MAX_MODEL_CALLS = 3
 # Предел вызовов инструментов в одном ответе: защита от «пачки» вызовов в одном ходе.
 MAX_TOOL_CALLS_PER_CALL = 8
+# Опции вызова модели одни на оба цикла: рассуждения выключены, ответ короткий. Иначе один и тот же
+# вызов в оркестраторе и в расследовании расходился бы настройками.
+MODEL_OPTIONS: dict[str, Any] = {"reasoning": {"enabled": False}, "max_tokens": 400}
 
 SYSTEM_PROMPT = (
     "Ты — помощник брокерского приложения. Объясняешь клиенту последствия уже посчитанной заявки.\n"
@@ -203,11 +207,15 @@ def template_text(payload: Mapping[str, Any]) -> str:
     return " ".join(parts)
 
 
-def _sources_entry(tool: str, cached: bool, error: bool = False) -> dict[str, Any]:
-    """Запись источника: отказ отличается от успешного вызова признаком ошибки."""
+def sources_entry(tool: str, cached: bool, error: bool = False) -> dict[str, Any]:
+    """Запись источника: отказ отличается от успешного вызова признаком ошибки.
+
+    Единственный владелец формы записи: расследование импортирует её отсюда, чтобы метка времени
+    и набор полей не разошлись между карточкой и фактами.
+    """
     return {
         "tool": tool,
-        "at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "at": utc_now_iso(),
         "cached": cached,
         "error": error,
     }
@@ -251,10 +259,6 @@ def project_payload(payload: Mapping[str, Any]) -> dict[str, Any]:
             flags.append(flag)
     projected["flags"] = flags
     return projected
-
-
-# Базисный пункт как отношение: издержки в б.п. переводятся в рубли кодом, а не моделью.
-BPS = Decimal(10000)
 
 
 def _decimal(value: Any) -> Decimal | None:
@@ -327,26 +331,6 @@ def derived_numbers(payload: Mapping[str, Any]) -> dict[str, Any]:
     return derived
 
 
-# START_CONTRACT: tools_enabled
-#   PURPOSE: Инструменты в нарративе — opt-in: без явного списка они не передаются модели.
-#   INPUTS: { available_tools: Sequence[str] | None - имена разрешённых инструментов }
-#   OUTPUTS: { bool - переданы ли инструменты }
-#   SIDE_EFFECTS: [none]
-# END_CONTRACT: tools_enabled
-def tools_enabled(available_tools: Sequence[str] | None) -> bool:
-    return bool(available_tools)
-
-
-def _order_message(payload: Mapping[str, Any]) -> dict[str, Any]:
-    return {
-        "role": "user",
-        "content": (
-            "Данные расчёта (единственный источник чисел), JSON:\n"
-            + json.dumps(payload, ensure_ascii=False, default=str)
-        ),
-    }
-
-
 # START_CONTRACT: run_narrative
 #   PURPOSE: Собрать текст карточки: план вызовов, исполнение выбранных инструментов, текст и проверка.
 #   INPUTS: { llm: клиент с complete(), call_tool: исполнитель инструмента,
@@ -384,7 +368,7 @@ async def run_narrative(
         model_payload["derived"] = derived
         allowed_numbers = allowed_numbers | numbers_in_payload({"derived": derived})
     tools: list[dict[str, Any]] = []
-    if tools_enabled(available_tools):
+    if available_tools:
         names = set(available_tools or ())
         tools = [
             declaration
@@ -395,7 +379,13 @@ async def run_narrative(
 
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": system_prompt},
-        _order_message(model_payload),
+        {
+            "role": "user",
+            "content": (
+                "Данные расчёта (единственный источник чисел), JSON:\n"
+                + json.dumps(model_payload, ensure_ascii=False, default=str)
+            ),
+        },
     ]
     executed: set[str] = set()
     model_calls = 0
@@ -408,7 +398,7 @@ async def run_narrative(
             response: LLMResponse = await llm.complete(
                 messages,
                 tools=tools or None,
-                options={"reasoning": {"enabled": False}, "max_tokens": 400},
+                options=dict(MODEL_OPTIONS),
                 stream=True,
             )
             if ttft_ms is None:
@@ -447,20 +437,20 @@ async def run_narrative(
                         name, inject_context_arguments(name, arguments, account_id)
                     )
                 except CatalogError as error:
-                    sources.append(_sources_entry(name or "unknown", False, error=True))
+                    sources.append(sources_entry(name or "unknown", False, error=True))
                     messages.append(_tool_message(call_id, name, {"error": str(error)}))
                     continue
                 executed.add(signature)
                 try:
                     result = await call_tool(name, checked)
                 except Exception as error:  # noqa: BLE001 - ошибка инструмента уходит модели текстом
-                    sources.append(_sources_entry(name, False, error=True))
+                    sources.append(sources_entry(name, False, error=True))
                     log.warning("orchestrator_tool_error", tool=name, error=str(error)[:200])
                     messages.append(
                         _tool_message(call_id, name, {"error": f"Инструмент вернул ошибку: {error}"})
                     )
                     continue
-                sources.append(_sources_entry(name, result.cached))
+                sources.append(sources_entry(name, result.cached))
                 messages.append(_tool_message(call_id, name, result.data))
     except LLMError as error:
         log.warning("orchestrator_model_error", kind=type(error).__name__)

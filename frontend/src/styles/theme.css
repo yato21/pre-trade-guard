@@ -55,11 +55,8 @@
   /* синий — ссылки и акцентные подписи (в их системе это accent) */
   --color-link: #428bf9;
   --color-link-hover: #126df7;
-  --color-link-press: #156ed4;
 
   --color-positive: #00b92d;
-  --color-positive-text: #00a328;
-  --color-positive-pale: #00b92d29;
 
   --color-negative: #f52222;
   --color-negative-pale: #f5222224;
@@ -79,7 +76,6 @@
   --color-base: #ffffff;
   --color-base-alt: #f6f7f8;
   --color-border: #0010241f;
-  --color-border-focus: #00102470;
 
   /* подложки поверх фирменного градиента шапки и затемнение листа */
   --color-veil: rgba(255, 255, 255, 0.12);
@@ -152,14 +148,12 @@
   --info: var(--color-info);
   --positive: var(--color-positive);
   --warning: var(--color-warning);
-  --negative: var(--color-negative);
   --text-primary: var(--color-text);
   --text-secondary: var(--color-text-2);
   --text-tertiary: var(--color-text-3);
   --surface: var(--color-base);
   --surface-muted: var(--color-base-alt);
   --border: var(--color-border);
-  --radius-xs: 8px;
   --radius-s: var(--radius-chip);
   --radius-m: var(--radius-inner);
   --radius-l: var(--radius-field);
@@ -170,8 +164,6 @@
   --space-4: 16px;
   --space-5: 24px;
   --space-6: 32px;
-  --font: var(--font-text);
-  --shadow-card: var(--shadow-popup);
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────

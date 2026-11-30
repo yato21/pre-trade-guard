@@ -9,6 +9,7 @@ export interface InstrumentView {
   /** Имя бумаги: приходит из карточки каталога, а не из тикера (ADR-0030). */
   name: string;
   price: string | null;
+  /** Валюта бумаги: знак цены в шапке заявки (`currencySign`). */
   currency: string;
   lotSize: number | null;
 }

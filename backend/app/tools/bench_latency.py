@@ -3,7 +3,7 @@
 #   SCOPE: Живой прогон через ASGI с MCP-клиентом и офлайн-прогон на записанных фикстурах.
 #           Расчёты — в M-CHECK-SERVICE.
 #   DEPENDS: M-CHECK-SERVICE, M-MCP-CLIENT
-#   LINKS: M-LATENCY-BENCH, V-M-LATENCY-BENCH
+#   LINKS: M-CHECK-API, V-M-CHECK-API
 # END_MODULE_CONTRACT
 #
 # START_MODULE_MAP

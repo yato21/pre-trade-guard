@@ -1,9 +1,8 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { type InstrumentCard, type InstrumentSummary } from "@/api/types";
-import { checkFixture } from "@/test/fixtures/check";
+import { checkFor, ACCOUNT, SBER, SBER_CARD } from "@/test/fixtures/instruments";
 
 const postCheck = vi.fn();
 const postOrder = vi.fn();
@@ -25,43 +24,8 @@ vi.mock("@/api/client", async () => {
 
 import App from "./App";
 
-const SBER: InstrumentSummary = {
-  ticker: "SBER",
-  classCode: "TQBR",
-  instrumentUid: "uid-sber",
-  name: "Сбербанк",
-  kind: "share",
-  lotSize: 10,
-  currency: "RUB",
-  forQualInvestor: false,
-  weekend: false,
-};
-
-const SBER_CARD: InstrumentCard = {
-  ticker: "SBER",
-  classCode: "TQBR",
-  instrumentUid: "uid-sber",
-  name: "Сбербанк",
-  kind: "share",
-  lotSize: 10,
-  tickSize: "0.01",
-  currency: "RUB",
-  tradingStatus: "SECURITY_TRADING_STATUS_NORMAL_TRADING",
-  apiTradeAvailable: true,
-  forQualInvestor: false,
-  weekend: false,
-};
-
 /** Ответ проверки — про выбранную бумагу: сервер отвечает о той, которую проверил. */
-const SBER_CHECK = {
-  ...checkFixture,
-  instrument: {
-    ...checkFixture.instrument,
-    ticker: SBER_CARD.ticker,
-    classCode: SBER_CARD.classCode,
-    instrumentUid: SBER_CARD.instrumentUid,
-  },
-};
+const SBER_CHECK = checkFor(SBER_CARD);
 
 /** Бумага выбирается клиентом: экран больше не подставляет её сам. */
 async function chooseSber() {
@@ -72,7 +36,10 @@ async function chooseSber() {
   );
 }
 
-describe("экран заявки", () => {
+// Пустая форма, расчёт по вводу и лист деталей проверяются в OrderScreen.test.tsx
+// (V-M-ORDER-SCREEN): здесь остаётся только то, что даёт сборка App с настоящим
+// клиентом из модуля, — отправка заявки и степпер.
+describe("App: сквозной путь через клиент из модуля", () => {
   beforeEach(() => {
     postCheck.mockReset().mockResolvedValue(SBER_CHECK);
     postOrder.mockReset().mockResolvedValue({
@@ -86,56 +53,9 @@ describe("экран заявки", () => {
       createdAt: "2026-11-17T13:00:00Z",
       warnings: [],
     });
-    listAccounts
-      .mockReset()
-      .mockResolvedValue([{ id: "acc-1", name: "Брокерский", type: "BROKER", status: "OPEN" }]);
+    listAccounts.mockReset().mockResolvedValue([ACCOUNT]);
     listInstruments.mockReset().mockResolvedValue({ contractVersion: 1, items: [SBER] });
     fetchInstrument.mockReset().mockResolvedValue({ contractVersion: 1, instrument: SBER_CARD });
-  });
-
-  it("пустая форма: бумага не выбрана, строка ждёт количества, кнопка выключена", async () => {
-    render(<App />);
-
-    expect(screen.getByText("Покупка")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Проверка" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Стакан" })).toBeInTheDocument();
-    expect(await screen.findByText(/посчитаем последствия заявки/)).toBeInTheDocument();
-    const cta = screen.getByTestId("order-cta");
-    expect(cta).toBeDisabled();
-    expect(cta).toHaveTextContent("Купить");
-    expect(cta.parentElement).toHaveTextContent(/Выберите бумагу/);
-    expect(postCheck).not.toHaveBeenCalled();
-  });
-
-  it("считает по вводу: строка показывает числа, кнопка включается", async () => {
-    render(<App />);
-    await waitFor(() => expect(listAccounts).toHaveBeenCalled());
-    await chooseSber();
-
-    await userEvent.type(screen.getByLabelText("Количество"), "100");
-
-    await waitFor(() => expect(postCheck).toHaveBeenCalledTimes(1), { timeout: 3000 });
-    expect(postCheck.mock.calls[0][0]).toMatchObject({
-      accountId: "acc-1",
-      quantity: 100,
-      instrument: { ticker: "SBER", classCode: "TQBR" },
-    });
-    expect(await screen.findByText(/издержки/)).toBeInTheDocument();
-    expect(screen.getByTestId("order-cta")).toBeEnabled();
-  });
-
-  it("открывает детали листом и показывает карточку", async () => {
-    render(<App />);
-    await waitFor(() => expect(listAccounts).toHaveBeenCalled());
-    await chooseSber();
-    await userEvent.type(screen.getByLabelText("Количество"), "5");
-    await waitFor(() => expect(postCheck).toHaveBeenCalled(), { timeout: 3000 });
-
-    await userEvent.click(screen.getByRole("button", { name: "Проверка" }));
-
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByRole("heading", { name: "Последствия заявки" })).toBeInTheDocument();
-    expect(within(dialog).getByText("Исполнение")).toBeInTheDocument();
   });
 
   it("отправляет заявку и показывает номер", async () => {

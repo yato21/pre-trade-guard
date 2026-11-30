@@ -11,7 +11,6 @@
 #   call_with_source - вызов инструмента с записью источника
 #   MCPClient.call_tool - вызвать инструмент, списав бюджет сервиса инструментов, и записать источник
 #   INSTRUMENT_SERVICE_PREFIXES - методы сервиса инструментов, чьи вызовы тратят бюджет
-#   MCPClient.sources - журнал фактических вызовов tool, at, cached
 #   ToolResult - данные ответа и признак попадания в кэш
 #   TTLCache - кэш в памяти процесса по ключу инструмент плюс аргументы
 #   TTL_BY_TOOL - TTL в секундах по имени инструмента из раздела Thresholds
@@ -38,11 +37,11 @@ import asyncio
 import json
 import time
 from dataclasses import dataclass
-from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, Mapping
 
 import httpx
 
+from app.clock import utc_now_iso
 from app.config import Settings
 from app.mcp.budget import CHECK, InstrumentsBudget
 
@@ -136,9 +135,6 @@ class TTLCache:
     def put(self, key: str, payload: dict[str, Any]) -> None:
         self._items[key] = (self._clock(), payload)
 
-    def clear(self) -> None:
-        self._items.clear()
-
 
 # START_CONTRACT: MCPClient
 #   PURPOSE: Одна сессия MCP на процесс: initialize, tools/call, кэш и журнал источников.
@@ -189,7 +185,6 @@ class MCPClient:
         self._session_id: str | None = None
         self._initialized = False
         self._request_id = 0
-        self.sources: list[dict[str, Any]] = []
 
     # START_CONTRACT: MCPClient.__aenter__
     #   PURPOSE: Открыть httpx-клиент с бандлом сертификатов и таймаутом из настроек.
@@ -389,10 +384,9 @@ class MCPClient:
     def _record(self, tool: str, cached: bool) -> dict[str, Any]:
         record = {
             "tool": tool,
-            "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "at": utc_now_iso(),
             "cached": cached,
         }
-        self.sources.append(record)
         return record
 
     def _next_id(self) -> int:
