@@ -189,7 +189,8 @@ export default function OrderScreen({ api, liveApi }: OrderScreenProps): ReactEl
       return { label: CTA_LABELS.error, caption: hint.message, disabled: false };
     }
     if (hint.kind === "checking") {
-      return { label: CTA_LABELS.checking, caption: CTA_CAPTIONS.checking, disabled: true };
+      // Проверка идёт — покупку это не блокирует: нажатие дождётся расчёта и отправит заявку.
+      return { label: DIRECTION_ACTIONS[form.direction], caption: CTA_CAPTIONS.checking, disabled: false };
     }
     if (hint.kind === "ready") {
       return {
@@ -207,19 +208,22 @@ export default function OrderScreen({ api, liveApi }: OrderScreenProps): ReactEl
   }, [flow.order, form.direction, form.ticker, formError, hint, sending]);
 
   const onCta = useCallback(() => {
-    if (hint.kind === "error") {
-      live.refresh();
-      return;
-    }
     if (hint.kind === "blocked") {
+      // Квалификация — ограничение брокера: показываем объяснение, но кнопку не выключаем.
       openSheet();
       return;
     }
+    if (hint.kind === "error" || hint.kind === "checking") {
+      // Проверка ещё идёт или не удалась: считаем при необходимости и отправляем — основной
+      // сценарий официального клиента не должен ждать нашу подсказку.
+      void flow.send();
+      return;
+    }
     void flow.send();
-  }, [flow, hint.kind, live, openSheet]);
+  }, [flow, hint.kind, openSheet]);
 
   return (
-    <>
+    <div className="flex min-h-dvh flex-col">
       <OrderHeader
         title={DIRECTION_LABELS[form.direction]}
         instrument={instrument}
@@ -307,6 +311,6 @@ export default function OrderScreen({ api, liveApi }: OrderScreenProps): ReactEl
           onApplyAlternative={(next) => void flow.applyAlternative(next)}
         />
       </Sheet>
-    </>
+    </div>
   );
 }

@@ -66,7 +66,9 @@ describe("useCheckFlow", () => {
       expect(result.current.check).toBe(check);
     });
 
-    it("applies an alternative price and re-checks without sending", async () => {
+    it("applies an alternative price without a second check", async () => {
+      // Проверку после применения альтернативы делает живая подсказка одна: раньше на это
+      // действие уходило три расчёта (замер e2e 30.11).
       const client = api();
       const { result } = renderHook(() => useCheckFlow(client, SELECTED));
       await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
@@ -75,9 +77,9 @@ describe("useCheckFlow", () => {
 
       expect(result.current.form.price).toBe("87.6");
       expect(result.current.form.orderType).toBe("limit");
-      expect(client.postCheck).toHaveBeenCalledTimes(1);
+      expect(client.postCheck).not.toHaveBeenCalled();
       expect(client.postOrder).not.toHaveBeenCalled();
-      expect(result.current.status).toBe("checked");
+      expect(result.current.status).toBe("idle");
     });
 
     it("reports a network failure and recovers on a new check", async () => {
@@ -96,19 +98,17 @@ describe("useCheckFlow", () => {
   });
 
   describe("отправка заявки", () => {
-    it("sends only in checked state, and a rejected send keeps the card", async () => {
+    it("checks before sending when there is no fresh result, and a rejected send keeps the card", async () => {
       const client = api({
         postOrder: vi.fn().mockRejectedValue(new ApiError("ORDER_REJECTED", "Брокер отклонил заявку.", 409)),
       });
       const { result } = renderHook(() => useCheckFlow(client, SELECTED));
       await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
 
-      // До проверки отправки нет.
+      // Нажатие без готовой проверки само считает и отправляет: подсказка не блокирует покупку.
       await act(() => result.current.send());
-      expect(client.postOrder).not.toHaveBeenCalled();
-
-      await act(() => result.current.runCheck());
-      await act(() => result.current.send());
+      expect(client.postCheck).toHaveBeenCalledTimes(1);
+      expect(client.postOrder).toHaveBeenCalledTimes(1);
 
       // Отказ отправки — состояние ошибки, но карточка проверки остаётся.
       expect(result.current.status).toBe("error");
@@ -140,26 +140,27 @@ describe("useCheckFlow", () => {
   });
 
   describe("устаревшая проверка", () => {
-    it("смена поля и упавшая проверка делают прежнюю карточку неотправляемой", async () => {
+    it("смена поля и упавшая проверка не мешают отправке, но устаревшая карточка не используется", async () => {
       // 1. Смена поля после проверки: прежний ответ больше нельзя отправить,
       // и брокер не получает заявку со устаревшей карточкой.
-      const postOrderAfterChange = vi.fn();
+      const postOrderAfterChange = vi.fn().mockResolvedValue({ orderId: "ord-1", status: "NEW" });
       const first = renderHook(() => useCheckFlow(api({ postOrder: postOrderAfterChange }), SELECTED));
       await waitFor(() => expect(first.result.current.form.accountId).toBe("acc-1"));
       await act(() => first.result.current.runCheck());
       act(() => first.result.current.setField({ quantity: 20 }));
       await act(() => first.result.current.send());
-      expect(postOrderAfterChange).not.toHaveBeenCalled();
-      expect(first.result.current.status).not.toBe("checked");
-      expect(first.result.current.order).toBeNull();
+      // Проверка не блокирует покупку: экран считает заново по текущей форме и отправляет
+      // заявку. Прежний (устаревший) результат проверки при этом не используется.
+      expect(first.result.current.status).toBe("sent");
+      expect(first.result.current.order?.orderId).toBe("ord-1");
       first.unmount();
 
       // 2. Упавшая проверка не открывает отправку даже повторным нажатием.
       const failing = vi
         .fn()
         .mockRejectedValueOnce(new ApiError("MCP_TIMEOUT", "Таймаут.", 504))
-        .mockResolvedValueOnce(check);
-      const postOrderAfterFailure = vi.fn();
+        .mockResolvedValue(check);
+      const postOrderAfterFailure = vi.fn().mockResolvedValue({ orderId: "ord-2", status: "NEW" });
       const second = renderHook(() =>
         useCheckFlow(api({ postCheck: failing, postOrder: postOrderAfterFailure }), SELECTED),
       );
@@ -167,12 +168,13 @@ describe("useCheckFlow", () => {
       await act(() => second.result.current.runCheck());
 
       await act(() => second.result.current.send());
-      expect(postOrderAfterFailure).not.toHaveBeenCalled();
-      expect(failing).toHaveBeenCalledTimes(1);
-      expect(second.result.current.status).toBe("error");
+      // Упавшая проверка тоже не блокирует: экран пробует снова, и если расчёт прошёл —
+      // отправляет заявку. Это не отменяет серверную перепроверку перед заявкой.
+      expect(second.result.current.status).toBe("sent");
+      expect(postOrderAfterFailure).toHaveBeenCalledTimes(1);
 
       await act(() => second.result.current.runCheck());
-      expect(failing).toHaveBeenCalledTimes(2);
+      expect(failing).toHaveBeenCalledTimes(3);
       expect(second.result.current.status).toBe("checked");
     });
 

@@ -144,11 +144,21 @@ export function useCheckFlow(
       const options: RequestOptions = { checkId: result.requestId };
       // Сначала поток: текст появляется по мере генерации. Если поток недоступен или
       // оборвался, экран уходит на обычный JSON-путь — поведение карточки не меняется.
-      const partial = (text: string): void => {
+      let accumulated = "";
+      const partial = (piece: string): void => {
         if (token !== checkTokenRef.current) {
           return;
         }
-        setNarrative({ contractVersion: 1, requestId: result.requestId, text, degraded: false, sources: [] });
+        // Дельты — куски текста, а не готовые абзацы: их нужно складывать, иначе каждое
+        // слово заменяет предыдущее и текст виден только целиком в конце.
+        accumulated += piece;
+        setNarrative({
+          contractVersion: 1,
+          requestId: result.requestId,
+          text: accumulated,
+          degraded: false,
+          sources: [],
+        });
       };
       const stream = client.streamNarrative
         ? client.streamNarrative(request, { onDelta: partial, checkId: result.requestId })
@@ -318,10 +328,6 @@ export function useCheckFlow(
   );
 
   const performSend = useCallback(async () => {
-    const currentCheck = checkRef.current;
-    if (currentCheck === null) {
-      return;
-    }
     const current = formRef.current;
     const idempotencyKey = (sendKeyRef.current ??= newId());
     setStatus("sending");
@@ -350,13 +356,23 @@ export function useCheckFlow(
    * Проверку повторяет экран через `live.refresh`, а не этот хук.
    */
   const send = useCallback(async () => {
-    if (checkRef.current === null) {
+    if (status === "sending" || status === "sent") {
       return;
     }
-    if (status === "checked" || (status === "error" && failedActionRef.current === "send")) {
+    // Повтор после сбоя отправки сохраняет ключ идемпотентности: новый расчёт его сбросил бы,
+    // и брокер получил бы вторую заявку. Здесь только повтор.
+    if (status === "error" && failedActionRef.current === "send") {
       await performSend();
+      return;
     }
-  }, [performSend, status]);
+    // Проверка не блокирует основной сценарий: если свежего результата нет или он устарел,
+    // считаем и сразу отправляем. Заявку всё равно перепроверяет сервер, а пользователь
+    // официального клиента не должен ждать нас, чтобы нажать «Купить».
+    if (status !== "checked" || checkRef.current === null) {
+      await runCheck();
+    }
+    await performSend();
+  }, [performSend, runCheck, status]);
 
   const applyAlternative = useCallback(
     async (price: string) => {
@@ -379,9 +395,11 @@ export function useCheckFlow(
       failedActionRef.current = null;
       // Новая цена — новая проверка: до её ответа отправлять нечего.
       setStatus("idle");
-      await runCheck(next);
+      // Вторую проверку не запускаем: форма изменилась, и живую подсказку посчитает
+      // useLiveHint, а её результат придёт в карточку через adopt. Раньше на одно
+      // действие уходило три расчёта (замер e2e 30.11).
     },
-    [runCheck, status],
+    [status],
   );
 
   // Отправка события журнала: ошибку показываем, но сценарий не останавливаем.
