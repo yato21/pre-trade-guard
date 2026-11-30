@@ -332,6 +332,7 @@ class CheckService:
         request: CheckRequest,
         llm: Any,
         response: CheckResponse | None = None,
+        on_delta: Callable[[str], Awaitable[None]] | None = None,
     ) -> tuple[CheckResponse, InvestigationResult]:
         response = response or await self.check(request)
         anomalies = [anomaly.model_dump() for anomaly in response.anomalies]
@@ -349,7 +350,14 @@ class CheckService:
 
         try:
             result = await asyncio.wait_for(
-                run_investigation(llm, call_tool, payload, anomalies, account_id=str(request.account_id)),
+                run_investigation(
+                    llm,
+                    call_tool,
+                    payload,
+                    anomalies,
+                    account_id=str(request.account_id),
+                    on_delta=on_delta,
+                ),
                 timeout=INVESTIGATION_TIMEOUT_SECONDS,
             )
         except asyncio.TimeoutError:

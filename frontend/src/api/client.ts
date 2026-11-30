@@ -124,13 +124,15 @@ function parseSse(raw: string): { name: string; data: unknown } | null {
  * Существующий `fetchNarrative` остаётся: экран использует его как запасной путь, если
  * поток недоступен. Ошибка в потоке приходит событием `error` в конверте контракта.
  */
-export async function streamNarrative(
+/** Открыть SSE-поток: те же заголовки корреляции, что у обычных запросов. */
+async function openStream(
+  path: string,
   body: CheckRequest,
-  handlers: NarrativeStreamHandlers = {},
-): Promise<NarrativeResponse> {
+  handlers: NarrativeStreamHandlers,
+): Promise<Response> {
   let response: Response;
   try {
-    response = await fetch(`${API_PREFIX}/check/narrative/stream`, {
+    response = await fetch(`${API_PREFIX}${path}`, {
       method: "POST",
       body: JSON.stringify(body),
       signal: handlers.signal,
@@ -149,14 +151,22 @@ export async function streamNarrative(
     throw new ApiError("NETWORK", "Сервер проверки недоступен.", 0);
   }
   if (!response.ok || !response.body) {
-    // Потока нет: пусть вызывающий уйдёт на обычный JSON-путь.
+    // Потока нет: вызывающий уйдёт на обычный JSON-путь.
     throw new ApiError("STREAM_UNAVAILABLE", `Сервер ответил ${response.status}.`, response.status);
   }
+  return response;
+}
 
-  const reader = response.body.getReader();
+/** Прочитать SSE-поток: дельты отдаются получателю, `done` возвращается вызывающему. */
+async function readSse<T>(
+  response: Response,
+  handlers: NarrativeStreamHandlers,
+  fallbackMessage: string,
+): Promise<T> {
+  const reader = response.body!.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
-  let done: NarrativeResponse | null = null;
+  let done: T | null = null;
   let failure: ApiError | null = null;
   try {
     for (;;) {
@@ -172,12 +182,10 @@ export async function streamNarrative(
           if (event.name === "delta") {
             handlers.onDelta?.(String((event.data as { text?: string }).text ?? ""));
           } else if (event.name === "done") {
-            done = event.data as NarrativeResponse;
+            done = event.data as T;
           } else if (event.name === "error") {
-            const envelope = (event.data as { code?: string; message?: string }).code
-              ? (event.data as { code: string; message?: string })
-              : { code: "INTERNAL", message: "Текст карточки недоступен" };
-            failure = new ApiError(envelope.code, envelope.message ?? "Текст недоступен.", 0);
+            const envelope = (event.data as { code?: string; message?: string });
+            failure = new ApiError(envelope.code ?? "INTERNAL", envelope.message ?? fallbackMessage, 0);
           }
         }
         index = buffer.indexOf("\n\n");
@@ -190,7 +198,7 @@ export async function streamNarrative(
     if (handlers.signal?.aborted || (error instanceof DOMException && error.name === "AbortError")) {
       throw new ApiError("ABORTED", "Запрос отменён.", 0);
     }
-    throw new ApiError("NETWORK", "Поток текста оборвался.", 0);
+    throw new ApiError("NETWORK", "Поток оборвался.", 0);
   } finally {
     reader.releaseLock();
   }
@@ -198,9 +206,26 @@ export async function streamNarrative(
     throw failure;
   }
   if (!done) {
-    throw new ApiError("STREAM_ENDED", "Поток текста оборвался.", 0);
+    throw new ApiError("STREAM_ENDED", "Поток оборвался.", 0);
   }
   return done;
+}
+
+export async function streamNarrative(
+  body: CheckRequest,
+  handlers: NarrativeStreamHandlers = {},
+): Promise<NarrativeResponse> {
+  const response = await openStream("/check/narrative/stream", body, handlers);
+  return readSse<NarrativeResponse>(response, handlers, "Текст карточки недоступен.");
+}
+
+/** Объяснение аномалий потоком: блок «что могло повлиять» наполняется по мере генерации. */
+export async function streamInvestigation(
+  body: CheckRequest,
+  handlers: NarrativeStreamHandlers = {},
+): Promise<InvestigationResponse> {
+  const response = await openStream("/check/investigate/stream", body, handlers);
+  return readSse<InvestigationResponse>(response, handlers, "Расследование недоступно.");
 }
 
 export function fetchNarrative(body: CheckRequest, options: RequestOptions = {}): Promise<NarrativeResponse> {

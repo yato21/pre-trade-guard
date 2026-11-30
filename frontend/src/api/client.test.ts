@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, fetchInstrument, fetchNarrative, listAccounts, listInstruments, postCheck, postOrder, streamNarrative } from "./client";
+import { ApiError, fetchInstrument, fetchNarrative, listAccounts, listInstruments, postCheck, postOrder, streamInvestigation, streamNarrative } from "./client";
 
 const checkResponse = { contractVersion: 1, requestId: "r", flags: [] };
 
@@ -311,5 +311,26 @@ describe("поток текста карточки", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(sseResponse(['event: delta\ndata: {"text": "начало"}\n\n'])));
 
     await expect(streamNarrative({} as never)).rejects.toBeInstanceOf(ApiError);
+  });
+});
+
+describe("поток объяснения аномалий", () => {
+  it("отдаёт дельты и финальный ответ", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        sseResponse([
+          'event: delta\ndata: {"text": "Сначала "}\n\n',
+          'event: delta\ndata: {"text": "объяснение."}\n\n',
+          `event: done\ndata: ${JSON.stringify({ contractVersion: 1, requestId: "i-1", anomalies: [], facts: [], text: "Сначала объяснение.", degraded: false, sources: [] })}\n\n`,
+        ]),
+      ),
+    );
+    const pieces: string[] = [];
+
+    const result = await streamInvestigation({} as never, { onDelta: (text) => pieces.push(text) });
+
+    expect(pieces).toEqual(["Сначала ", "объяснение."]);
+    expect(result.text).toBe("Сначала объяснение.");
   });
 });

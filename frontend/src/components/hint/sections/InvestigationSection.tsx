@@ -2,7 +2,7 @@ import { type ReactElement } from "react";
 
 import { type AnomalyRecord, type InvestigationResponse } from "@/api/types";
 import { formatTime } from "@/lib/format";
-import { CARD_SECTIONS } from "@/lib/labels";
+import { CARD_SECTIONS, INVESTIGATION_DEGRADED_NOTE } from "@/lib/labels";
 import Section from "./Section";
 
 interface InvestigationSectionProps {
@@ -21,7 +21,11 @@ export default function InvestigationSection({
   }
 
   const finished = !loading && investigation !== null;
-  const failed = finished && investigation.degraded;
+  // «Не завершено» — только когда объяснения и фактов нет вовсе. Если текст собрался,
+  // но деградировал (например, модель назвала числа вне расчёта), говорим причину.
+  const hasContent = (investigation?.text ?? "").length > 0 || (investigation?.facts.length ?? 0) > 0;
+  const failed = finished && investigation.degraded && !hasContent;
+  const degradedText = finished && investigation.degraded && hasContent;
 
   return (
     <Section title={CARD_SECTIONS.investigation}>
@@ -32,8 +36,10 @@ export default function InvestigationSection({
           </li>
         ))}
       </ul>
-      {loading ? <p className="check-card__note">Расследование идёт...</p> : null}
-      {finished && investigation.text ? (
+      {loading && !investigation?.text ? (
+        <p className="check-card__note">Расследование идёт...</p>
+      ) : null}
+      {investigation?.text ? (
         <p className="check-card__narrative">{investigation.text}</p>
       ) : null}
       {finished && investigation.facts.length > 0 ? (
@@ -49,6 +55,9 @@ export default function InvestigationSection({
         </ul>
       ) : null}
       {failed ? <p className="check-card__note">Расследование не завершено.</p> : null}
+      {degradedText ? (
+        <p className="check-card__note">{INVESTIGATION_DEGRADED_NOTE(investigation.reason)}</p>
+      ) : null}
     </Section>
   );
 }

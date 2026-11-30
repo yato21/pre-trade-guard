@@ -393,7 +393,8 @@ describe("HintCard", () => {
       expect(within(loaded).getByText(/invest_get_share_dividends: записей 1/)).toBeInTheDocument();
     });
 
-    it("незавершённость объясняется вместо выдумки — с шаблоном проверенного и без", () => {
+    it("незавершённость объясняется причиной, а не общей плашкой", () => {
+      // Факты есть, текста нет: объяснение собрано кодом — говорим причину, а не «не завершено».
       const { rerender, onApplyAlternative } = renderCard({
         check: checkWithAnomaly,
         investigation: { ...answer, text: "", degraded: true, reason: "no_evidence" },
@@ -401,7 +402,8 @@ describe("HintCard", () => {
       });
 
       const region = screen.getByRole("region", { name: "Что могло повлиять" });
-      expect(within(region).getByText(/Расследование не завершено/)).toBeInTheDocument();
+      expect(within(region).getByText(/не дали данных для рассуждения/)).toBeInTheDocument();
+      expect(within(region).queryByText(/Расследование не завершено/)).not.toBeInTheDocument();
 
       // Шаблон с перечнем проверенного: причина не установлена, но пометка остаётся.
       rerender(
@@ -424,7 +426,29 @@ describe("HintCard", () => {
 
       const withTemplate = screen.getByRole("region", { name: "Что могло повлиять" });
       expect(within(withTemplate).getByText(/Причина не установлена/)).toBeInTheDocument();
-      expect(within(withTemplate).getByText(/Расследование не завершено/)).toBeInTheDocument();
+      expect(within(withTemplate).getByText(/числа, которых нет в расчёте/)).toBeInTheDocument();
+
+      // Ни текста, ни фактов — вот тогда «не завершено».
+      rerender(
+        <HintCard
+          check={checkWithAnomaly}
+          onApplyAlternative={onApplyAlternative}
+          investigation={{
+            contractVersion: 1,
+            requestId: "i-3",
+            anomalies: [],
+            facts: [],
+            text: "",
+            degraded: true,
+            reason: "timeout",
+            sources: [],
+          }}
+          investigationLoading={false}
+        />,
+      );
+
+      const empty = screen.getByRole("region", { name: "Что могло повлиять" });
+      expect(within(empty).getByText(/Расследование не завершено/)).toBeInTheDocument();
     });
   });
 
