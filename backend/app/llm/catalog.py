@@ -192,13 +192,13 @@ TOOL_CATALOG: tuple[ToolSpec, ...] = (
     ToolSpec(
         name="invest_get_positions",
         description="Позиции клиента по счёту: количество и заблокированное количество.",
-        properties={"accountId": {"type": "string", "description": "Идентификатор счёта"}},
+        properties={"accountId": {"type": "string", "description": "Идентификатор счёта (подставляется автоматически)"}},
         required=("accountId",),
     ),
     ToolSpec(
         name="invest_get_broker_account_margin",
         description="Маржа по счёту: доступные средства и обеспечение.",
-        properties={"accountId": {"type": "string", "description": "Идентификатор счёта"}},
+        properties={"accountId": {"type": "string", "description": "Идентификатор счёта (подставляется автоматически)"}},
         required=("accountId",),
     ),
     ToolSpec(
@@ -253,7 +253,7 @@ TOOL_CATALOG: tuple[ToolSpec, ...] = (
         name="invest_get_order_price",
         description="Предварительный расчёт по заявке: комиссия и НКД при исполнении.",
         properties={
-            "accountId": {"type": "string", "description": "Идентификатор счёта"},
+            "accountId": {"type": "string", "description": "Идентификатор счёта (подставляется автоматически)"},
             "instrumentId": {"type": "string", "description": "Идентификатор бумаги"},
             "quantity": {"type": "integer", "description": "Количество лотов"},
             "price": {
