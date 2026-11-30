@@ -35,18 +35,37 @@ export function formatSnapshot(snapshotAt: string): string {
   return SNAPSHOT_FORMATTER.format(date);
 }
 
-/** Лоты с правильным склонением: 1 лот, 2 лота, 5 лотов, 11 лотов, 21 лот. */
-export function formatLots(quantity: number): string {
-  const absolute = Math.abs(quantity);
+/**
+ * Русское склонение по числу: 1 лот, 2 лота, 5 лотов, 11 лотов, 21 лот.
+ * Одна формула на проект — лоты, дни и любые счётные подписи (иначе получалось «через 2 дней»).
+ */
+export function pluralRu(count: number, forms: readonly [string, string, string]): string {
+  const absolute = Math.abs(Math.trunc(count));
   const lastDigit = absolute % 10;
   const lastTwoDigits = absolute % 100;
   if (lastDigit === 1 && lastTwoDigits !== 11) {
-    return `${quantity} лот`;
+    return forms[0];
   }
   if (lastDigit >= 2 && lastDigit <= 4 && (lastTwoDigits < 12 || lastTwoDigits > 14)) {
-    return `${quantity} лота`;
+    return forms[1];
   }
-  return `${quantity} лотов`;
+  return forms[2];
+}
+
+/** Лоты с правильным склонением: 1 лот, 2 лота, 5 лотов, 11 лотов, 21 лот. */
+export function formatLots(quantity: number): string {
+  return `${quantity} ${pluralRu(quantity, ["лот", "лота", "лотов"])}`;
+}
+
+/** Сколько дней до события словами: « (через 2 дня)», « (сегодня)», пусто если даты нет. */
+export function formatDaysUntil(days: number | null | undefined): string {
+  if (days === null || days === undefined) {
+    return "";
+  }
+  if (days === 0) {
+    return " (сегодня)";
+  }
+  return ` (через ${days} ${pluralRu(days, ["день", "дня", "дней"])})`;
 }
 
 /** Рубли без копеек: издержки в карточке и строке. */

@@ -11,7 +11,6 @@
 #   call_with_source - вызов инструмента с записью источника
 #   MCPClient.call_tool - вызвать инструмент, списав бюджет сервиса инструментов, и записать источник
 #   INSTRUMENT_SERVICE_PREFIXES - методы сервиса инструментов, чьи вызовы тратят бюджет
-#   MCPClient.sources - журнал фактических вызовов tool, at, cached
 #   ToolResult - данные ответа и признак попадания в кэш
 #   TTLCache - кэш в памяти процесса по ключу инструмент плюс аргументы
 #   TTL_BY_TOOL - TTL в секундах по имени инструмента из раздела Thresholds
@@ -189,7 +188,6 @@ class MCPClient:
         self._session_id: str | None = None
         self._initialized = False
         self._request_id = 0
-        self.sources: list[dict[str, Any]] = []
 
     # START_CONTRACT: MCPClient.__aenter__
     #   PURPOSE: Открыть httpx-клиент с бандлом сертификатов и таймаутом из настроек.
@@ -392,7 +390,6 @@ class MCPClient:
             "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "cached": cached,
         }
-        self.sources.append(record)
         return record
 
     def _next_id(self) -> int:

@@ -765,3 +765,24 @@ async def test_flat_daily_candles_degrade_instead_of_422(app_with) -> None:
     assert data["execution"]["asIs"]["impactExtraRangeBps"] is None
     assert any("не оценён" in warning for warning in data["warnings"])
     assert "sigma_d" not in answer.text and "V_d" not in answer.text
+
+@pytest.mark.anyio
+async def test_journal_failure_does_not_break_check(app_with, monkeypatch) -> None:
+    """Сбой журнала не ломает проверку — и не превращается в 500 из-за логгера.
+
+    В обработчике сбоя журнала обращались к неопределённому `log`: вместо «проверка прошла,
+    запись не удалась» клиент получал 500 INTERNAL. Тест держит обещание «журнал не вправе
+    ломать обработку запроса».
+    """
+
+    from app.api import routes
+
+    class BrokenStore:
+        def append(self, **_kwargs: object) -> None:
+            raise RuntimeError("диск закончился")
+
+    monkeypatch.setattr(routes, "journal_store", lambda app: BrokenStore())
+
+    response = await call(app_with, request_body())
+
+    assert response.status_code == 200

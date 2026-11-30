@@ -95,6 +95,8 @@ from app.service.errors import (
 )
 
 router = APIRouter()
+# Логгер HTTP-слоя: используется в record(), чтобы сбой журнала был виден, но не ломал ответ.
+log = structlog.get_logger("http")
 
 
 # START_CONTRACT: llm_client
@@ -333,7 +335,10 @@ async def create_order(request: OrderRequest, http_request: Request) -> OrderRes
         sender = OrderSender(service)
         http_request.app.state.order_sender = sender
 
-    response = await sender.send(request)
+    try:
+        response = await sender.send(request)
+    except (MCPTimeout, MCPUnavailable, MCPError) as error:
+        raise mcp_failure(error, "Заявка не отправлена") from error
 
     record(
         action="отправка заявки",
@@ -453,10 +458,8 @@ async def list_accounts(http_request: Request) -> list[dict[str, str]]:
     client = http_request.app.state.resolve_client()
     try:
         result = await client.call_tool("invest_list_accounts", {})
-    except MCPTimeout as error:
-        raise McpTimedOut(f"Счета не загрузились: {error}") from error
-    except (MCPUnavailable, MCPError) as error:
-        raise McpDown(f"Счета не загрузились: {error}") from error
+    except (MCPTimeout, MCPUnavailable, MCPError) as error:
+        raise mcp_failure(error, "Счета не загрузились") from error
     accounts = result.data.get("accounts") or []
     return [
         {
@@ -587,10 +590,8 @@ def instruments_error(error: Exception) -> ApiError:
         return InstrumentNotTradableError(str(error))
     if isinstance(error, InstrumentNotFound):
         return InstrumentMissing(str(error))
-    if isinstance(error, MCPTimeout):
-        return McpTimedOut(f"Каталог не ответил: {error}")
-    if isinstance(error, (MCPUnavailable, MCPError)):
-        return McpDown(f"Каталог недоступен: {error}")
+    if isinstance(error, (MCPTimeout, MCPUnavailable, MCPError)):
+        return mcp_failure(error, "Каталог")
     raise error
 
 
@@ -639,6 +640,20 @@ async def instrument_card(http_request: Request, uid: str) -> dict[str, Any]:
     payload = {"contractVersion": 1, "instrument": instrument_card_payload(card)}
     validate_instruments_response(payload)
     return payload
+
+
+# START_CONTRACT: mcp_failure
+#   PURPOSE: Ошибку MCP превратить в код контракта, чтобы таймаут брокера не становился 500.
+#   INPUTS: { error: Exception - ошибка клиента MCP, label: str - что именно не удалось }
+#   OUTPUTS: { ApiError - McpTimedOut для таймаута, McpDown для недоступности и прочих ошибок }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: mcp_failure
+def mcp_failure(error: Exception, label: str) -> ApiError:
+    if isinstance(error, MCPTimeout):
+        return McpTimedOut(f"{label}: {error}")
+    if isinstance(error, (MCPUnavailable, MCPError)):
+        return McpDown(f"{label}: {error}")
+    raise error
 
 
 # START_CONTRACT: api_error_handler

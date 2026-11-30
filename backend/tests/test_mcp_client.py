@@ -89,9 +89,9 @@ async def test_call_tool_parses_json_response() -> None:
     assert result.data == {"money": "100.50", "lots": 3}
     assert result.cached is False
     assert result.tool == "invest_get_orderbook"
-    assert len(client.sources) == 1
-    assert client.sources[0]["tool"] == "invest_get_orderbook"
-    assert client.sources[0]["cached"] is False
+    # Время вызова приходит в самом результате: отдельный журнал внутри клиента не нужен,
+    # он рос бы без предела на всё время жизни процесса.
+    assert result.at.endswith("+00:00")
     assert recorder.methods().count("initialize") == 1
 
 
@@ -130,7 +130,7 @@ async def test_cache_hit_skips_network_and_marks_cached() -> None:
     assert first.cached is False
     assert second.cached is True
     assert second.data == first.data
-    assert [entry["cached"] for entry in client.sources] == [False, True]
+    assert (first.cached, second.cached) == (False, True)
 
 
 async def test_cache_key_includes_arguments() -> None:

@@ -1,4 +1,5 @@
 import { type Direction, type InstrumentKind, type OrderType } from "@/api/types";
+import { pluralRu } from "@/lib/format";
 
 /**
  * Подписи и варианты выбора для интерфейса — в одном месте (ADR-0029).
@@ -52,15 +53,7 @@ export function pickerTooOftenWait(seconds: number): string {
 
 /** Сколько бумаг нашлось: текст для диктора — смена состояния списка должна быть слышна (C-024). */
 export function pickerFound(count: number): string {
-  const lastDigit = count % 10;
-  const lastTwoDigits = count % 100;
-  if (lastDigit === 1 && lastTwoDigits !== 11) {
-    return `Найдено: ${count} бумага`;
-  }
-  if (lastDigit >= 2 && lastDigit <= 4 && (lastTwoDigits < 12 || lastTwoDigits > 14)) {
-    return `Найдено: ${count} бумаги`;
-  }
-  return `Найдено: ${count} бумаг`;
+  return `Найдено: ${count} ${pluralRu(count, ["бумага", "бумаги", "бумаг"])}`;
 }
 
 /** Классы каталога в человеческом виде: «акция», а не `share`. */

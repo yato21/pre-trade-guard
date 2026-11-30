@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   bps,
+  formatDaysUntil,
+  pluralRu,
   currencySign,
   currencyUnit,
   formatCoverage,
@@ -79,5 +81,36 @@ describe("format: деньги, проценты и валюта", () => {
     expect(currencyUnit("usd")).toBe("usd");
     expect(currencySign("rub")).toBe("₽");
     expect(currencySign("usd")).toBe("USD");
+  });
+});
+
+describe("склонение по числу (pluralRu)", () => {
+  const LOTS = ["лот", "лота", "лотов"] as const;
+
+  it("один — первая форма, два-четыре — вторая, остальное — третья", () => {
+    expect(pluralRu(1, LOTS)).toBe("лот");
+    expect(pluralRu(21, LOTS)).toBe("лот");
+    expect(pluralRu(2, LOTS)).toBe("лота");
+    expect(pluralRu(4, LOTS)).toBe("лота");
+    expect(pluralRu(5, LOTS)).toBe("лотов");
+    expect(pluralRu(0, LOTS)).toBe("лотов");
+  });
+
+  it("одиннадцать-четырнадцать — исключение", () => {
+    expect(pluralRu(11, LOTS)).toBe("лотов");
+    expect(pluralRu(12, LOTS)).toBe("лотов");
+    expect(pluralRu(14, LOTS)).toBe("лотов");
+    expect(pluralRu(111, LOTS)).toBe("лотов");
+  });
+
+  it("дни до дивиденда склоняются, а не «через 2 дней»", () => {
+    expect(formatDaysUntil(0)).toBe(" (сегодня)");
+    expect(formatDaysUntil(1)).toBe(" (через 1 день)");
+    expect(formatDaysUntil(2)).toBe(" (через 2 дня)");
+    expect(formatDaysUntil(3)).toBe(" (через 3 дня)");
+    expect(formatDaysUntil(4)).toBe(" (через 4 дня)");
+    expect(formatDaysUntil(5)).toBe(" (через 5 дней)");
+    expect(formatDaysUntil(11)).toBe(" (через 11 дней)");
+    expect(formatDaysUntil(null)).toBe("");
   });
 });

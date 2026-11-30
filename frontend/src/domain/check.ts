@@ -22,19 +22,24 @@ export const SEVERITY: Record<Severity, { label: string; icon: string }> = {
   warning: { label: "внимание", icon: "!" },
 };
 
+/**
+ * Подписи значений флагов. Состав ключей повторяет `backend/app/checks/flags.py`:
+ * таблица-литералы (`slippageBps`, `sufficiency`, `totalBps`, `feesBps`, `noRate`) плюс
+ * ключи, которые складываются в коде (`shareAfter`, `sectorAfter`, `marginRub`, `eventDays`,
+ * `statusNormal`). Тест сверяет состав, поэтому новый ключ бэкенда не появится в карточке
+ * сырым camelCase.
+ */
 export const FLAG_VALUE_LABELS: Record<string, string> = {
   slippageBps: "Проскальзывание, б.п.",
   shareAfter: "Доля после, %",
+  sectorAfter: "Доля сектора после, %",
   sufficiency: "Достаточность, ×",
   marginRub: "Запас, ₽",
   totalBps: "Итого, б.п.",
   feesBps: "Комиссии, б.п.",
-  impactBps: "Влияние, б.п.",
-  delayBps: "Задержка, б.п.",
-  opportunityBps: "Упущенная часть, б.п.",
+  noRate: "Ставка риска недоступна",
+  eventDays: "Дней до события",
   statusNormal: "Торговый статус",
-  orderTypeAvailable: "Тип заявки доступен",
-  apiTradingAvailable: "API-торговля доступна",
 };
 
 export function humanizeKey(name: string): string {

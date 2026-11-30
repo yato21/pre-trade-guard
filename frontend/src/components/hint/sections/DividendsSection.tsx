@@ -1,4 +1,5 @@
 import { type ReactElement, useId } from "react";
+import { formatDaysUntil } from "@/lib/format";
 
 import { type DividendFacts, type DividendRecord } from "@/api/types";
 
@@ -14,16 +15,7 @@ function formatDate(value?: string | null): string {
   return year && month && day ? `${day}.${month}.${year}` : value;
 }
 
-function daysLabel(days?: number | null): string {
-  if (days === null || days === undefined) {
-    return "";
-  }
-  if (days === 0) {
-    return " (сегодня)";
-  }
-  const word = days % 10 === 1 && days % 100 !== 11 ? "день" : "дней";
-  return ` (через ${days} ${word})`;
-}
+
 
 function nearestRow(nearest: DividendRecord) {
   const amount = nearest.amountPerShare ? `${nearest.amountPerShare} ₽ на акцию` : null;
@@ -33,10 +25,10 @@ function nearestRow(nearest: DividendRecord) {
     <ul className="check-card__dividends">
       <li>
         Последний день покупки с дивидендом: {formatDate(nearest.lastBuyDate)}
-        {daysLabel(nearest.daysToLastBuy)}
+        {formatDaysUntil(nearest.daysToLastBuy)}
       </li>
-      <li>Отсечка реестра: {formatDate(nearest.recordDate)}{daysLabel(nearest.daysToRecord)}</li>
-      <li>Выплата: {formatDate(nearest.paymentDate)}{daysLabel(nearest.daysToPayment)}</li>
+      <li>Отсечка реестра: {formatDate(nearest.recordDate)}{formatDaysUntil(nearest.daysToRecord)}</li>
+      <li>Выплата: {formatDate(nearest.paymentDate)}{formatDaysUntil(nearest.daysToPayment)}</li>
       {payout ? <li>{payout}</li> : null}
       {nearest.estimated ? <li className="check-card__note">Часть дивидендных данных не проверена.</li> : null}
     </ul>
