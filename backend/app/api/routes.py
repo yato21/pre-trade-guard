@@ -401,9 +401,10 @@ async def narrative_stream(request: CheckRequest, http_request: Request) -> Stre
 # END_CONTRACT: investigate
 @router.post("/check/investigate", response_model=InvestigationResponse)
 async def investigate(request: CheckRequest, http_request: Request) -> InvestigationResponse:
-    check, result = await check_service(http_request.app).investigate(
-        request, llm_client(http_request.app)
-    )
+    service = check_service(http_request.app)
+    # Проверка уже посчитана: расследование берёт её по X-Check-Id и не гоняет расчёт заново.
+    cached = service.recall(http_request.headers.get("X-Check-Id"))
+    check, result = await service.investigate(request, llm_client(http_request.app), response=cached)
     response = InvestigationResponse(
         contractVersion=1,
         requestId=check.request_id,

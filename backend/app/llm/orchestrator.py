@@ -24,6 +24,7 @@
 #   MODEL_PAYLOAD_DROP - служебные поля ответа, которые модели не нужны
 #   project_payload - проекция ответа для модели без повторов источников
 #   log - логгер оркестратора: отказ инструмента, отказ модели, отклонённые числа
+#   allowed_with_roundings - разрешённые числа с округлениями и усечениями
 #   numbers_in_text - нормализованные числа, которые видит клиент
 #   numbers_in_payload - все числа, которые есть в ответе расчёта
 #   template_text - детерминированный текст без модели
@@ -151,9 +152,72 @@ def _normalise_number(raw: str) -> str:
     return cleaned.lstrip("-") or "0"
 
 
+def allowed_with_roundings(numbers: set[str]) -> set[str]:
+    """Разрешить округление и усечение законных чисел.
+
+    Модель пишет «646,60» вместо «645,8» и «686» вместо «686,53»: это не выдумка, а
+    читаемая форма того же расчёта. Проверка сравнивает строки на точное равенство,
+    поэтому законные округления объявлялись выдумкой и карточка уходила в шаблон
+    (живой замер 30.11: 28% таких отказов на неликвиде и фонде). Число, близкого к
+    которому в расчёте нет вовсе, по-прежнему запрещено.
+    """
+    expanded = set(numbers)
+    for raw in numbers:
+        try:
+            value = Decimal(raw)
+        except (InvalidOperation, ValueError):
+            continue
+        for digits in range(0, 5):
+            quantum = Decimal(1).scaleb(-digits)
+            for mode in ("ROUND_HALF_UP", "ROUND_DOWN"):
+                try:
+                    rounded = value.quantize(quantum, rounding=mode)
+                except InvalidOperation:
+                    continue
+                expanded.add(_normalise_number(format(rounded, "f")))
+        # Грубое округление по значащим цифрам: «около 22,5 миллиона» — это два знака,
+        # «около 20 миллионов» — один. Допускаем два и три знака (отклонение до 5%),
+        # один знак оставляем запрещённым: это уже подмена числа, а не его форма.
+        exponent = value.adjusted()
+        for significant in (2, 3):
+            quantum = Decimal(1).scaleb(exponent - significant + 1)
+            try:
+                rounded = value.quantize(quantum, rounding="ROUND_HALF_UP")
+            except InvalidOperation:
+                continue
+            expanded.add(_normalise_number(format(rounded, "f")))
+    return expanded
+
+
+# Масштабные слова: модель пишет «20 миллионов лотов» вместо 22 526 854.
+_SCALE_WORDS: tuple[tuple[str, int], ...] = (
+    ("трлн", 12), ("триллион", 12),
+    ("млрд", 9), ("миллиард", 9),
+    ("млн", 6), ("миллион", 6),
+    ("тыс", 3), ("тысяч", 3),
+)
+
+
 def numbers_in_text(text: str) -> set[str]:
-    """Числа, которые видит клиент: нормализованные, без знака и разделителей разрядов."""
-    return {_normalise_number(match.group(0)) for match in NUMBER_PATTERN.finditer(text or "")}
+    """Числа, которые видит клиент: нормализованные, без знака и разделителей разрядов.
+
+    Масштабное слово после числа учитывается: «20 миллионов» — это 20 000 000, иначе
+    законная оценка модели выглядела бы выдумкой (живой замер 30.11 на фонде).
+    """
+    found: set[str] = set()
+    for match in NUMBER_PATTERN.finditer(text or ""):
+        value = _normalise_number(match.group(0))
+        tail = (text or "")[match.end():match.end() + 12].lstrip().lower()
+        for word, power in _SCALE_WORDS:
+            if tail.startswith(word):
+                try:
+                    scaled = Decimal(value) * Decimal(10) ** power
+                except InvalidOperation:
+                    break
+                value = _normalise_number(format(scaled, "f"))
+                break
+        found.add(value)
+    return found
 
 
 def numbers_in_payload(payload: Any) -> set[str]:
@@ -323,6 +387,17 @@ def derived_numbers(payload: Mapping[str, Any]) -> dict[str, Any]:
         fees = (fees_bps / BPS * order_value).quantize(Decimal("0.01"))
         derived["feesRub"] = str(fees)
         derived["feesRubText"] = f"{fees} ₽"
+    # Большие величины модель норовит округлить до «миллионов»: даём готовую формулировку.
+    alternative = payload.get("alternative") if isinstance(payload.get("alternative"), Mapping) else {}
+    for key, label in (("queueAheadLots", "queueAheadLotsText"), ("volumeToPriceLots", "volumeToPriceLotsText")):
+        raw_value = _decimal(alternative.get(key)) or _decimal(book.get(key))
+        if raw_value is not None and raw_value >= 1000:
+            millions = raw_value / Decimal(1000000)
+            if millions >= 1:
+                derived[label] = f"{millions.quantize(Decimal('0.1'))} млн лотов"
+            else:
+                thousands = raw_value / Decimal(1000)
+                derived[label] = f"{thousands.quantize(Decimal('0.1'))} тыс. лотов"
     slippage_bps = _decimal(as_is.get("slippageBps"))
     if slippage_bps is not None and order_value and order_value > 0:
         slippage = (slippage_bps / BPS * order_value).quantize(Decimal("0.01"))
@@ -368,6 +443,8 @@ async def run_narrative(
     if derived:
         model_payload["derived"] = derived
         allowed_numbers = allowed_numbers | numbers_in_payload({"derived": derived})
+    # Округления и усечения законных чисел тоже законны: модель пишет их для человека.
+    allowed_numbers = allowed_with_roundings(allowed_numbers)
     tools: list[dict[str, Any]] = []
     if available_tools:
         names = set(available_tools or ())

@@ -52,7 +52,7 @@ from decimal import Decimal
 from typing import Any, Iterable, Mapping, Sequence
 
 from app.checks.thresholds import DEFAULT_SECTOR_LOOKUP_LIMIT
-from app.market.snapshot import MarketError, parse_quotation
+from app.market.snapshot import STATIC_TOOLS, MarketError, instrument_tool, parse_quotation
 from app.mcp.budget import InstrumentsBudgetExhausted
 from app.mcp.client import MCPError, call_with_source
 from app.scalars import ZERO
@@ -488,23 +488,34 @@ async def _sector_for(
     class_code: str,
     sources: list[Mapping[str, Any]],
 ) -> str | None:
-    """Сектор бумаги: справочные данные, доступные вне торговой сессии."""
-    try:
-        share = await _call(
-            client,
-            "invest_get_share",
-            {
-                "instrumentId": ticker,
-                "idType": "INSTRUMENT_ID_TYPE_TICKER",
-                "classCode": class_code,
-                "responseView": ["IDENTIFIERS"],
-            },
-            sources,
-            required=False,
-        )
-    except MarketError:
-        # Необязательный справочник не вправе ломать проверку: считаем, что сектора нет.
-        return None
+    """Сектор бумаги: справочные данные, доступные вне торговой сессии.
+
+    Инструмент выбирается по классу бумаги: облигация и фонд не находятся через
+    `invest_get_share`, из-за чего полнота секторов ломалась на живом счёте, где есть
+    и акции, и фонд, и облигации (замер 30.11: 7 позиций, цепочка проходила не для всех).
+    """
+    order = [instrument_tool(class_code)]
+    order += [tool for tool in STATIC_TOOLS if tool != order[0]]
+    share: Mapping[str, Any] = {}
+    for tool in order:
+        try:
+            share = await _call(
+                client,
+                tool,
+                {
+                    "instrumentId": ticker,
+                    "idType": "INSTRUMENT_ID_TYPE_TICKER",
+                    "classCode": class_code,
+                    "responseView": ["IDENTIFIERS"],
+                },
+                sources,
+                required=False,
+            )
+        except MarketError:
+            # Необязательный справочник не вправе ломать проверку: пробуем следующий класс.
+            continue
+        if share:
+            break
     instrument = share.get("instrument") if isinstance(share.get("instrument"), Mapping) else share
     return await _sector_from_asset(client, str((instrument or {}).get("assetUid") or ""), sources)
 
@@ -596,7 +607,9 @@ async def build_account_snapshot(
     if risk_rate is None:
         warnings.append("Риск-ставки недоступны: маржа новой позиции не оценена.")
     elif estimated:
-        warnings.append("Категория риска клиента не определена: взята наибольшая ставка long.")
+        warnings.append(
+            "Категория риска клиента не определена: запас и достаточность — оценка по наибольшей ставке long."
+        )
 
     order_price = parse_order_price(
         await _call(
