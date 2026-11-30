@@ -398,7 +398,19 @@ class InstrumentCatalog:
         found: list[InstrumentSummary] = []
         seen: set[str] = set()
         for raw in _instruments(payload):
+            # Явно запрещённые и не торгуемые через API бумаги не обогащаем поиском:
+            # это лишние вызовы бюджета, а показать их всё равно нельзя.
+            if _blocked(raw) or not _api_trade_available(raw):
+                continue
+            named_kind = _kind(raw)
+            if named_kind and named_kind not in ALLOWED_KINDS:
+                continue
             summary = self._summary(raw)
+            if summary is None:
+                # Брокер отдаёт избранное без uid и без признака API-торговли: такие строки
+                # добираются поиском по тикеру, иначе избранное приходило пустым в живом
+                # режиме, хотя в песочнице бумаги есть (нашёл e2e-прогон 30.11).
+                summary = await self._resolve_favorite(raw)
             if summary is None or summary.instrument_uid in seen:
                 continue
             seen.add(summary.instrument_uid)
@@ -554,6 +566,30 @@ class InstrumentCatalog:
             for_qual_investor=_for_qual_investor(raw),
             weekend=_weekend(raw),
         )
+
+    async def _resolve_favorite(self, raw: Mapping[str, Any]) -> InstrumentSummary | None:
+        """Достроить избранную бумагу поиском по тикеру и режиму торгов.
+
+        Ответ `invest_get_favorite_instruments` содержит только тикер, режим, имя и класс —
+        без uid и признака доступности, поэтому каталог не мог отдать избранное в живом режиме.
+        Поиск по тикеру даёт полную строку; если совпадения нет, бумага просто не показывается.
+        """
+        ticker = _ticker(raw)
+        if not ticker:
+            return None
+        class_code = _class_code(raw).upper()
+        kind = _kind(raw)
+        try:
+            candidates = await self.search(ticker, ALLOWED_KINDS, limit=20)
+        except Exception:  # noqa: BLE001 - избранное не должно ломать экран
+            return None
+        for candidate in candidates:
+            if class_code and candidate.class_code.upper() != class_code:
+                continue
+            if kind in ALLOWED_KINDS and candidate.kind != kind:
+                continue
+            return candidate
+        return None
 
     def _card_order(self, uid: str) -> tuple[str, ...]:
         """Инструмент карточки по известному классу первым, остальные — запасные."""
