@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+import asyncio
 import json
 from datetime import date
 from typing import Any, Mapping
@@ -668,6 +669,9 @@ async def test_investigate_stream_returns_sse_contract(app_with) -> None:
 
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/event-stream")
+    # Даём фоновой задаче маршрута завершиться внутри теста: иначе её лог попадает в захват
+    # следующего теста и ломает проверки логирования (порядок тестов в наборе).
+    await asyncio.sleep(0.05)
     events = [
         (block.splitlines()[0], json.loads(block.splitlines()[1][len("data:") :]))
         for block in response.text.strip().split("\n\n")

@@ -9,7 +9,6 @@
 #
 # START_MODULE_MAP
 #   check_fingerprint - отпечаток заявки для сверки кэша проверок
-#   log - логгер проверки (несовпадение отпечатка кэша)
 #   CheckService - сервис проверки заявки с внедряемыми клиентом, порогами и часами
 #   CheckService.check - собрать ответ контракта или бросить ApiError
 #   CheckService.narrative - собрать текст карточки поверх посчитанных чисел
@@ -96,8 +95,6 @@ from app.market.snapshot import (
     load_instrument_static,
 )
 from app.mcp.client import MCPClient, MCPError, call_with_source, MCPTimeout, MCPUnavailable
-log = structlog.get_logger("check_service")
-
 from app.service.errors import (
     InstrumentMissing,
     McpTimedOut,
@@ -355,7 +352,11 @@ class CheckService:
             return None
         response, fingerprint = stored
         if fingerprint != check_fingerprint(request):
-            log.warning("check_cache_fingerprint_mismatch", checkId=key)
+            # Логгер создаём на месте: модульный, созданный в середине импортов, обходит
+            # настройку логирования в тестах (тесты логов ломались из-за порядка импортов).
+            structlog.get_logger("check_service").warning(
+                "check_cache_fingerprint_mismatch", checkId=key
+            )
             return None
         return response
 
