@@ -146,6 +146,17 @@ class InstrumentNotTradable(RuntimeError):
 #   OUTPUTS: { float - монотонные секунды }
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: _now
+# Порядок классов в выдаче: брокер отдаёт всё подряд, и по запросу "SBER" облигации
+# оказывались выше акции. Акции и фонды — то, с чем работает проверка заявки, поэтому
+# они идут первыми, облигации — после. Сортировка устойчивая: внутри класса порядок
+# брокера сохраняется.
+_KIND_PRIORITY = {"share": 0, "etf": 1, "bond": 2}
+
+
+def _by_kind(items: list[InstrumentSummary]) -> list[InstrumentSummary]:
+    return sorted(items, key=lambda item: _KIND_PRIORITY.get(item.kind, len(_KIND_PRIORITY)))
+
+
 def _now() -> float:
     return time.monotonic()
 
@@ -366,6 +377,7 @@ class InstrumentCatalog:
                 continue
             seen.add(summary.instrument_uid)
             found.append(summary)
+        found = _by_kind(found)
         self._cache_put(self._searches, key, found, SEARCH_TTL_SECONDS, MAX_SEARCH_CACHE_ENTRIES)
         return found[:limit]
 
@@ -391,6 +403,7 @@ class InstrumentCatalog:
                 continue
             seen.add(summary.instrument_uid)
             found.append(summary)
+        found = _by_kind(found)
         self._favorites = (_now(), found)
         return found[:limit]
 

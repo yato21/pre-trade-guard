@@ -419,3 +419,42 @@ async def test_expired_search_cache_is_dropped(monkeypatch: pytest.MonkeyPatch) 
 def test_allowed_kinds_are_declared_in_catalog_order() -> None:
     """Разрешённые классы перечислены в одном месте: ими ограничены и ручка, и сервис."""
     assert ALLOWED_KINDS == ("share", "etf", "bond")
+
+async def test_search_puts_shares_and_etfs_before_bonds() -> None:
+    """Акции и фонды — раньше облигаций.
+
+    Брокер отдаёт выдачу подряд, и по запросу «SBER» облигации оказывались выше акции;
+    экран заявки работает с акциями и фондами, поэтому они идут первыми, а порядок
+    внутри класса остаётся брокерским.
+    """
+
+    def mixed(_arguments: Mapping[str, Any]) -> Any:
+        def row(uid: str, ticker: str, kind: str) -> dict[str, Any]:
+            return {
+                "uid": uid,
+                "ticker": ticker,
+                "classCode": "TQCB" if kind.endswith("BOND") else "TQBR",
+                "name": ticker,
+                "instrumentKind": kind,
+                "apiTradeAvailableFlag": True,
+                "blockedTcaFlag": False,
+                "forQualInvestorFlag": False,
+                "weekendFlag": False,
+            }
+
+        return {
+            "instruments": [
+                row("uid-bond", "SU26238RMFS4", "INSTRUMENT_TYPE_BOND"),
+                row("uid-etf", "TMOS", "INSTRUMENT_TYPE_ETF"),
+                row("uid-share", "SBER", "INSTRUMENT_TYPE_SHARE"),
+                row("uid-share-2", "SBERP", "INSTRUMENT_TYPE_SHARE"),
+            ]
+        }
+
+    handlers = catalog_handlers()
+    handlers["invest_find_instrument"] = mixed
+
+    found = await catalog(FakeCaller(handlers)).search("SBER")
+
+    assert [item.kind for item in found] == ["share", "share", "etf", "bond"]
+    assert [item.ticker for item in found] == ["SBER", "SBERP", "TMOS", "SU26238RMFS4"]
