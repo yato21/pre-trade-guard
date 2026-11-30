@@ -23,6 +23,9 @@
         <V-M-CHECK-API />
         <V-M-INSTRUMENT-CATALOG />
         <V-M-ACTION-JOURNAL />
+        <V-M-APP-CLOCK />
+        <V-M-SCALARS />
+        <V-M-CONFIG />
         <V-M-ORDER-SEND />
         <V-M-ORDER-SCREEN />
         <V-M-HINT-SHEET />
@@ -31,6 +34,7 @@
         <V-M-FE-CLIENT />
         <V-M-FE-DOMAIN />
         <V-M-FE-FLOW />
+        <V-M-DOCS />
       </Owns>
     </VD-MAIN>
   </VerificationDocuments>

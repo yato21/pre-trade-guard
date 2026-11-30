@@ -23,6 +23,9 @@
         <M-CHECK-API />
         <M-INSTRUMENT-CATALOG />
         <M-ACTION-JOURNAL />
+        <M-APP-CLOCK />
+        <M-SCALARS />
+        <M-CONFIG />
         <M-ORDER-SEND />
         <M-ORDER-SCREEN />
         <M-HINT-SHEET />
@@ -31,6 +34,7 @@
         <M-FE-CLIENT />
         <M-FE-DOMAIN />
         <M-FE-FLOW />
+        <M-DOCS />
       </Owns>
     </GD-MAIN>
   </GraphDocuments>

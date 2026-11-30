@@ -1,0 +1,98 @@
+<GraceChangeSpec graceVersion="4.0" status="applied">
+  <C-030-GRACE-SYNC>
+    <Summary>
+      Durable-состояние приводится к коду после изменений C-020…C-029 и чистки 30.11: в граф
+      добавляются рёбра реальных зависимостей и два модуля чистки, верификация избавляется от
+      десяти дублирующих сценариев и закрывает пять тестовых файлов, а durable-гейт начинает
+      проверять цели `LINKS` — сейчас ссылка на несуществующий модуль живёт безнаказанно.
+    </Summary>
+    <Problem>
+      Аудит 30.11 показал: `.grace/graph` описывает 28 модулей, но у шести нет ни одного ребра,
+      хотя код зависим (`M-CHECK-SERVICE` вызывает детектор аномалий, расследование и оркестратор
+      LLM; `M-CHECK-API` — каталог, журнал, бюджет и LLM). Модули `app/clock.py` и `app/scalars.py`,
+      появившиеся в чистке, в граф не заведены. В `verification` 148 сценариев, из которых десять
+      пар описывают одно поведение, а пять тестовых файлов (`test_health`, `test_config`,
+      `test_docs`, `test_fixtures_20`, `test_calibrate_probability`) не покрыты ни одной записью.
+      `scripts/check_durable_c001.py` проверяет пути модулей, команды и сценарии, но не проверяет,
+      что цели `LINKS` существуют, — поэтому ссылки вида `V-M-CHECK-UI` и `M-LATENCY-BENCH`
+      пережили удаление своих модулей.
+    </Problem>
+    <Goals>
+      <Goal>Каждая зависимость кода, видимая в импортах, отражена ребром графа; у модулей нет «бесхозных» связей.</Goal>
+      <Goal>`app/clock.py` и `app/scalars.py` заведены как модули с записями verification и ссылками зависимых модулей.</Goal>
+      <Goal>Десять дублирующих сценариев верификации сведены без потери покрытия: каждое поведение остаётся в одной записи.</Goal>
+      <Goal>Пять тестовых файлов вне верификации получают сценарии в существующих записях.</Goal>
+      <Goal>Durable-гейт валидирует цели `LINKS` и падает на искусственной битой ссылке (проверено самотестом).</Goal>
+      <Goal>`grace lint --failOnErrors` и `grace status` чистые; `docs/state.md` и доска отражают результат.</Goal>
+    </Goals>
+    <Constraints>
+      <Constraint>
+        `.grace/context/*` не меняется: правка контекста — зона «вдвоём» с @Slaik563 и отдельная спека.
+      </Constraint>
+      <Constraint>
+        Архивные бандлы `C-001…C-029` не редактируются: их ссылки на удалённые модули — принятый
+        исторический долг.
+      </Constraint>
+      <Constraint>
+        Сценарий удаляется только при наличии дублирующего; тест, который охраняет сценарий, не удаляется.
+      </Constraint>
+    </Constraints>
+    <NonGoals>
+      <NonGoal>Переписывание context (лимиты, SQLite/JSONL, «API без состояния») — отдельная спека с @Slaik563.</NonGoal>
+      <NonGoal>Добавление модулей для инструментов `app/tools/*`: они не часть приложения и не покрыты CI.</NonGoal>
+      <NonGoal>Переделка существующих сценариев, описывающих живое поведение.</NonGoal>
+    </NonGoals>
+    <AcceptanceCriteria>
+      <Criterion>
+        В `graph/main.xml` у модулей `M-CHECK-SERVICE`, `M-CHECK-API`, `M-LLM-ORCHESTRATOR`,
+        `M-INVESTIGATION`, `M-LLM-CLIENT`, `M-ANOMALY-DETECTOR`, `M-ACTION-JOURNAL` есть связи,
+        соответствующие импортам кода; ни одного «модуля-сироты» из шести не осталось.
+      </Criterion>
+      <Criterion>
+        `app/clock.py` и `app/scalars.py` заведены модулями (`M-APP-CLOCK`, `M-SCALARS`), у каждого
+        есть запись verification с командой `pytest`, а зависимые модули ссылаются на них.
+      </Criterion>
+      <Criterion>
+        Число сценариев в `verification` уменьшилось не менее чем на 8 (без потери покрытия), и для
+        каждого удалённого сценария есть оставшийся, который описывает то же поведение.
+      </Criterion>
+      <Criterion>
+        `test_health.py`, `test_config.py`, `test_docs.py`, `test_fixtures_20.py`,
+        `test_calibrate_probability.py` входят хотя бы в одну запись `TestFiles`; `grace lint` не жалуется.
+      </Criterion>
+      <Criterion>
+        `scripts/check_durable_c001.py` проверяет, что каждая цель `LINKS` (из `MODULE_MAP` и
+        `MODULE_CONTRACT` всех governed-файлов) существует в графе или верификации; при искусственной
+        битой ссылке скрипт возвращает ненулевой код (есть самотест или отдельная проверка).
+      </Criterion>
+      <Criterion>
+        `grace lint --failOnErrors` — 0 ошибок, `grace status` не показывает необъяснённых изменений;
+        `docs/state.md` (в пределах 150 строк) и `docs/board.md` обновлены результатом.
+      </Criterion>
+    </AcceptanceCriteria>
+    <AffectedAreas>
+      <M-CHECK-SERVICE />
+      <M-CHECK-API />
+      <M-LLM-ORCHESTRATOR />
+      <M-INVESTIGATION />
+      <M-LLM-CLIENT />
+      <M-ANOMALY-DETECTOR />
+      <M-ACTION-JOURNAL />
+      <M-INSTRUMENT-CATALOG />
+      <M-APP-CLOCK />
+      <M-SCALARS />
+    </AffectedAreas>
+    <VerificationIntent>
+      <ExpectedCommand>python3 scripts/check_durable_c001.py</ExpectedCommand>
+      <ExpectedCommand>grace lint --path . --failOnErrors</ExpectedCommand>
+      <ExpectedEvidence>
+        `docs/evidence/C-030.md`: число рёбер до/после, список удалённых сценариев с дублирующими,
+        покрытые файлы, вывод c001 и lint, вывод проверки битой ссылки.
+      </ExpectedEvidence>
+    </VerificationIntent>
+    <Assumptions>
+      <Assumption>Владелец одобрил бандл устно 30.11 и выбрал порядок «C-030 + сортировка каталога».</Assumption>
+      <Assumption>`check_durable_c001.py` остаётся ручным гейтом (в CI его нет); в CI его можно добавить позже отдельно.</Assumption>
+    </Assumptions>
+  </C-030-GRACE-SYNC>
+</GraceChangeSpec>
