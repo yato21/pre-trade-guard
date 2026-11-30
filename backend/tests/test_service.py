@@ -15,7 +15,7 @@ from app.service.errors import (
     QualificationRestricted,
     UnsupportedClass,
 )
-from fakes.mcp import FakeClient, handlers, request_payload
+from fakes.mcp import FakeClient, handlers, q, request_payload
 
 
 def make_service(client: FakeClient) -> CheckService:
@@ -157,3 +157,32 @@ async def test_limit_caps_partial_fill_and_keeps_remainder_in_order() -> None:
     assert float(response.execution.as_is.coverage) == pytest.approx(2 / 3, abs=1e-4)
     assert response.execution.as_is.estimated is True
     assert any("исполняется частично" in warning for warning in response.warnings)
+
+async def test_concentration_uses_portfolio_assets_not_own_funds() -> None:
+    """Доля бумаги считается от стоимости портфеля, а не от собственных средств.
+
+    На маржинальном счёте бумаг больше, чем своих денег: в живом счёте 16.2 млн активов
+    против 0.95 млн собственных, и деление на собственные давало 696% вместо 41%
+    (замер 30.11.2026). Здесь ликвидная часть намеренно меньше портфеля.
+    """
+    handlers_map = handlers()
+    # Позиция SBER — 50 бумаг по 300.1 ₽ = 15 005 ₽; собственных средств всего 1 000 ₽.
+    handlers_map["invest_get_broker_account_margin"] = {
+        **handlers_map["invest_get_broker_account_margin"],
+        "liquidPortfolio": q("1000"),
+    }
+    client = FakeClient(handlers_map)
+
+    response = await make_service(client).check(CheckRequest.model_validate(request_payload()))
+
+    concentration = next(flag for flag in response.flags if flag.id == "concentration")
+    share_after = Decimal(str(concentration.values["shareAfter"]))
+    assets = Decimal("50") * Decimal("300.1")  # позиция фикстуры: 50 бумаг по 300.1 ₽
+    order_value = Decimal(response.order.quantity) * Decimal(response.instrument.lot_size) * Decimal(response.book.mid)
+    expected = (assets + order_value) / assets * Decimal(100)
+
+    assert abs(share_after - expected) < Decimal("0.01"), (
+        f"доля {share_after} не равна доле в портфеле {expected}"
+    )
+    # Старый знаменатель — ликвидная часть 1 000 ₽ — дал бы ~30 100%: деление не на портфель.
+    assert share_after < Decimal("10000")

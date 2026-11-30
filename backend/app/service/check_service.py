@@ -584,8 +584,12 @@ def to_response(
 def _concentration(
     quantity: Decimal, market: MarketSnapshot, account: AccountSnapshot, side: str
 ) -> tuple[Decimal | None, Decimal | None, Decimal | None]:
-    liquid = account.margin.liquid_portfolio
-    if liquid <= 0:
+    # Доля бумаги и сектора — доля в портфеле, поэтому знаменатель — стоимость активов.
+    # Ликвидная часть остаётся для достаточности и запаса: там она и нужна.
+    base = account.portfolio.assets_value
+    if base <= 0:
+        base = account.margin.liquid_portfolio
+    if base <= 0:
         return None, None, None
     position = account.portfolio.position_for(market.instrument.instrument_uid)
     if position is None:
@@ -595,9 +599,9 @@ def _concentration(
     trade_value = order_notional(quantity, market.instrument.lot_size, market.book.mid)
     # Направление важно: покупка увеличивает позицию, продажа уменьшает; ниже нуля не уходим.
     delta = _signed_trade_value(trade_value, side)
-    share_before = max(existing, Decimal(0)) / liquid * Decimal(100)
-    share_after = max(existing + delta, Decimal(0)) / liquid * Decimal(100)
-    return share_before, share_after, _sector_share(market, account, trade_value, liquid, side)
+    share_before = max(existing, Decimal(0)) / base * Decimal(100)
+    share_after = max(existing + delta, Decimal(0)) / base * Decimal(100)
+    return share_before, share_after, _sector_share(market, account, trade_value, base, side)
 
 
 # START_CONTRACT: _signed_trade_value
@@ -622,7 +626,7 @@ def _sector_share(
     market: MarketSnapshot,
     account: AccountSnapshot,
     trade_value: Decimal,
-    liquid: Decimal,
+    base: Decimal,
     side: str,
 ) -> Decimal | None:
     """Доля сектора: бумажные позиции того же сектора плюс заявка с учётом направления."""
@@ -631,7 +635,7 @@ def _sector_share(
     # Суммы по секторам считает снимок счёта; здесь только арифметика доли.
     same_sector = account.sector_totals.get(account.sector, Decimal(0))
     delta = _signed_trade_value(trade_value, side)
-    return max(same_sector + delta, Decimal(0)) / liquid * Decimal(100)
+    return max(same_sector + delta, Decimal(0)) / base * Decimal(100)
 
 
 def _margin(

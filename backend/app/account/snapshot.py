@@ -112,6 +112,17 @@ class Portfolio:
                 return position
         return None
 
+    @property
+    def assets_value(self) -> Decimal:
+        """Стоимость активов портфеля: знаменатель доли бумаги и сектора.
+
+        Именно стоимость активов, а не собственные средства: на маржинальном счёте бумаг
+        может быть больше, чем своих денег (в песочнице 16.2 млн активов против 0.95 млн
+        собственных), и доля от собственных средств давала 700% и больше вместо доли
+        в портфеле (живой замер 30.11: SBER 6.65 млн из 16.19 млн — это 41%, а не 696%).
+        """
+        return sum((position.value for position in self.positions if position.value > 0), Decimal(0))
+
 
 # START_CONTRACT: parse_portfolio
 #   PURPOSE: Разобрать портфель MCP: позиции, количества и текущие цены в Decimal.
