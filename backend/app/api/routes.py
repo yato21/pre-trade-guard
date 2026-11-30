@@ -51,11 +51,14 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
+from collections.abc import AsyncIterator
 from typing import Any, Callable, Literal, Mapping
 
 from fastapi import APIRouter, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 import os
 import uuid
 
@@ -315,6 +318,78 @@ async def narrative(request: CheckRequest, http_request: Request) -> NarrativeRe
     )
     validate_response(response.model_dump(by_alias=True, mode="json"))
     return response
+
+
+# START_CONTRACT: narrative_stream
+#   PURPOSE: Отдать текст карточки потоком: дельты по мере генерации, затем итоговый ответ.
+#   INPUTS: { request: CheckRequest - заявка, http_request: Request - запрос с app.state }
+#   OUTPUTS: { StreamingResponse - SSE: event delta, event done, event error }
+#   SIDE_EFFECTS: [сетевые вызовы MCP и LLM]
+# END_CONTRACT: narrative_stream
+@router.post("/check/narrative/stream")
+async def narrative_stream(request: CheckRequest, http_request: Request) -> StreamingResponse:
+    """Текст карточки потоком: интерфейс показывает дельты до конца генерации.
+
+    Формат — SSE: `event: delta` с куском текста, затем `event: done` с полным ответом
+    контракта (он и заменяет накопленный текст), либо `event: error` с конвертом ошибки.
+    Существующий `/check/narrative` не меняется: поток — дополнительная поверхность.
+    """
+    service = check_service(http_request.app)
+    llm = llm_client(http_request.app)
+
+    async def events() -> AsyncIterator[str]:
+        queue: asyncio.Queue[tuple[str, Any] | None] = asyncio.Queue()
+
+        async def on_delta(piece: str) -> None:
+            if piece:
+                await queue.put(("delta", piece))
+
+        async def run() -> None:
+            try:
+                result = await service.narrative(request, llm, on_delta=on_delta)
+                response = NarrativeResponse(
+                    contractVersion=1,
+                    requestId=result.request_id or str(uuid.uuid4()),
+                    text=result.text,
+                    degraded=result.degraded,
+                    reason=result.reason,
+                    sources=[NarrativeSource(**source) for source in result.sources],
+                    ttftMs=result.ttft_ms,
+                    elapsedMs=result.elapsed_ms,
+                )
+                payload = response.model_dump(by_alias=True, mode="json")
+                validate_response(payload)
+                await queue.put(("done", payload))
+            except ApiError as error:
+                await queue.put(("error", error.envelope()))
+            except Exception as error:  # noqa: BLE001 - поток обязан закрыться конвертом, а не обрывом
+                log.warning("narrative_stream_failed", kind=type(error).__name__)
+                await queue.put(
+                    ("error", {"code": "INTERNAL", "message": "Текст карточки недоступен"})
+                )
+            finally:
+                await queue.put(None)
+
+        task = asyncio.create_task(run())
+        try:
+            while True:
+                item = await queue.get()
+                if item is None:
+                    break
+                kind, payload = item
+                if kind == "delta":
+                    body = json.dumps({"text": payload}, ensure_ascii=False)
+                else:
+                    body = json.dumps(payload, ensure_ascii=False)
+                yield f"event: {kind}\ndata: {body}\n\n"
+        finally:
+            await task
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 # START_CONTRACT: investigate

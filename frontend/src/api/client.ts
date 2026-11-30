@@ -82,6 +82,115 @@ export function fetchInvestigation(body: CheckRequest, options: RequestOptions =
   );
 }
 
+export interface NarrativeStreamHandlers {
+  onDelta?: (text: string) => void;
+  signal?: AbortSignal;
+}
+
+/** Разобрать одно SSE-событие: `event: имя` и `data: JSON`. */
+function parseSse(raw: string): { name: string; data: unknown } | null {
+  let name = "message";
+  let data = "";
+  for (const line of raw.split("\n")) {
+    if (line.startsWith("event:")) {
+      name = line.slice("event:".length).trim();
+    } else if (line.startsWith("data:")) {
+      data += line.slice("data:".length).trim();
+    }
+  }
+  if (!data) {
+    return null;
+  }
+  try {
+    return { name, data: JSON.parse(data) };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Текст карточки потоком: дельты приходят по мере генерации, финальный ответ — в `done`.
+ *
+ * Существующий `fetchNarrative` остаётся: экран использует его как запасной путь, если
+ * поток недоступен. Ошибка в потоке приходит событием `error` в конверте контракта.
+ */
+export async function streamNarrative(
+  body: CheckRequest,
+  handlers: NarrativeStreamHandlers = {},
+): Promise<NarrativeResponse> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_PREFIX}/check/narrative/stream`, {
+      method: "POST",
+      body: JSON.stringify(body),
+      signal: handlers.signal,
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+        "X-Session-Id": sessionId(),
+      },
+    });
+  } catch (error) {
+    if (handlers.signal?.aborted || (error instanceof DOMException && error.name === "AbortError")) {
+      throw new ApiError("ABORTED", "Запрос отменён.", 0);
+    }
+    throw new ApiError("NETWORK", "Сервер проверки недоступен.", 0);
+  }
+  if (!response.ok || !response.body) {
+    // Потока нет: пусть вызывающий уйдёт на обычный JSON-путь.
+    throw new ApiError("STREAM_UNAVAILABLE", `Сервер ответил ${response.status}.`, response.status);
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let done: NarrativeResponse | null = null;
+  let failure: ApiError | null = null;
+  try {
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.value) {
+        buffer += decoder.decode(chunk.value, { stream: true });
+      }
+      let index = buffer.indexOf("\n\n");
+      while (index >= 0) {
+        const event = parseSse(buffer.slice(0, index));
+        buffer = buffer.slice(index + 2);
+        if (event) {
+          if (event.name === "delta") {
+            handlers.onDelta?.(String((event.data as { text?: string }).text ?? ""));
+          } else if (event.name === "done") {
+            done = event.data as NarrativeResponse;
+          } else if (event.name === "error") {
+            const envelope = (event.data as { code?: string; message?: string }).code
+              ? (event.data as { code: string; message?: string })
+              : { code: "INTERNAL", message: "Текст карточки недоступен" };
+            failure = new ApiError(envelope.code, envelope.message ?? "Текст недоступен.", 0);
+          }
+        }
+        index = buffer.indexOf("\n\n");
+      }
+      if (chunk.done) {
+        break;
+      }
+    }
+  } catch (error) {
+    if (handlers.signal?.aborted || (error instanceof DOMException && error.name === "AbortError")) {
+      throw new ApiError("ABORTED", "Запрос отменён.", 0);
+    }
+    throw new ApiError("NETWORK", "Поток текста оборвался.", 0);
+  } finally {
+    reader.releaseLock();
+  }
+  if (failure) {
+    throw failure;
+  }
+  if (!done) {
+    throw new ApiError("STREAM_ENDED", "Поток текста оборвался.", 0);
+  }
+  return done;
+}
+
 export function fetchNarrative(body: CheckRequest, options: RequestOptions = {}): Promise<NarrativeResponse> {
   return request<NarrativeResponse>(
     "/check/narrative",

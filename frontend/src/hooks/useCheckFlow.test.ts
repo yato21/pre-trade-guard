@@ -422,3 +422,39 @@ describe("useCheckFlow", () => {
     });
   });
 });
+
+describe("поток текста карточки", () => {
+  it("показывает текст по дельтам и заменяет его финальным ответом", async () => {
+    const seen: string[] = [];
+    const streamNarrative = vi.fn(async (_body: unknown, handlers: { onDelta?: (text: string) => void }) => {
+      handlers.onDelta?.("Первая часть. ");
+      seen.push("delta-1");
+      handlers.onDelta?.("Вторая часть.");
+      seen.push("delta-2");
+      return { contractVersion: 1, requestId: "n-1", text: "Первая часть. Вторая часть.", degraded: false, sources: [] };
+    });
+    const client = api({ streamNarrative });
+
+    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
+    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+    await act(() => result.current.runCheck());
+    await act(() => result.current.loadDetails());
+
+    await waitFor(() => expect(result.current.narrative?.text).toBe("Первая часть. Вторая часть."));
+    expect(seen).toEqual(["delta-1", "delta-2"]);
+    expect(client.fetchNarrative).not.toHaveBeenCalled();
+  });
+
+  it("если поток недоступен, текст берётся обычным запросом", async () => {
+    const streamNarrative = vi.fn().mockRejectedValue(new ApiError("STREAM_UNAVAILABLE", "нет потока", 0));
+    const client = api({ streamNarrative });
+
+    const { result } = renderHook(() => useCheckFlow(client, SELECTED));
+    await waitFor(() => expect(result.current.form.accountId).toBe("acc-1"));
+    await act(() => result.current.runCheck());
+    await act(() => result.current.loadDetails());
+
+    await waitFor(() => expect(client.fetchNarrative).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(result.current.narrative?.text).toBe("Текст карточки"));
+  });
+});

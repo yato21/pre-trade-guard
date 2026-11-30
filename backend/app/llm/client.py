@@ -46,7 +46,7 @@ from __future__ import annotations
 import json
 import os
 import time
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from typing import Any
 
 import httpx
@@ -260,6 +260,7 @@ class LLMClient:
         *,
         options: Mapping[str, Any] | None = None,
         stream: bool = False,
+        on_delta: Callable[[str], Awaitable[None]] | None = None,
     ) -> LLMResponse:
         """Вызвать модель один раз и вернуть ответ.
 
@@ -273,6 +274,9 @@ class LLMClient:
                 Ключи model, messages, stream и tools переопределять нельзя.
             stream: Читать ответ потоком. Нужен ради времени до первого токена:
                 на нестриминговом пути его измерить нечем.
+            on_delta: Необязательный получатель кусков текста: вызывается по мере чтения
+                потока, чтобы интерфейс мог показывать текст до конца ответа. Работает
+                только вместе со stream=True.
 
         Returns:
             LLMResponse с полями content, tool_calls, finish_reason, usage и ttft_ms.
@@ -303,8 +307,10 @@ class LLMClient:
             payload.update(provider_reasoning_off(url, options))
 
         try:
+            if on_delta is not None and not stream:
+                raise ValueError("on_delta имеет смысл только вместе со stream=True")
             if stream:
-                return await self._complete_streaming(url, payload)
+                return await self._complete_streaming(url, payload, on_delta)
             response = await self._http_client.post(url, json=payload)
         except httpx.TimeoutException as error:
             log.warning("llm_error", kind="timeout", timeout_seconds=self.timeout_seconds)
@@ -362,11 +368,15 @@ class LLMClient:
             )
 
     async def _complete_streaming(
-        self, url: str, payload: Mapping[str, Any]
+        self,
+        url: str,
+        payload: Mapping[str, Any],
+        on_delta: Callable[[str], Awaitable[None]] | None = None,
     ) -> LLMResponse:
         """Прочитать поток и собрать из дельт тот же ответ, что даёт обычный путь."""
         started = time.monotonic()
         content_parts: list[str] = []
+        pending: list[str] = []
         tool_fragments: dict[int, dict[str, Any]] = {}
         state: dict[str, Any] = {
             "finished": False,
@@ -401,6 +411,7 @@ class LLMClient:
                     if state["ttft_ms"] is None:
                         state["ttft_ms"] = (time.monotonic() - started) * 1000
                     content_parts.append(piece)
+                    pending.append(piece)
                 self._accumulate_tool_calls(tool_fragments, delta.get("tool_calls"))
                 reason = choice.get("finish_reason")
                 if isinstance(reason, str):
@@ -422,9 +433,15 @@ class LLMClient:
                 while "\n" in buffer:
                     raw_line, buffer = buffer.split("\n", 1)
                     apply_line(raw_line)
+                    if pending and on_delta is not None:
+                        await on_delta("".join(pending))
+                        pending.clear()
             # Последний фрагмент может прийти без завершающего перевода строки.
             if buffer.strip() and not state["finished"]:
                 apply_line(buffer)
+                if pending and on_delta is not None:
+                    await on_delta("".join(pending))
+                    pending.clear()
 
         if state["protocol_error"] is not None:
             error = state["protocol_error"]

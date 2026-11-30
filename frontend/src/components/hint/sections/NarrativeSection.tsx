@@ -1,7 +1,7 @@
 import { type ReactElement } from "react";
 
 import { type NarrativeResponse } from "@/api/types";
-import { CARD_SECTIONS } from "@/lib/labels";
+import { CARD_SECTIONS, NARRATIVE_DEGRADED_NOTE } from "@/lib/labels";
 import Section from "./Section";
 
 interface NarrativeSectionProps {
@@ -19,18 +19,11 @@ export default function NarrativeSection({
 
   return (
     <Section title={CARD_SECTIONS.narrative}>
-      {loading ? (
-        <p className="check-card__note">Текст готовится...</p>
-      ) : (
-        <>
-          <p className="check-card__narrative">{narrative?.text}</p>
-          {narrative?.degraded ? (
-            <p className="check-card__note">
-              Текст собран без модели: числа и оценки выше посчитаны кодом.
-            </p>
-          ) : null}
-        </>
-      )}
+      {narrative?.text ? <p className="check-card__narrative">{narrative.text}</p> : null}
+      {loading && !narrative?.text ? <p className="check-card__note">Текст готовится...</p> : null}
+      {narrative?.degraded && !loading ? (
+        <p className="check-card__note">{NARRATIVE_DEGRADED_NOTE(narrative.reason)}</p>
+      ) : null}
     </Section>
   );
 }

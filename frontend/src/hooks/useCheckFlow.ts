@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { type JournalEvent, fetchInvestigation, fetchNarrative, listAccounts, postCheck, postOrder, postJournalEvent } from "@/api/client";
+import { ApiError, type JournalEvent, fetchInvestigation, fetchNarrative, listAccounts, postCheck, postOrder, postJournalEvent, streamNarrative } from "@/api/client";
 import { type Account, type CheckRequest, type CheckResponse, type InvestigationResponse, type NarrativeResponse, type OrderRequest, type OrderResponse } from "@/api/types";
 import { accountLabel } from "@/domain/account";
 import { type OrderFormValue, DEFAULT_FORM, buildCheckRequest, validateForm } from "@/domain/order";
@@ -12,6 +12,10 @@ export interface CheckApi {
   listAccounts: () => Promise<Account[]>;
   postCheck: (body: CheckRequest) => Promise<CheckResponse>;
   fetchNarrative: (body: CheckRequest) => Promise<NarrativeResponse>;
+  streamNarrative?: (
+    body: CheckRequest,
+    handlers: { onDelta?: (text: string) => void; signal?: AbortSignal },
+  ) => Promise<NarrativeResponse>;
   fetchInvestigation: (body: CheckRequest) => Promise<InvestigationResponse>;
   postOrder: (body: OrderRequest) => Promise<OrderResponse>;
 }
@@ -52,6 +56,7 @@ export function useCheckFlow(
     listAccounts,
     postCheck,
     fetchNarrative,
+    streamNarrative,
     fetchInvestigation,
     postOrder,
     ...api,
@@ -134,17 +139,39 @@ export function useCheckFlow(
     (result: CheckResponse, request: CheckRequest, token: number) => {
       setNarrative(null);
       setNarrativeLoading(true);
-      void client
-        .fetchNarrative(request)
-        .then((text) => {
+      // Сначала поток: текст появляется по мере генерации. Если поток недоступен или
+      // оборвался, экран уходит на обычный JSON-путь — поведение карточки не меняется.
+      const partial = (text: string): void => {
+        if (token !== checkTokenRef.current) {
+          return;
+        }
+        setNarrative({ contractVersion: 1, requestId: result.requestId, text, degraded: false, sources: [] });
+      };
+      const stream = client.streamNarrative
+        ? client.streamNarrative(request, { onDelta: partial })
+        : Promise.reject(new ApiError("STREAM_UNAVAILABLE", "Поток не поддерживается.", 0));
+      void stream
+        .then((answer) => {
           if (token === checkTokenRef.current) {
-            setNarrative(text);
+            setNarrative(answer);
           }
         })
-        .catch(() => {
-          if (token === checkTokenRef.current) {
-            setNarrative(null);
+        .catch((error: unknown) => {
+          if (error instanceof ApiError && error.code === "ABORTED") {
+            return;
           }
+          return client
+            .fetchNarrative(request)
+            .then((text) => {
+              if (token === checkTokenRef.current) {
+                setNarrative(text);
+              }
+            })
+            .catch(() => {
+              if (token === checkTokenRef.current) {
+                setNarrative(null);
+              }
+            });
         })
         .finally(() => {
           if (token === checkTokenRef.current) {
