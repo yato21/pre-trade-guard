@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+from typing import Any
 
 import pytest
 
@@ -418,8 +419,12 @@ FLAGGED = {
 }
 
 
-def test_projection_drops_repeated_sources() -> None:
-    """Флаги теряют списки источников, а служебные поля не уходят модели вовсе."""
+def test_projection_drops_service_fields_and_snapshot_time() -> None:
+    """Проекция убирает всё служебное: списки источников, id запроса, задержку и метку снимка.
+
+    Метки снимка нет намеренно: её цифры запрещены как числа расчёта, и модель, назвав время
+    проверки, получала бы шаблон вместо текста.
+    """
     from app.llm.orchestrator import project_payload
 
     projected = project_payload(FLAGGED)
@@ -427,50 +432,27 @@ def test_projection_drops_repeated_sources() -> None:
     assert all("sources" not in flag for flag in projected["flags"])
     assert "sources" not in projected
     assert "requestId" not in projected and "latencyMs" not in projected
-
-
-def test_projection_hides_snapshot_time() -> None:
-    """Метки снимка в проекции нет: её цифры запрещены как числа расчёта.
-
-    Иначе модель, назвав время проверки, получала бы шаблон вместо текста.
-    """
-    from app.llm.orchestrator import project_payload
-
-    projected = project_payload(FLAGGED)
-
     assert "snapshotAt" not in projected
     assert "2026" not in str(projected), "год из метки не должен попадать модели"
 
 
-def test_projection_keeps_every_number() -> None:
-    """Проекция не меняет набор чисел: проверка текста остаётся такой же строгой."""
-    from app.llm.orchestrator import numbers_in_payload, project_payload
-
-    assert numbers_in_payload(project_payload(FLAGGED)) == numbers_in_payload(FLAGGED)
-
-
-def test_projection_does_not_mutate_payload() -> None:
-    """Проекция — копия: правка проекции не меняет исходный ответ расчёта."""
-    from app.llm.orchestrator import project_payload
-
-    projected = project_payload(FLAGGED)
-    projected["flags"][0]["message"] = "испорчено"
-    projected["order"]["quantity"] = 999
-
-    assert FLAGGED["flags"][0]["message"] == "Сообщение флага."
-    assert FLAGGED["order"]["quantity"] == 300
-
-
-def test_projection_is_significantly_smaller() -> None:
-    """Экономия входа заметна: на пяти флагах со списками она больше половины."""
+def test_projection_keeps_numbers_is_non_mutating_and_smaller() -> None:
+    """Проекция не меняет набор чисел, не портит исходный ответ и заметно короче входа."""
     import json
 
-    from app.llm.orchestrator import project_payload
+    from app.llm.orchestrator import numbers_in_payload, project_payload
+
+    projected = project_payload(FLAGGED)
+    assert numbers_in_payload(projected) == numbers_in_payload(FLAGGED), "проверка текста так же строга"
+
+    projected["flags"][0]["message"] = "испорчено"
+    projected["order"]["quantity"] = 999
+    assert FLAGGED["flags"][0]["message"] == "Сообщение флага.", "проекция — копия"
+    assert FLAGGED["order"]["quantity"] == 300, "исходный запрос не меняется"
 
     full = len(json.dumps(FLAGGED, ensure_ascii=False))
-    projected = len(json.dumps(project_payload(FLAGGED), ensure_ascii=False))
-
-    assert projected < full / 2, f"{projected} из {full}"
+    smaller = len(json.dumps(project_payload(FLAGGED), ensure_ascii=False))
+    assert smaller < full / 2, f"экономия входа меньше половины: {smaller} из {full}"
 
 
 @pytest.mark.asyncio
@@ -511,28 +493,25 @@ def test_prompt_reads_as_plain_language_without_unconditional_tool_rule() -> Non
 
 
 @pytest.mark.asyncio
-async def test_no_tools_are_sent_by_default() -> None:
-    """Инструменты opt-in: без явного списка объявления не передаются и правила нет."""
+@pytest.mark.parametrize(
+    ("available_tools", "expected_tools", "rule_expected"),
+    [
+        (None, None, False),
+        (["invest_get_candles"], ["invest_get_candles"], True),
+    ],
+)
+async def test_tools_are_sent_only_when_enabled_explicitly(
+    available_tools: list[str] | None, expected_tools: list[str] | None, rule_expected: bool
+) -> None:
+    """Инструменты opt-in: без явного списка объявлений и правила нет, с явным — есть."""
     llm = FakeLLM(responses=[FakeLLMResponse(content="Издержки 22.4 б.п.", ttft_ms=10.0)])
 
-    await run_narrative(llm, RecordingExecutor(), PAYLOAD)
+    await run_narrative(llm, RecordingExecutor(), PAYLOAD, available_tools=available_tools)
 
     call = llm.recorded_calls()[0]
-    assert call["tools"] is None
-    system = call["messages"][0]["content"]
-    assert "вызови подходящий" not in system
-
-
-@pytest.mark.asyncio
-async def test_tools_are_sent_when_enabled_explicitly() -> None:
-    """С явным списком объявления возвращаются и правило про вызов появляется."""
-    llm = FakeLLM(responses=[FakeLLMResponse(content="Издержки 22.4 б.п.", ttft_ms=10.0)])
-
-    await run_narrative(llm, RecordingExecutor(), PAYLOAD, available_tools=["invest_get_candles"])
-
-    call = llm.recorded_calls()[0]
-    assert [declaration["function"]["name"] for declaration in call["tools"]] == ["invest_get_candles"]
-    assert "вызови подходящий" in call["messages"][0]["content"]
+    names = None if call["tools"] is None else [d["function"]["name"] for d in call["tools"]]
+    assert names == expected_tools
+    assert ("вызови подходящий" in call["messages"][0]["content"]) is rule_expected
 
 
 def test_derived_numbers_are_computed_by_code() -> None:

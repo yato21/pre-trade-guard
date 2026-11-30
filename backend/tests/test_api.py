@@ -11,138 +11,10 @@ from httpx import ASGITransport, AsyncClient
 
 from app.api.contract_schema import load_schema, validate
 from app.main import create_app
-from app.mcp.client import MCPTimeout, MCPUnavailable, ToolResult
+from app.mcp.client import MCPTimeout
 from app.service.check_service import CheckService
 from fakes.llm import FakeLLM, FakeLLMResponse
-
-
-def q(units: str, nano: int = 0) -> dict[str, str | int]:
-    return {"units": units, "nano": nano}
-
-
-def request_body(**overrides: Any) -> dict[str, Any]:
-    body = {
-        "accountId": "acc-1",
-        "instrument": {"ticker": "SBER", "classCode": "TQBR"},
-        "direction": "buy",
-        "quantity": 100,
-        "orderType": "limit",
-        "price": "300.15",
-        "depth": 50,
-        "horizonMinutes": 5,
-    }
-    body.update(overrides)
-    return body
-
-
-class FakeClient:
-    def __init__(
-        self,
-        handlers: Mapping[str, Any],
-        fail: frozenset[str] = frozenset(),
-        timeouts: frozenset[str] = frozenset(),
-    ) -> None:
-        self.handlers = handlers
-        self.fail = fail
-        self.timeouts = timeouts
-        self.calls: list[str] = []
-
-    async def call_tool(self, name: str, arguments: Mapping[str, Any] | None = None, ttl_seconds: float | None = None) -> ToolResult:
-        self.calls.append(name)
-        if name in self.timeouts:
-            raise MCPTimeout(f"MCP не ответил за 20 с при вызове {name}")
-        if name in self.fail:
-            raise MCPUnavailable(f"MCP недоступен при вызове {name}")
-        handler = self.handlers.get(name, {})
-        data = handler(dict(arguments or {})) if callable(handler) else handler
-        return ToolResult(tool=name, data=data, cached=False, at="2026-11-17T09:30:00+00:00")
-
-
-def handlers() -> dict[str, Any]:
-    def candles(arguments: Mapping[str, Any]) -> dict[str, Any]:
-        if arguments.get("interval") == "day":
-            return {
-                "candles": [
-                    {"time": "2026-11-13T00:00:00Z", "open": q("98"), "high": q("102"), "low": q("97"), "close": q("100"), "volume": q("1000")},
-                    {"time": "2026-11-14T00:00:00Z", "open": q("100"), "high": q("112"), "low": q("99"), "close": q("110"), "volume": q("2000")},
-                    {"time": "2026-11-17T00:00:00Z", "open": q("110"), "high": q("111"), "low": q("98"), "close": q("99"), "volume": q("3000")},
-                ]
-            }
-        return {
-            "candles": [
-                {
-                    "time": f"2026-11-17T09:{minute:02d}:00Z",
-                    "open": q("300"),
-                    "high": q("301"),
-                    "low": q("299"),
-                    "close": q("300"),
-                    "volume": q("100"),
-                }
-                for minute in range(10)
-            ]
-        }
-
-    return {
-        "invest_get_user_info": {"qualStatus": "QUAL_STATUS_QUALIFIED", "qualifiedForWorkWith": ["share", "bond"]},
-        "invest_get_share": {
-            "ticker": "SBER",
-            "classCode": "TQBR",
-            "instrumentUid": "uid-1",
-            "assetUid": "asset-1",
-            "lot": 10,
-            "minPriceIncrement": {"units": "0", "nano": 10_000_000},
-            "currency": "rub",
-            "apiTradeAvailableFlag": True,
-            "instrumentKind": "INSTRUMENT_TYPE_SHARE",
-        },
-        "invest_get_orderbook": {
-            "bids": [{"price": q("300", 50_000_000), "quantity": q("200")}],
-            "asks": [{"price": q("300", 150_000_000), "quantity": q("200")}],
-            "limitUp": q("324", 100_000_000),
-            "limitDown": q("276", 200_000_000),
-            "orderbookTs": "2026-11-17T09:30:00Z",
-        },
-        "invest_get_candles": candles,
-        "invest_get_trading_statuses": {
-            "tradingStatus": "SECURITY_TRADING_STATUS_NORMAL_TRADING",
-            "limitOrderAvailableFlag": True,
-            "marketOrderAvailableFlag": True,
-            "bestpriceOrderAvailableFlag": True,
-        },
-        "invest_get_portfolio": {
-            "accountId": "acc-1",
-            "totalAmountShares": q("3001"),
-            "totalAmountBonds": q("0"),
-            "totalAmountCurrencies": q("5000"),
-            "positions": [
-                {
-                    "instrumentUid": "uid-1",
-                    "ticker": "SBER",
-                    "classCode": "TQBR",
-                    "quantity": q("50"),
-                    "currentPrice": q("300", 100_000_000),
-                    "instrumentType": "share",
-                }
-            ],
-        },
-        "invest_get_broker_account_margin": {
-            "liquidPortfolio": q("100000"),
-            "startingMargin": q("25000"),
-            "minimalMargin": q("12000"),
-            "fundsSufficiencyLevel": q("4"),
-            "amountOfMissingFunds": q("0"),
-        },
-        "invest_get_risk_rates": {
-            "rates": [
-                {"riskLevelCode": "1", "longRiskRate": q("0", 200_000_000), "shortRiskRate": q("0", 250_000_000), "maxLots": 100}
-            ]
-        },
-        "invest_get_order_price": {"commission": q("0", 450_000_000)},
-        "invest_get_asset": {"asset": {"ticker": "SBER", "brand": {"uid": "brand-1"}}},
-        "invest_get_brand": {"brand": {"sector": "financial"}},
-        "invest_get_dividends": {"dividends": []},
-        "invest_get_bond_events": {"events": []},
-    }
+from fakes.mcp import FakeClient, handlers, q, request_payload as request_body
 
 
 @pytest.fixture
@@ -163,11 +35,6 @@ async def call(app, body: dict[str, Any]) -> Any:
         return await http_client.post("/check", json=body)
 
 
-@pytest.fixture
-def fake(request) -> FakeClient:  # noqa: ANN001 - фабрика фикстуры
-    return FakeClient(handlers())
-
-
 async def test_successful_check_returns_contract(app_with) -> None:
     response = await call(app_with, request_body())
 
@@ -178,15 +45,10 @@ async def test_successful_check_returns_contract(app_with) -> None:
     assert not validate(payload, load_schema()), "ответ не проходит схему контракта"
 
 
-async def test_invalid_request_returns_422_with_code(app_with) -> None:
-    response = await call(app_with, request_body(quantity=0))
-
-    assert response.status_code == 422
-    assert response.json()["error"]["code"] == "INVALID_REQUEST"
-
-
-async def test_numeric_price_returns_422(app_with) -> None:
-    response = await call(app_with, request_body(price=300.1))
+@pytest.mark.parametrize("override", [{"quantity": 0}, {"price": 300.1}])
+async def test_invalid_request_returns_422_with_code(app_with, override) -> None:
+    """Нулевое количество и числовая цена — неверный запрос, а не падение."""
+    response = await call(app_with, request_body(**override))
 
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "INVALID_REQUEST"
@@ -238,28 +100,24 @@ async def test_missing_instrument_returns_404() -> None:
     assert response.json()["error"]["code"] == "INSTRUMENT_NOT_FOUND"
 
 
-async def test_mcp_unavailable_returns_503() -> None:
+@pytest.mark.parametrize(
+    ("failure", "status", "code"),
+    [
+        ({"fail": frozenset({"invest_get_portfolio"})}, 503, "MCP_UNAVAILABLE"),
+        ({"timeouts": frozenset({"invest_get_orderbook"})}, 504, "MCP_TIMEOUT"),
+    ],
+)
+async def test_mcp_failures_map_to_gateway_errors(failure, status, code) -> None:
+    """Недоступность MCP — 503, таймаут — 504: разные причины, разные коды."""
     app = create_app()
     app.state.check_service = CheckService(
-        client=FakeClient(handlers(), fail=frozenset({"invest_get_portfolio"})), clock=lambda: 0.0
+        client=FakeClient(handlers(), **failure), clock=lambda: 0.0
     )
 
     response = await call(app, request_body())
 
-    assert response.status_code == 503
-    assert response.json()["error"]["code"] == "MCP_UNAVAILABLE"
-
-
-async def test_mcp_timeout_returns_504() -> None:
-    app = create_app()
-    app.state.check_service = CheckService(
-        client=FakeClient(handlers(), timeouts=frozenset({"invest_get_orderbook"})), clock=lambda: 0.0
-    )
-
-    response = await call(app, request_body())
-
-    assert response.status_code == 504
-    assert response.json()["error"]["code"] == "MCP_TIMEOUT"
+    assert response.status_code == status
+    assert response.json()["error"]["code"] == code
 
 
 async def test_point_currency_returns_unsupported_class_422() -> None:
@@ -293,6 +151,11 @@ async def test_non_trading_status_is_200_with_eligibility_warning() -> None:
 
 
 async def test_empty_orderbook_returns_contract_error_not_raw_500() -> None:
+    """Пустой стакан — ошибка контракта MCP_UNAVAILABLE (503), а не сырой 500.
+
+    `MarketError` переводится в `McpDown` (app/service/errors.py::to_api_error): данные биржи
+    недоступны, поэтому ответ — 503 с кодом MCP_UNAVAILABLE, а не 422 и не внутренний сбой.
+    """
     payloads = handlers()
     payloads["invest_get_orderbook"] = {
         "bids": [],
@@ -304,9 +167,9 @@ async def test_empty_orderbook_returns_contract_error_not_raw_500() -> None:
 
     response = await call(app, request_body())
 
-    assert response.status_code in (422, 503)
+    assert response.status_code == 503
     body = response.json()
-    assert body["error"]["code"] in ("MCP_UNAVAILABLE", "INVALID_REQUEST")
+    assert body["error"]["code"] == "MCP_UNAVAILABLE"
     assert "Internal Server Error" not in response.text
 
 
@@ -572,18 +435,22 @@ async def test_versioned_and_legacy_paths_agree(app_with) -> None:
 
 
 async def test_legacy_paths_are_marked_deprecated() -> None:
-    """Прежние адреса помечены устаревшими, версия в пути — нет."""
-    app = create_app()
-    schema = app.openapi()
-    versioned_deprecated = [p for p in schema["paths"] if p.startswith("/v1/")]
-    legacy_deprecated = [
-        route.deprecated
-        for route in app.routes
-        if getattr(route, "path", "").startswith("/check") and getattr(route, "deprecated", None) is not None
-    ]
+    """Три прежних адреса проверки помечены устаревшими, а все маршруты /v1 — нет.
 
-    assert versioned_deprecated, "маршруты версии должны существовать"
-    assert all(flag is True for flag in legacy_deprecated), "прежние адреса помечены устаревшими"
+    Пустой список устаревших маршрутов больше не проходит: адреса заданы явно.
+    """
+    paths = create_app().openapi()["paths"]
+    legacy = ("/check", "/check/narrative", "/check/investigate")
+
+    for path in legacy:
+        assert path in paths, f"прежний адрес {path} должен существовать"
+        assert paths[path]["post"]["deprecated"] is True, f"{path} не помечен устаревшим"
+
+    versioned = {path: item for path, item in paths.items() if path.startswith("/v1/")}
+    assert versioned, "маршруты версии должны существовать"
+    for path, operations in versioned.items():
+        for method, operation in operations.items():
+            assert operation.get("deprecated") is not True, f"{method.upper()} {path} не должен быть устаревшим"
 
 
 async def test_cors_disabled_without_origins(app_with) -> None:

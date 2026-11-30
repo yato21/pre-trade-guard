@@ -78,3 +78,31 @@ describe("instrumentView", () => {
     });
   });
 });
+
+describe("checkBelongsToCard: живые формы идентификаторов", () => {
+  it("каталожный GUID и TICKER_CLASSCODE из проверки — одна и та же бумага", () => {
+    // Живой случай: каталог отдаёт uid 02cfdf61-…, /check — SBER_TQBR.
+    // Именно это расхождение делало лист последствий пустым при живых числах.
+    const card = { ...SBER_CARD, instrumentUid: "02cfdf61-6298-4c0f-a9ca-9cabc82afaf3" };
+    const check = checkFor(card);
+
+    expect(checkBelongsToCard(check, card)).toBe(true);
+  });
+
+  it("другая бумага того же режима не проходит", () => {
+    const card = { ...SBER_CARD };
+    const base = checkFor(card);
+    // checkFor подставляет бумагу из карточки, поэтому чужой тикер задаём поверх.
+    const check = { ...base, instrument: { ...base.instrument, ticker: "GAZP" } };
+
+    expect(checkBelongsToCard(check, card)).toBe(false);
+  });
+
+  it("без тикера сравнивает uid", () => {
+    const card = { ...SBER_CARD, ticker: "" };
+    const base = checkFor(card);
+    const check = { ...base, instrument: { ...base.instrument, ticker: "", classCode: "" } };
+
+    expect(checkBelongsToCard(check, card)).toBe(true);
+  });
+});

@@ -30,14 +30,23 @@ export function checkBelongsToCard(check: CheckResponse | null, card: Instrument
   if (!check || !card) {
     return false;
   }
-  const uid = check.instrument.instrumentUid;
-  if (uid && card.instrumentUid) {
-    return uid === card.instrumentUid;
+  // Тикер и режим торгов однозначно называют бумагу, а uid — нет: каталог отдаёт
+  // GUID инструмента, а проверка возвращает `TICKER_CLASSCODE` (SBER_TQBR). Сравнение
+  // uid первым отбрасывало живой ответ, и лист оставался пустым при живых числах в
+  // строке. Поэтому uid — только запасной путь, когда тикера или режима нет.
+  const checkTicker = check.instrument.ticker.trim().toUpperCase();
+  const cardTicker = card.ticker.trim().toUpperCase();
+  if (checkTicker && cardTicker) {
+    if (checkTicker !== cardTicker) {
+      return false;
+    }
+    const checkClass = check.instrument.classCode.trim().toUpperCase();
+    const cardClass = card.classCode.trim().toUpperCase();
+    return !checkClass || !cardClass || checkClass === cardClass;
   }
-  return (
-    check.instrument.ticker.trim().toUpperCase() === card.ticker.trim().toUpperCase() &&
-    check.instrument.classCode.trim().toUpperCase() === card.classCode.trim().toUpperCase()
-  );
+  const checkUid = check.instrument.instrumentUid.trim();
+  const cardUid = card.instrumentUid.trim();
+  return Boolean(checkUid && cardUid && checkUid === cardUid);
 }
 
 /**

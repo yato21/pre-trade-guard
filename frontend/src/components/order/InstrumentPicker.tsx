@@ -260,7 +260,7 @@ export default function InstrumentPicker({ value, onSelect }: InstrumentPickerPr
   const listVisible = failure === null && !loading && items.length > 0;
 
   return (
-    <div ref={rootRef} className="relative z-20 flex min-h-7 items-center">
+    <div ref={rootRef} className={`relative flex min-h-7 items-center ${open ? "z-40" : "z-20"}`}>
       <button
         ref={triggerRef}
         type="button"
@@ -290,7 +290,7 @@ export default function InstrumentPicker({ value, onSelect }: InstrumentPickerPr
 
       {/* Панель выбора: поле ввода и строки каталога; рисуется поверх листа полей. */}
       {open ? (
-        <div className="absolute left-0 z-30 mt-2 w-80 rounded-field border border-border bg-base p-2 shadow-popup">
+        <div className="picker-panel absolute left-0 top-full z-30 mt-2 w-80 overflow-hidden rounded-field border border-border bg-base p-2 shadow-popup">
           {/* Поле живёт только внутри раскрытой панели: его «раскрыто» — состояние
               панели, а не литерал; закрытию соответствует размонтирование. */}
           <input
@@ -343,7 +343,7 @@ export default function InstrumentPicker({ value, onSelect }: InstrumentPickerPr
                       onMouseDown={(event) => event.preventDefault()}
                       onMouseEnter={() => setActive(index)}
                       onClick={() => void choose(item)}
-                      className={`cursor-pointer rounded-inner px-2 py-2 ${index === active ? "bg-field" : ""}`}
+                      className={`cursor-pointer overflow-hidden rounded-inner px-2 py-2 ${index === active ? "bg-field" : ""}`}
                     >
                       <Summary item={item} picking={pickingUid === item.instrumentUid} />
                     </li>
@@ -377,8 +377,8 @@ function Summary({ item, picking }: { item: InstrumentSummary; picking: boolean 
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-body text-text">{picking ? `${item.name}...` : item.name}</span>
-        <span className="flex flex-wrap items-center gap-x-1.5 text-caption text-text-3">
-          <span className="font-medium">{item.ticker}</span>
+        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-caption text-text-3">
+          <span className="min-w-0 truncate font-medium">{item.ticker}</span>
           <span aria-hidden="true">·</span>
           <span>{INSTRUMENT_KIND_LABELS[item.kind]}</span>
           {item.lotSize !== null ? (

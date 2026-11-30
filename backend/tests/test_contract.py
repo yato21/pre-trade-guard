@@ -50,18 +50,22 @@ def request_payload() -> dict[str, Any]:
     return load("examples/check-request.json")
 
 
-def test_schema_stays_within_supported_keywords() -> None:
-    used = _keywords(load("check.schema.json"))
+@pytest.mark.parametrize(
+    "schema_name", ["check.schema.json", "journal.schema.json", "instruments.schema.json"]
+)
+def test_schema_stays_within_supported_keywords(schema_name: str) -> None:
+    """Каждая схема укладывается в поддерживаемое подмножество ключевых слов."""
+    used = _keywords(load(schema_name))
 
-    assert used <= SUPPORTED_KEYWORDS, f"схема использует неподдержанные ключевые слова: {used - SUPPORTED_KEYWORDS}"
+    assert used <= SUPPORTED_KEYWORDS, f"{schema_name} использует неподдержанные ключевые слова: {used - SUPPORTED_KEYWORDS}"
 
 
-def test_request_example_matches_schema() -> None:
-    assert_valid(request_payload(), load("check.schema.json"))
-
-
-def test_response_example_matches_schema() -> None:
-    assert_valid(load("examples/check-response.json"), load("check.schema.json"))
+@pytest.mark.parametrize(
+    "example", ["examples/check-request.json", "examples/check-response.json"]
+)
+def test_examples_match_check_schema(example: str) -> None:
+    """И запрос, и ответ из примеров проходят схему контракта проверки."""
+    assert_valid(load(example), load("check.schema.json"))
 
 
 def test_response_example_has_all_five_flags() -> None:
@@ -226,13 +230,6 @@ def test_flag_message_is_optional() -> None:
 # ── C-019: контракт журнала действий ──
 
 
-def test_journal_schema_stays_within_supported_keywords() -> None:
-    """Схема журнала укладывается в поддерживаемое подмножество ключевых слов."""
-    used = _keywords(load("journal.schema.json"))
-
-    assert used <= SUPPORTED_KEYWORDS, f"схема использует неподдержанные ключевые слова: {used - SUPPORTED_KEYWORDS}"
-
-
 def test_journal_examples_match_schema() -> None:
     """Примеры ответа журнала и сводки проходят схему."""
     schema = load("journal.schema.json")
@@ -256,17 +253,27 @@ def test_journal_schema_rejects_broken_summary() -> None:
 # ── C-020: коды ошибок совпадают с моделью ──
 
 
-def test_error_codes_match_schema_enum() -> None:
-    """Все коды, которые сервис отдаёт, есть в схеме: иначе клиент не разберёт ответ."""
+def test_error_codes_agree_across_model_and_schemas() -> None:
+    """Коды ошибок совпадают в трёх источниках: модель API, контракт проверки и контракт каталога.
+
+    Все коды, которые сервис отдаёт, есть в схеме — иначе клиент не разберёт ответ. А коды
+    каталога совпадают с контрактом проверки: одинаковый конверт описан дважды.
+    """
     from app.api.schemas import ErrorCode
     from app.service.errors import STATUS_BY_CODE
 
-    
-    declared = set(get_args(ErrorCode))
-    in_schema = set(load("check.schema.json")["$defs"]["ErrorCode"]["enum"])
+    model_codes = set(get_args(ErrorCode))
+    check_codes = set(load("check.schema.json")["$defs"]["ErrorCode"]["enum"])
+    instruments_codes = set(load("instruments.schema.json")["$defs"]["ErrorCode"]["enum"])
 
-    assert set(STATUS_BY_CODE) == declared, "коды ошибок и модель разошлись"
-    assert declared <= in_schema, f"в схеме нет кодов: {sorted(declared - in_schema)}"
+    assert set(STATUS_BY_CODE) == model_codes, "коды ошибок и модель разошлись"
+    assert model_codes == check_codes, (
+        f"модель и контракт расходятся: модель {sorted(model_codes - check_codes)}, "
+        f"контракт {sorted(check_codes - model_codes)}"
+    )
+    assert instruments_codes <= check_codes, (
+        f"в контракте проверки нет кодов каталога: {sorted(instruments_codes - check_codes)}"
+    )
 
 
 def test_error_envelope_example_matches_schema() -> None:
@@ -289,13 +296,6 @@ def instruments_item() -> dict[str, Any]:
         "forQualInvestor": False,
         "weekend": False,
     }
-
-
-def test_instruments_schema_stays_within_supported_keywords() -> None:
-    """Схема каталога укладывается в то же поддерживаемое подмножество ключевых слов."""
-    used = _keywords(load("instruments.schema.json"))
-
-    assert used <= SUPPORTED_KEYWORDS, f"схема использует неподдержанные ключевые слова: {used - SUPPORTED_KEYWORDS}"
 
 
 async def test_instruments_responses_from_service_match_schema() -> None:
@@ -354,22 +354,3 @@ def test_instruments_examples_match_schema() -> None:
     assert_valid(load("examples/instrument-card-response.json"), schema)
 
 
-def test_error_codes_agree_everywhere() -> None:
-    """Коды ошибок совпадают в трёх местах: контракт проверки, контракт каталога и модель API.
-
-    Иначе клиент, собранный по одному контракту, не разберёт ошибку другого: одинаковый конверт
-    описан дважды, и расхождение между ними не ловил ни один тест.
-    """
-    from app.api.schemas import ErrorCode
-
-    check_codes = set(load("check.schema.json")["$defs"]["ErrorCode"]["enum"])
-    instruments_codes = set(load("instruments.schema.json")["$defs"]["ErrorCode"]["enum"])
-    model_codes = set(get_args(ErrorCode))
-
-    assert instruments_codes <= check_codes, (
-        f"в контракте проверки нет кодов каталога: {sorted(instruments_codes - check_codes)}"
-    )
-    assert model_codes == check_codes, (
-        f"модель и контракт расходятся: модель {sorted(model_codes - check_codes)}, "
-        f"контракт {sorted(check_codes - model_codes)}"
-    )

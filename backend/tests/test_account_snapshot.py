@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
-from typing import Any, Mapping
+from typing import Any
 
 import pytest
 
@@ -22,11 +22,8 @@ from app.account.snapshot import (
     parse_sector,
     select_risk_rate,
 )
-from app.mcp.client import MCPUnavailable, ToolResult
-
-
-def q(units: str, nano: int = 0) -> dict[str, str | int]:
-    return {"units": units, "nano": nano}
+from app.mcp.client import MCPUnavailable
+from fakes.mcp import FakeClient, q
 
 
 def portfolio_payload() -> dict[str, Any]:
@@ -73,21 +70,6 @@ def risk_rates_payload() -> dict[str, Any]:
             {"riskLevelCode": "2", "longRiskRate": q("0", 350_000_000), "shortRiskRate": q("0", 400_000_000), "maxLots": 50},
         ]
     }
-
-
-class FakeClient:
-    def __init__(self, handlers: Mapping[str, Any], fail: frozenset[str] = frozenset()) -> None:
-        self.handlers = handlers
-        self.fail = fail
-        self.calls: list[tuple[str, dict[str, Any]]] = []
-
-    async def call_tool(self, name: str, arguments: Mapping[str, Any] | None = None, ttl_seconds: float | None = None) -> ToolResult:
-        self.calls.append((name, dict(arguments or {})))
-        if name in self.fail:
-            raise MCPUnavailable(f"MCP недоступен при вызове {name}")
-        handler = self.handlers.get(name, {})
-        data = handler(dict(arguments or {})) if callable(handler) else handler
-        return ToolResult(tool=name, data=data, cached=False, at="2026-11-17T09:30:00Z")
 
 
 def default_handlers() -> dict[str, Any]:
@@ -325,27 +307,23 @@ async def test_missing_dividend_fields_stay_empty_and_checked_flag_marks_failure
 
 
 async def test_no_new_mcp_calls_for_dividends() -> None:
-    """Поля дивидендов читаются из того же ответа: новых вызовов MCP не появляется."""
+    """Дивиденды приходят из того же ответа: ровно один запрос и одна справочная цепочка.
+
+    Точный набор инструментов здесь не фиксируется: любой служебный вызов ломал тест, хотя
+    поведение (дивиденды не запрашиваются повторно) не менялось.
+    """
     client = FakeClient(default_handlers())
 
     await build(client)
 
-    called = [name for name, _ in client.calls]
-    assert called.count("invest_get_share_dividends") == 1, "дивиденды запрашиваются как и раньше — один раз"
-    # Справочные вызовы секторов позиций: бумага → актив → бренд, по одной бумажной позиции.
-    assert set(called) == {
-        "invest_get_portfolio",
-        "invest_get_broker_account_margin",
-        "invest_get_risk_rates",
-        "invest_get_order_price",
-        "invest_get_asset",
-        "invest_get_brand",
-        "invest_get_share",
-        "invest_get_share_dividends",
-        "invest_get_bond_events",
-        "invest_get_user_info",
-    }
-    assert called.count("invest_get_share") >= 1, "сектор позиции узнаётся справочной цепочкой"
+    called = client.calls
+    paper_positions = 1  # в portfolio_payload ровно одна бумажная позиция
+
+    assert called.count("invest_get_share_dividends") == 1, "дивиденды запрашиваются ровно один раз"
+    # Справочная цепочка позиции начинается с карточки бумаги: одна цепочка на позицию.
+    # Актив и бренд дополнительно нужны самой заявке, поэтому их число не фиксируется.
+    assert called.count("invest_get_share") == paper_positions, "на бумажную позицию — одна цепочка"
+    assert called.count("invest_get_brand") >= paper_positions, "сектор позиции действительно узнаётся"
 
 
 # ── C-017: бумажные позиции и их секторы ──
@@ -372,7 +350,7 @@ async def test_sector_limit_stops_lookups() -> None:
 
     assert snapshot.sector_totals == {}
     assert snapshot.sectors_complete is False
-    assert not any(name == "invest_get_share" for name, _ in client.calls)
+    assert "invest_get_share" not in client.calls
 
 
 async def test_sector_lookup_marks_incomplete_when_position_sector_missing() -> None:

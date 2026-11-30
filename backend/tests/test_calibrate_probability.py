@@ -15,6 +15,8 @@ from decimal import Decimal
 import pytest
 
 from app.tools.calibrate_probability import (
+    BOOTSTRAP_BLOCK_WINDOWS,
+    BOOTSTRAP_ITERATIONS,
     HOLDOUT_SHARE,
     MAX_GRID_K,
     RANGE_TOLERANCE,
@@ -237,20 +239,35 @@ def test_bootstrap_is_deterministic() -> None:
     assert first[0] <= first[1]
 
 
-def test_bootstrap_is_fast_on_large_samples() -> None:
-    """Сотни тысяч наблюдений не должны превращать замер в многочасовой прогон."""
-    import time
+def test_bootstrap_work_grows_linearly_with_sample_size(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Работа бутстрэпа не зависит от часов: фиксированные итерации × число блоков.
 
-    count = 200_000
-    model = [0.2] * count
-    base = [0.3] * count
+    Гейт по времени ломался на медленных CI-раннерах. Здесь считается число обращений
+    к генератору: на больших выборках оно растёт линейно по n, а не квадратично.
+    """
+    from app.tools import calibrate_probability as module
 
-    started = time.perf_counter()
-    low, high = bootstrap_skill(model, base)
-    elapsed = time.perf_counter() - started
+    calls = {"count": 0}
+    original = module.DeterministicRandom.next_int
 
-    assert low <= high
-    assert elapsed < 20, f"бутстрэп занял {elapsed:.1f} с"
+    def counted(self, limit: int) -> int:
+        calls["count"] += 1
+        return original(self, limit)
+
+    monkeypatch.setattr(module.DeterministicRandom, "next_int", counted)
+
+    def measured(count: int) -> int:
+        calls["count"] = 0
+        low, high = bootstrap_skill([0.2] * count, [0.3] * count)
+        assert low <= high
+        return calls["count"]
+
+    small = measured(BOOTSTRAP_BLOCK_WINDOWS * 100)
+    large = measured(BOOTSTRAP_BLOCK_WINDOWS * 400)
+
+    expected_small = BOOTSTRAP_ITERATIONS * 100
+    assert small == expected_small, "итерации фиксированы и не зависят от n"
+    assert large == BOOTSTRAP_ITERATIONS * 400, "число блоков растёт линейно по n"
 
 
 def test_decide_thresholds() -> None:

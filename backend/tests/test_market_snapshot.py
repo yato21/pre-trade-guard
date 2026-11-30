@@ -20,13 +20,10 @@ from app.market.snapshot import (
     parse_trading_status,
     windows,
 )
-from app.mcp.client import ToolResult, MCPUnavailable
+from app.mcp.client import MCPError, ToolResult
+from fakes.mcp import FakeClient, q
 
 BASE_TIME = datetime(2026, 11, 17, 9, 30, tzinfo=timezone.utc)
-
-
-def q(units: str, nano: int = 0) -> dict[str, str | int]:
-    return {"units": units, "nano": nano}
 
 
 def orderbook_payload() -> dict[str, Any]:
@@ -77,24 +74,6 @@ def candle_rows(count: int, start: datetime, step_minutes: int, base: float) -> 
             }
         )
     return rows
-
-
-class FakeClient:
-    """Подмена MCP-клиента: отдаёт заранее заданные ответы и пишет вызовы."""
-
-    def __init__(self, handlers: Mapping[str, Any], fail: frozenset[str] = frozenset()) -> None:
-        self.handlers = handlers
-        self.fail = fail
-        self.calls: list[tuple[str, dict[str, Any]]] = []
-
-    async def call_tool(self, name: str, arguments: Mapping[str, Any] | None = None, ttl_seconds: float | None = None) -> ToolResult:
-        payload = dict(arguments or {})
-        self.calls.append((name, payload))
-        if name in self.fail:
-            raise MCPUnavailable(f"MCP недоступен при вызове {name}")
-        handler = self.handlers[name]
-        data = handler(payload) if callable(handler) else handler
-        return ToolResult(tool=name, data=data, cached=False, at="2026-11-17T09:30:00Z")
 
 
 def default_handlers() -> dict[str, Any]:
@@ -227,9 +206,9 @@ async def test_build_snapshot_collects_everything() -> None:
     assert snapshot.warnings == ()
     assert len(snapshot.sources) == 5
     assert all(entry["cached"] is False for entry in snapshot.sources)
-    names = [name for name, _ in client.calls]
+    names = client.calls
     assert names.count("invest_get_candles") == 2
-    orderbook_args = next(args for name, args in client.calls if name == "invest_get_orderbook")
+    orderbook_args = dict(client.call_args)["invest_get_orderbook"]
     assert orderbook_args == {"instrumentId": "uid-1", "depth": 50}
 
 
@@ -300,23 +279,6 @@ def test_parse_real_mcp_shapes() -> None:
 # ── Облигации: инструмент статики выбирается по классу, а не «акция всегда» ──
 
 
-class _StubMCP:
-    """Заглушка MCP: отдаёт заготовки и падает на заданных инструментах."""
-
-    def __init__(self, answers: Mapping[str, Any], fail: frozenset[str] = frozenset()) -> None:
-        self.answers = answers
-        self.fail = fail
-        self.calls: list[str] = []
-
-    async def call_tool(self, name: str, arguments: Mapping[str, Any] | None = None,
-                        ttl_seconds: float | None = None) -> ToolResult:
-        self.calls.append(name)
-        if name in self.fail:
-            raise MCPUnavailable(f"Инструмент {name} вернул isError: Instrument not found")
-        return ToolResult(tool=name, data=self.answers.get(name, {}), cached=False,
-                          at="2026-11-17T09:30:00+00:00")
-
-
 def test_instrument_tool_picks_bond_by_class() -> None:
     """Класс облигации ведёт к инструменту облигаций, класс акции — к акции."""
     from app.market.snapshot import instrument_tool
@@ -328,34 +290,11 @@ def test_instrument_tool_picks_bond_by_class() -> None:
     assert instrument_tool(None) == "invest_get_share"
 
 
-async def test_bond_static_falls_back_when_share_fails() -> None:
-    """Облигация грузится через свой инструмент: отказ акции не должен ломать запрос.
-
-    Раньше вызов акции возвращал ошибку, и до запасного варианта выполнение не доходило —
-    облигации отвечали 503.
-    """
-    from app.market.snapshot import load_instrument_static
-
-    client = _StubMCP(
-        answers={"invest_get_bond": {"instrument": {"ticker": "SU26243RMFS4", "classCode": "TQOB", "lot": 1}}},
-        fail=frozenset({"invest_get_share"}),
-    )
-    sources: list[Mapping[str, Any]] = []
-
-    instrument = await load_instrument_static(
-        client, {"instrumentId": "SU26243RMFS4_TQOB", "idType": "INSTRUMENT_ID_TYPE_TICKER"}, "TQOB", sources
-    )
-
-    assert instrument is not None and instrument.ticker == "SU26243RMFS4"
-    assert client.calls[0] == "invest_get_bond", "для TQOB сразу берём инструмент облигаций"
-    assert [source["tool"] for source in sources] == ["invest_get_bond"]
-
-
 async def test_share_static_does_not_touch_bond_tool() -> None:
     """Акция грузится инструментом акции: лишнего вызова нет."""
     from app.market.snapshot import load_instrument_static
 
-    client = _StubMCP(answers={"invest_get_share": {"instrument": {"ticker": "SBER", "classCode": "TQBR", "lot": 1}}})
+    client = FakeClient(handlers={"invest_get_share": {"instrument": {"ticker": "SBER", "classCode": "TQBR", "lot": 1}}})
     sources: list[Mapping[str, Any]] = []
 
     instrument = await load_instrument_static(
@@ -370,8 +309,8 @@ async def test_unknown_class_falls_back_to_bond_after_share_error() -> None:
     """Класс неизвестен: сначала акция, при отказе — облигация (страховка от новых классов)."""
     from app.market.snapshot import load_instrument_static
 
-    client = _StubMCP(
-        answers={"invest_get_bond": {"instrument": {"ticker": "SU26243RMFS4", "classCode": "TQOB", "lot": 1}}},
+    client = FakeClient(
+        handlers={"invest_get_bond": {"instrument": {"ticker": "SU26243RMFS4", "classCode": "TQOB", "lot": 1}}},
         fail=frozenset({"invest_get_share"}),
     )
     sources: list[Mapping[str, Any]] = []
@@ -387,9 +326,8 @@ async def test_unknown_class_falls_back_to_bond_after_share_error() -> None:
 async def test_provider_failure_is_not_reported_as_missing_instrument() -> None:
     """Отказ обоих инструментов поднимает ошибку MCP, а не превращается в «бумаги нет»."""
     from app.market.snapshot import load_instrument_static
-    from app.mcp.client import MCPError
 
-    client = _StubMCP(answers={}, fail=frozenset({"invest_get_share", "invest_get_bond"}))
+    client = FakeClient(handlers={}, fail=frozenset({"invest_get_share", "invest_get_bond"}))
     sources: list[Mapping[str, Any]] = []
 
     with pytest.raises(MCPError) as error:

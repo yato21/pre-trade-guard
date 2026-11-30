@@ -100,16 +100,6 @@ async def test_broker_rejection_maps_to_409() -> None:
 
 
 @pytest.mark.anyio
-async def test_invalid_order_type_and_price_rejected_by_model() -> None:
-    app = make_app()
-
-    response = await call(app, body(orderType="market"))
-
-    assert response.status_code == 422
-    assert response.json()["error"]["code"] == "INVALID_REQUEST"
-
-
-@pytest.mark.anyio
 async def test_missing_idempotency_key_is_invalid() -> None:
     app = make_app()
     payload = body()

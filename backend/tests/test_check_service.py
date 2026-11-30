@@ -12,7 +12,7 @@ from app.api.schemas import CheckRequest
 from app.mcp.client import ToolResult
 from app.service.check_service import CheckService
 from app.service.errors import McpTimedOut
-from test_api import FakeClient, handlers, request_body
+from fakes.mcp import FakeClient, handlers, request_payload as request_body
 
 
 class SlowClient(FakeClient):

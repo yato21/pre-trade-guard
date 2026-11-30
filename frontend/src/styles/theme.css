@@ -209,7 +209,12 @@
     cursor: pointer;
   }
 
-  .num {
+  /* Панель выбора бумаги: не выше вьюпорта, иначе уходит за край экрана. */
+.picker-panel {
+  max-height: min(22rem, calc(100dvh - 7rem));
+}
+
+.num {
     font-variant-numeric: tabular-nums;
   }
 }
