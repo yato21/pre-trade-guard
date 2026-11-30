@@ -41,7 +41,10 @@ def configure_logging(level: str = DEFAULT_LEVEL) -> None:
         ],
         wrapper_class=structlog.make_filtering_bound_logger(numeric_level),
         logger_factory=structlog.PrintLoggerFactory(),
-        cache_logger_on_first_use=True,
+        # Не кэшируем логгер на первом использовании: иначе модульный логгер, впервые
+        # вызванный до следующего configure_logging(), навсегда выпадает из захвата
+        # structlog.testing.capture_logs() — тесты логов зависели от порядка и окружения.
+        cache_logger_on_first_use=False,
     )
 
 

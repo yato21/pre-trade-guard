@@ -186,3 +186,22 @@ async def test_concentration_uses_portfolio_assets_not_own_funds() -> None:
     )
     # Старый знаменатель — ликвидная часть 1 000 ₽ — дал бы ~30 100%: деление не на портфель.
     assert share_after < Decimal("10000")
+
+async def test_recall_requires_the_same_request_body() -> None:
+    """Кэш проверок сверяется с телом запроса, а не только с заголовком X-Check-Id.
+
+    Иначе клиент с устаревшим идентификатором получил бы аномалии, числа и requestId
+    другой заявки и другого счёта (нашло ретро-ревью 30.11.2026).
+    """
+    client = FakeClient(handlers())
+    service = make_service(client)
+    first = CheckRequest.model_validate(request_payload())
+    other = CheckRequest.model_validate({**request_payload(), "quantity": 9999})
+
+    response = await service.check(first)
+    check_id = response.request_id
+
+    assert service.recall(check_id, first) is response, "своя заявка берётся из кэша"
+    assert service.recall(check_id, other) is None, "чужая заявка считать заново"
+    assert service.recall(check_id, first.model_copy(update={"account_id": "acc-2"})) is None
+    assert service.recall(None, first) is None

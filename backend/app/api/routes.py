@@ -307,7 +307,11 @@ async def check(request: CheckRequest, http_request: Request) -> CheckResponse:
 # END_CONTRACT: narrative
 @router.post("/check/narrative", response_model=NarrativeResponse)
 async def narrative(request: CheckRequest, http_request: Request) -> NarrativeResponse:
-    result = await check_service(http_request.app).narrative(request, llm_client(http_request.app))
+    # Проверка уже посчитана: интерфейс присылает её идентификатор заголовком X-Check-Id,
+    # а кэш сверяет его с телом запроса, поэтому чужая заявка считается заново.
+    service = check_service(http_request.app)
+    cached = service.recall(http_request.headers.get("X-Check-Id"), request)
+    result = await service.narrative(request, llm_client(http_request.app), response=cached)
     response = NarrativeResponse(
         contractVersion=1,
         requestId=result.request_id or str(uuid.uuid4()),
@@ -338,6 +342,7 @@ async def narrative_stream(request: CheckRequest, http_request: Request) -> Stre
     """
     service = check_service(http_request.app)
     llm = llm_client(http_request.app)
+    cached = service.recall(http_request.headers.get("X-Check-Id"), request)
 
     async def events() -> AsyncIterator[str]:
         queue: asyncio.Queue[tuple[str, Any] | None] = asyncio.Queue()
@@ -348,7 +353,7 @@ async def narrative_stream(request: CheckRequest, http_request: Request) -> Stre
 
         async def run() -> None:
             try:
-                result = await service.narrative(request, llm, on_delta=on_delta)
+                result = await service.narrative(request, llm, on_delta=on_delta, response=cached)
                 response = NarrativeResponse(
                     contractVersion=1,
                     requestId=result.request_id or str(uuid.uuid4()),
@@ -404,7 +409,7 @@ async def narrative_stream(request: CheckRequest, http_request: Request) -> Stre
 async def investigate(request: CheckRequest, http_request: Request) -> InvestigationResponse:
     service = check_service(http_request.app)
     # Проверка уже посчитана: расследование берёт её по X-Check-Id и не гоняет расчёт заново.
-    cached = service.recall(http_request.headers.get("X-Check-Id"))
+    cached = service.recall(http_request.headers.get("X-Check-Id"), request)
     check, result = await service.investigate(request, llm_client(http_request.app), response=cached)
     response = InvestigationResponse(
         contractVersion=1,
@@ -446,7 +451,7 @@ async def investigate_stream(request: CheckRequest, http_request: Request) -> St
     """
     service = check_service(http_request.app)
     llm = llm_client(http_request.app)
-    cached = service.recall(http_request.headers.get("X-Check-Id"))
+    cached = service.recall(http_request.headers.get("X-Check-Id"), request)
 
     async def events() -> AsyncIterator[str]:
         queue: asyncio.Queue[tuple[str, Any] | None] = asyncio.Queue()
