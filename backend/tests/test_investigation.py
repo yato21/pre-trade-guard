@@ -74,6 +74,7 @@ from fakes.llm import FakeLLM, FakeLLMResponse
 from app.llm.investigation import (
     MAX_INVESTIGATION_TOOL_CALLS,
     ToolEvidence,
+    write_explanation,
     run_investigation,
 )
 from app.llm.orchestrator import ToolResult
@@ -433,3 +434,28 @@ def test_summary_counts_records_and_never_shows_field_names() -> None:
     )
     assert _summary("invest_get_news", {"news": []}) == "новости: новостей 0"
     assert _summary("invest_get_insider_deals", {"insiderDeals": [1, 2]}) == "сделки инсайдеров: сделок инсайдеров 2"
+
+@pytest.mark.asyncio
+async def test_rounded_evidence_number_is_not_an_invention() -> None:
+    """Числа из инструментов законны, и их округление — тоже.
+
+    Модель цитирует данные инструментов: «22526854» пишет как «22,5 млн», «64.9825» —
+    как «64,98». Раньше проверка требовала точного совпадения строки, поэтому объяснение
+    уходило в шаблон с подписью «в ответе модели были числа, которых нет в расчёте»
+    (жалоба приёмки 30.11). Настоящая выдумка по-прежнему отклоняется.
+    """
+    llm = FakeLLM(responses=[
+        evidence_response(call("invest_get_orderbook", {"instrumentId": "SBER_TQBR", "depth": 50})),
+        FakeLLMResponse(
+            content="В очереди около 22,5 млн лотов, лучшая цена 64,98 ₽ — данные песочницы нетипичны.",
+            ttft_ms=10.0,
+        ),
+    ])
+    executor = Executor({
+        "invest_get_orderbook": {"bids": [{"price": "64.9825", "quantity": "22526854.0"}]}
+    })
+
+    result = await run_investigation(llm, executor, PAYLOAD, ANOMALIES)
+
+    assert result.degraded is False, f"округление сочли выдумкой: {result.invented_numbers}"
+    assert "22,5 млн" in result.text

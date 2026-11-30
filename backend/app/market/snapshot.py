@@ -45,6 +45,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from decimal import Decimal
+import asyncio
 from statistics import mean
 from typing import Any, Iterable, Mapping, Sequence
 
@@ -481,44 +482,95 @@ async def build_snapshot(
         warnings.append("Инструмент недоступен для торговли через API (apiTradeAvailableFlag=false).")
 
     instrument_id = instrument.instrument_uid if instrument_uid is None else instrument_uid
-    book_raw = await call_with_source(
-        client,
-        "invest_get_orderbook",
-        {"instrumentId": instrument_id, "depth": depth},
-        sources,
-    )
-    book = normalize_orderbook(book_raw, depth=depth, price_currency=instrument.price_currency)
 
-    try:
-        candles_1m_raw = await call_with_source(
+    # Четыре независимых обращения к брокеру идут параллельно: стакан, минутные свечи, дневные
+    # свечи и торговый статус друг от друга не зависят, а последовательно они складывались в
+    # сумму задержек — холодная проверка выходила за цель 1,5 с (замер 30.11.2026).
+    # У каждого вызова свой журнал источников, чтобы порядок в ответе не зависел от гонки.
+    book_sources: list[Mapping[str, Any]] = []
+    minute_sources: list[Mapping[str, Any]] = []
+    daily_sources: list[Mapping[str, Any]] = []
+    status_sources: list[Mapping[str, Any]] = []
+
+    async def fetch_book() -> Any:
+        return await call_with_source(
             client,
-            "invest_get_candles",
-            {"instrumentId": instrument_id, "interval": "CANDLE_INTERVAL_1_MIN", "to": utc_now_iso(), "limit": 1500},
-            sources,
+            "invest_get_orderbook",
+            {"instrumentId": instrument_id, "depth": depth},
+            book_sources,
         )
-        candles_1m = tuple(parse_candles(candles_1m_raw, interval="1min"))
-    except (MCPError, MarketError):
-        candles_1m = ()
+
+    async def fetch_minute_candles() -> Any:
+        try:
+            return await call_with_source(
+                client,
+                "invest_get_candles",
+                {
+                    "instrumentId": instrument_id,
+                    "interval": "CANDLE_INTERVAL_1_MIN",
+                    "to": utc_now_iso(),
+                    "limit": 1500,
+                },
+                minute_sources,
+            )
+        except (MCPError, MarketError):
+            return None
+
+    async def fetch_daily_candles() -> Any:
+        try:
+            return await call_with_source(
+                client,
+                "invest_get_candles",
+                {
+                    "instrumentId": instrument_id,
+                    "interval": "CANDLE_INTERVAL_DAY",
+                    "to": utc_now_iso(),
+                    "limit": 60,
+                },
+                daily_sources,
+            )
+        except (MCPError, MarketError):
+            return None
+
+    async def fetch_status() -> Any:
+        try:
+            return await call_with_source(
+                client,
+                "invest_get_trading_statuses",
+                {"instrumentId": [instrument_id]},
+                status_sources,
+            )
+        except MCPError:
+            return None
+
+    book_raw, candles_1m_raw, candles_daily_raw, status_raw = await asyncio.gather(
+        fetch_book(),
+        fetch_minute_candles(),
+        fetch_daily_candles(),
+        fetch_status(),
+    )
+    # Журнал источников собираем в прежнем порядке: порядок не должен зависеть от того,
+    # какой вызов ответил первым.
+    sources.extend(book_sources)
+    sources.extend(minute_sources)
+    sources.extend(daily_sources)
+    sources.extend(status_sources)
+
+    book = normalize_orderbook(book_raw, depth=depth, price_currency=instrument.price_currency)
+    candles_1m = tuple(parse_candles(candles_1m_raw, interval="1min")) if candles_1m_raw else ()
+    if not candles_1m:
         warnings.append("Нет минутных свечей: вероятность исполнения не построена.")
-    try:
-        candles_daily_raw = await call_with_source(
-            client,
-            "invest_get_candles",
-            {"instrumentId": instrument_id, "interval": "CANDLE_INTERVAL_DAY", "to": utc_now_iso(), "limit": 60},
-            sources,
-        )
+    if candles_daily_raw:
         candles_daily = tuple(parse_candles(candles_daily_raw, interval="day")[:60])
         daily = daily_stats(candles_daily)
-    except (MCPError, MarketError):
+    else:
         candles_daily = ()
         daily = None
         warnings.append("Нет дневных свечей: проскальзывание остатка не оценено.")
-
-    try:
-        status_raw = await call_with_source(client, "invest_get_trading_statuses", {"instrumentId": [instrument_id]}, sources)
+    if status_raw is not None:
         trading = parse_trading_status(status_raw)
-    except MCPError as error:
-        warnings.append(f"Торговый статус недоступен: {error}. Заявка не блокируется.")
+    else:
+        warnings.append("Торговый статус недоступен. Заявка не блокируется.")
         trading = TradingStatus(status=None, limit_orders=None, market_orders=None, bestprice_orders=None)
 
     return MarketSnapshot(

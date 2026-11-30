@@ -46,6 +46,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
@@ -543,16 +544,32 @@ async def _collect_sector_totals(
     sources: list[Mapping[str, Any]],
     limit: int,
 ) -> tuple[dict[str, Decimal], bool]:
-    """Суммы стоимости бумажных позиций по секторам: три вызова на позицию, не больше предела."""
+    """Суммы стоимости бумажных позиций по секторам: три вызова на позицию, не больше предела.
+
+    Позиции обрабатываются параллельно (не больше четырёх одновременно): справочная цепочка
+    «бумага → актив → бренд» — самый длинный полюс холодной проверки, а позиции друг от друга
+    не зависят. Журнал источников собирается в порядке позиций, а не в порядке ответов.
+    """
+    positions = _share_positions(portfolio)
+    budget = max(0, limit)
+    affordable = min(len(positions), budget // SECTOR_CALLS_PER_POSITION)
+    complete = affordable == len(positions)
+
+    semaphore = asyncio.Semaphore(4)
+
+    async def resolve(index: int, position: Position) -> tuple[int, Position, str | None, list[Mapping[str, Any]]]:
+        async with semaphore:
+            bucket: list[Mapping[str, Any]] = []
+            sector = await _sector_for(client, position.ticker, position.class_code, bucket)
+            return index, position, sector, bucket
+
+    results = await asyncio.gather(
+        *(resolve(index, position) for index, position in enumerate(positions[:affordable]))
+    )
+
     totals: dict[str, Decimal] = {}
-    complete = True
-    spent = 0
-    for position in _share_positions(portfolio):
-        if spent + SECTOR_CALLS_PER_POSITION > max(0, limit):
-            complete = False
-            break
-        spent += SECTOR_CALLS_PER_POSITION
-        sector = await _sector_for(client, position.ticker, position.class_code, sources)
+    for _index, position, sector, bucket in sorted(results, key=lambda item: item[0]):
+        sources.extend(bucket)
         if sector is None:
             complete = False
             continue
@@ -560,6 +577,16 @@ async def _collect_sector_totals(
     return totals, complete
 
 
+# START_CONTRACT: AccountSnapshot
+#   PURPOSE: Полный счётный снимок: портфель, маржа, ставка риска, секторы и события.
+#   INPUTS: { portfolio: Portfolio, margin: MarginMetrics, risk_rate: RiskRate | None,
+#             risk_rate_estimated: bool, sector: str | None, sector_totals: Mapping[str, Decimal],
+#             sectors_complete: bool, dividends: tuple, dividends_checked: bool,
+#             bond_events: tuple, profile: Profile, order_price: OrderPrice,
+#             warnings: tuple[str, ...] }
+#   OUTPUTS: { AccountSnapshot - снимок счёта }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: AccountSnapshot
 @dataclass(frozen=True)
 class AccountSnapshot:
     portfolio: Portfolio
@@ -603,27 +630,38 @@ async def build_account_snapshot(
     sources: list[Mapping[str, Any]] = []
     instrument_id = instrument_uid or f"{ticker}_{class_code}"
 
-    portfolio = parse_portfolio(
-        await _call(
-            client, "invest_get_portfolio", {"accountId": account_id, "responseView": ["FULL"]}, sources
-        ),
-        account_id=account_id,
-    )
-    margin = parse_margin(await _call(client, "invest_get_broker_account_margin", {"accountId": account_id}, sources))
+    # Независимые обращения к брокеру идут параллельно: портфель, маржа, ставки риска, цена
+    # заявки, сектор бумаги, дивиденды и события облигаций друг от друга не зависят, а
+    # последовательно они складывались в сумму задержек (холодная проверка выходила за цель
+    # 1,5 с). У каждого свой журнал источников, чтобы порядок в ответе не зависел от гонки.
+    portfolio_sources: list[Mapping[str, Any]] = []
+    margin_sources: list[Mapping[str, Any]] = []
+    rates_sources: list[Mapping[str, Any]] = []
+    price_sources: list[Mapping[str, Any]] = []
+    sector_sources: list[Mapping[str, Any]] = []
+    dividends_sources: list[Mapping[str, Any]] = []
+    bond_sources: list[Mapping[str, Any]] = []
 
-    rates = parse_risk_rates(
-        await _call(client, "invest_get_risk_rates", {"instrumentId": [instrument_id]}, sources)
-    )
-    risk_rate, estimated = select_risk_rate(rates, risk_level_code)
-    if risk_rate is None:
-        warnings.append("Риск-ставки недоступны: маржа новой позиции не оценена.")
-    elif estimated:
-        warnings.append(
-            "Категория риска клиента не определена: запас и достаточность — оценка по наибольшей ставке long."
+    async def fetch_portfolio() -> Any:
+        return await _call(
+            client,
+            "invest_get_portfolio",
+            {"accountId": account_id, "responseView": ["FULL"]},
+            portfolio_sources,
         )
 
-    order_price = parse_order_price(
-        await _call(
+    async def fetch_margin() -> Any:
+        return await _call(
+            client, "invest_get_broker_account_margin", {"accountId": account_id}, margin_sources
+        )
+
+    async def fetch_rates() -> Any:
+        return await _call(
+            client, "invest_get_risk_rates", {"instrumentId": [instrument_id]}, rates_sources
+        )
+
+    async def fetch_order_price() -> Any:
+        return await _call(
             client,
             "invest_get_order_price",
             {
@@ -633,12 +671,73 @@ async def build_account_snapshot(
                 "quantity": quantity,
                 "price": {"value": str(price)},
             },
-            sources,
+            price_sources,
         )
-    )
 
-    # Сектор бумаги заявки: тот же помощник, что и в справочной цепочке позиций.
-    sector = await _sector_from_asset(client, asset_uid, sources)
+    async def fetch_sector() -> str | None:
+        return await _sector_from_asset(client, asset_uid, sector_sources)
+
+    async def fetch_dividends() -> Any:
+        return await _call(
+            client,
+            "invest_get_share_dividends",
+            {"instrumentId": instrument_id},
+            dividends_sources,
+            required=False,
+        )
+
+    async def fetch_bond_events() -> Any:
+        return await _call(
+            client,
+            "invest_get_bond_events",
+            {"instrumentId": instrument_id},
+            bond_sources,
+            required=False,
+        )
+
+    (
+        portfolio_payload,
+        margin_payload,
+        rates_payload,
+        price_payload,
+        sector,
+        dividends_payload,
+        bond_payload,
+    ) = await asyncio.gather(
+        fetch_portfolio(),
+        fetch_margin(),
+        fetch_rates(),
+        fetch_order_price(),
+        fetch_sector(),
+        fetch_dividends(),
+        fetch_bond_events(),
+    )
+    # Журнал источников собираем в прежнем порядке, а не в порядке ответов брокера.
+    for bucket in (
+        portfolio_sources,
+        margin_sources,
+        rates_sources,
+        price_sources,
+        sector_sources,
+        dividends_sources,
+        bond_sources,
+    ):
+        sources.extend(bucket)
+
+    portfolio = parse_portfolio(portfolio_payload, account_id=account_id)
+    margin = parse_margin(margin_payload)
+
+    rates = parse_risk_rates(rates_payload)
+    risk_rate, estimated = select_risk_rate(rates, risk_level_code)
+    if risk_rate is None:
+        warnings.append("Риск-ставки недоступны: маржа новой позиции не оценена.")
+    elif estimated:
+        warnings.append(
+            "Категория риска клиента не определена: запас и достаточность — оценка по наибольшей ставке long."
+        )
+
+    order_price = parse_order_price(price_payload)
+
     sector_totals, sectors_complete = await _collect_sector_totals(
         client, portfolio, sources, sector_lookup_limit
     )
@@ -647,25 +746,10 @@ async def build_account_snapshot(
     elif not sectors_complete and sector_totals:
         warnings.append("Секторы части позиций не получены: доля сектора не рассчитана.")
 
-    dividends_payload = await _call(
-        client,
-        "invest_get_share_dividends",
-        {"instrumentId": instrument_id},
-        sources,
-        required=False,
-    )
     dividends = parse_dividends(dividends_payload)
     # Пустой ответ означает отказ инструмента, а не отсутствие дивидендов: это разные вещи.
     dividends_checked = bool(dividends_payload)
-    bond_events = parse_bond_events(
-        await _call(
-            client,
-            "invest_get_bond_events",
-            {"instrumentId": instrument_id},
-            sources,
-            required=False,
-        )
-    )
+    bond_events = parse_bond_events(bond_payload)
     profile = parse_profile(await _call(client, "invest_get_user_info", {}, sources, required=False))
 
     return AccountSnapshot(
