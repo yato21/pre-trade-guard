@@ -20,6 +20,8 @@
     <TargetAssertions>
       <MustVerify>
         <Module>M-CHECK-API</Module>
+        <Module>M-CHECK-SERVICE</Module>
+        <Module>M-EXECUTION-ALTERNATIVES</Module>
       </MustVerify>
       <MustExist>
         <Value>docs/evidence/C-034.md</Value>
@@ -52,6 +54,8 @@
       <File>.grace/changes/active/C-034-LIVE-REFERENCE/plan.xml</File>
       <File>backend/artifacts/response-shape-c032.json</File>
       <File>backend/tests/test_response_shape.py</File>
+      <File>backend/tests/test_response_edges.py</File>
+      <File>backend/tests/test_contract.py</File>
       <File>backend/app/service/check_service.py</File>
       <File>backend/app/execution/alternatives.py</File>
       <File>backend/app/api/schemas.py</File>
@@ -86,7 +90,7 @@
           </Criterion>
         </AcceptanceCriteria>
         <Verification>
-          <Command>cd backend &amp;&amp; pytest -q tests/test_response_shape.py -k &quot;not live&quot; tests/test_contract.py</Command>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_response_shape.py -k &quot;not live&quot; tests/test_contract.py tests/test_response_edges.py</Command>
           <Command>cd frontend &amp;&amp; npx tsc -p tsconfig.json</Command>
         </Verification>
       </T-001>
