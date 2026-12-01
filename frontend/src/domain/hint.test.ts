@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { ApiError } from "@/api/client";
-import { type CheckResponse, type Severity } from "@/api/types";
+import { type AnomalyRecord, type CheckResponse, type Severity } from "@/api/types";
 import { BLOCKED_TEXT, blockedReason, hintFromCheck, hintFromError, isAborted } from "./hint";
 
 function flag(severity: Severity) {
@@ -53,7 +53,10 @@ describe("состояние подсказки", () => {
 });
 
 describe("уровень строки и аномалии", () => {
-  function withAnomalies(severities: Severity[], anomalies: Array<{ kind: string; severity: Severity }>) {
+  function withAnomalies(
+    severities: Severity[],
+    anomalies: Array<{ kind: string; severity: AnomalyRecord["severity"] }>,
+  ) {
     return {
       contractVersion: 1,
       requestId: "r-1",
@@ -83,5 +86,25 @@ describe("уровень строки и аномалии", () => {
   it("аномалии «к сведению» другого рода строку не тревожат", () => {
     const payload = withAnomalies(["ok", "ok"], [{ kind: "price_move", severity: "info" }]);
     expect(hintFromCheck(payload)).toMatchObject({ kind: "ready", level: "ok" });
+  });
+});
+
+describe("уровень строки и критическая аномалия", () => {
+  function criticalCheck() {
+    return {
+      contractVersion: 1,
+      requestId: "r-1",
+      flags: [
+        { id: "slippage" as const, severity: "info" as const, values: {}, sources: [], estimated: false },
+        { id: "concentration" as const, severity: "ok" as const, values: {}, sources: [], estimated: false },
+      ],
+      anomalies: [
+        { kind: "spread_skew", severity: "critical", message: "спред", actual: 10, threshold: 3 },
+      ],
+    } as unknown as CheckResponse;
+  }
+
+  it("критическая аномалия при спокойных флагах даёт «внимание»", () => {
+    expect(hintFromCheck(criticalCheck())).toMatchObject({ kind: "ready", level: "warn" });
   });
 });

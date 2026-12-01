@@ -49,8 +49,10 @@ export function blockedReason(error: unknown): HintBlockedReason | null {
  */
 export function hintLevel(check: CheckResponse): "ok" | "warn" {
   const flagged = check.flags.some((flag) => flag.severity === "warning");
+  // Любая аномалия тяжелее «к сведению» — повод для внимания, а близкое событие важно
+  // на любом уровне: в пределах горизонта оно приходит как info (нашло повторное ревью).
   const anomalous = (check.anomalies ?? []).some(
-    (anomaly) => anomaly.severity === "warning" || anomaly.kind === "near_event",
+    (anomaly) => anomaly.severity !== "info" || anomaly.kind === "near_event",
   );
   return flagged || anomalous ? "warn" : "ok";
 }

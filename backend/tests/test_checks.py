@@ -76,8 +76,12 @@ def test_costs_event_does_not_raise_costs_severity() -> None:
     assert flag.values["eventDays"] == 3
     assert "событие" in flag.message.lower()
 
-    # Высокие издержки по-прежнему дают предупреждение независимо от события.
-    assert costs_flag(Decimal("5"), Decimal("25"), 3, SOURCE, THRESHOLDS).severity == "warning"
+    # Высокие издержки по-прежнему дают предупреждение, и текст называет порог издержек,
+    # а не только событие (требование критерия C-033).
+    high = costs_flag(Decimal("5"), Decimal("25"), 3, SOURCE, THRESHOLDS)
+    assert high.severity == "warning"
+    assert "предупредительного порога" in high.message
+    assert "Событие по бумаге" in high.message
 
 
 def test_eligibility_cases() -> None:
