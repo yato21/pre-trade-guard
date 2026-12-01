@@ -51,3 +51,37 @@ describe("состояние подсказки", () => {
     expect(blockedReason(new ApiError("ABORTED", "Запрос отменён.", 0))).toBeNull();
   });
 });
+
+describe("уровень строки и аномалии", () => {
+  function withAnomalies(severities: Severity[], anomalies: Array<{ kind: string; severity: Severity }>) {
+    return {
+      contractVersion: 1,
+      requestId: "r-1",
+      flags: severities.map(flag),
+      anomalies: anomalies.map((anomaly, index) => ({
+        kind: anomaly.kind,
+        severity: anomaly.severity,
+        message: "сообщение",
+        actual: index,
+        threshold: index + 1,
+      })),
+    } as unknown as CheckResponse;
+  }
+
+  it("аномалия предупреждения подсвечивает строку, даже если флаги спокойны", () => {
+    const payload = withAnomalies(["ok", "ok"], [{ kind: "spread_skew", severity: "warning" }]);
+    expect(hintFromCheck(payload)).toMatchObject({ kind: "ready", level: "warn" });
+  });
+
+  it("близкое событие уровня «к сведению» тоже подсвечивает строку", () => {
+    // Флаг издержек больше не поднимается из-за события; сигнал даёт аномалия near_event,
+    // и в пределах горизонта она приходит как info — строка обязана это заметить.
+    const payload = withAnomalies(["ok", "ok"], [{ kind: "near_event", severity: "info" }]);
+    expect(hintFromCheck(payload)).toMatchObject({ kind: "ready", level: "warn" });
+  });
+
+  it("аномалии «к сведению» другого рода строку не тревожат", () => {
+    const payload = withAnomalies(["ok", "ok"], [{ kind: "price_move", severity: "info" }]);
+    expect(hintFromCheck(payload)).toMatchObject({ kind: "ready", level: "ok" });
+  });
+});

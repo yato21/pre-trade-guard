@@ -39,9 +39,20 @@ export function blockedReason(error: unknown): HintBlockedReason | null {
   return null;
 }
 
-/** Уровень строки: предупреждение — если хотя бы один флаг требует внимания. */
+/**
+ * Уровень строки: предупреждение — если флаг требует внимания или проверка нашла аномалию.
+ *
+ * Аномалии учитываются наравне с флагами: близкое событие по бумаге приходит аномалией
+ * `near_event` (warning в пределах трёх дней, info в пределах горизонта), и раньше строка
+ * подсвечивалась только за счёт флага издержек. Теперь флаг издержек говорит об издержках,
+ * а событие не теряется на живой строке (нашло ревью правки).
+ */
 export function hintLevel(check: CheckResponse): "ok" | "warn" {
-  return check.flags.some((flag) => flag.severity === "warning") ? "warn" : "ok";
+  const flagged = check.flags.some((flag) => flag.severity === "warning");
+  const anomalous = (check.anomalies ?? []).some(
+    (anomaly) => anomaly.severity === "warning" || anomaly.kind === "near_event",
+  );
+  return flagged || anomalous ? "warn" : "ok";
 }
 
 export function hintFromCheck(check: CheckResponse): HintState {

@@ -535,9 +535,10 @@ def to_response(
                 sector_after,
                 sources,
                 thresholds,
-                # «Оценка» ставится только когда сектор позиций собран не полностью:
-                # иначе пометка врала на точных данных (нашло ревью дизайна).
-                estimated=not account.sectors_complete,
+                # «Оценка» — когда в расчёте есть оценочная часть: не собраны секторы позиций
+                # ИЛИ не получен сектор самой бумаги (тогда доля сектора не посчитана вовсе).
+                # Норматив C-001-R2: «при отсутствии сектора флаг помечается estimated=true».
+                estimated=not account.sectors_complete or sector_after is None,
             ),
             margin_flag(
                 margin.coverage,

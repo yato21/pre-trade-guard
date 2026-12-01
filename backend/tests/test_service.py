@@ -267,3 +267,68 @@ async def test_concentration_is_marked_estimated_when_sectors_are_incomplete() -
     concentration = next(flag for flag in response.flags if flag.id == "concentration")
 
     assert concentration.estimated is True
+
+async def test_concentration_is_estimated_when_instrument_sector_is_missing() -> None:
+    """Сектор покупаемой бумаги не получен — флаг обязан пометить оценку.
+
+    Норматив C-001-R2: «при отсутствии сектора флаг помечается estimated=true». Иначе флаг
+    утверждал бы точность, хотя доля сектора не посчитана вовсе (блокер ревью правки).
+    """
+    base = handlers()
+
+    def share(arguments: dict[str, Any]) -> dict[str, Any]:
+        if arguments.get("instrumentId") == "GAZP":
+            # assetUid не отдаём: сектор бумаги получить нечем
+            return {
+                "ticker": "GAZP",
+                "classCode": "TQBR",
+                "instrumentUid": "uid-gazp",
+                "lot": 10,
+                "minPriceIncrement": {"units": "0", "nano": 10_000_000},
+                "currency": "rub",
+                "apiTradeAvailableFlag": True,
+                "instrumentKind": "INSTRUMENT_TYPE_SHARE",
+            }
+        return base["invest_get_share"]
+
+    client = FakeClient({**base, "invest_get_share": share})
+    request = CheckRequest.model_validate(
+        request_payload(instrument={"ticker": "GAZP", "classCode": "TQBR"})
+    )
+
+    response = await make_service(client).check(request)
+    concentration = next(flag for flag in response.flags if flag.id == "concentration")
+
+    assert concentration.estimated is True, "без сектора бумаги точность не утверждается"
+    assert "sectorAfter" not in concentration.values
+    assert any("Сектор бумаги не получен" in warning for warning in response.warnings)
+
+
+async def test_near_event_does_not_raise_costs_but_stays_visible() -> None:
+    """Событие при низких издержках: флаг издержек спокоен, событие видно аномалией.
+
+    Это суть правки: причина предупреждения — издержки, а событие — отдельная новость,
+    со своей важностью и текстом.
+    """
+    base = handlers()
+    base["invest_get_share_dividends"] = {
+        "dividends": [
+            {
+                "declaredDate": "2026-11-10",
+                "lastBuyDate": "2026-11-18",
+                "recordDate": "2026-11-19",
+                "paymentDate": "2026-11-20",
+                "dividendNet": q("10"),
+                "dividendType": "DIVIDEND_TYPE_REGULAR",
+            }
+        ]
+    }
+    client = FakeClient(base)
+
+    response = await make_service(client).check(CheckRequest.model_validate(request_payload()))
+    costs = next(flag for flag in response.flags if flag.id == "costs")
+
+    assert costs.values["eventDays"] == 3.0
+    assert costs.severity == "ok", "низкие издержки не становятся предупреждением из-за события"
+    assert any(anomaly.kind == "near_event" for anomaly in response.anomalies)
+    assert "Событие по бумаге" in costs.message
