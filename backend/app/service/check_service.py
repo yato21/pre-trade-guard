@@ -692,6 +692,19 @@ def _sector_share(
     return max(same_sector + delta, Decimal(0)) / base * Decimal(100)
 
 
+# START_CONTRACT: _distance_share
+#   PURPOSE: Выразить расстояние до требования долей ликвидной части, если обе величины известны.
+#   INPUTS: { metrics: MarginMetrics - метрики маржи счёта }
+#   OUTPUTS: { Decimal | None - доля расстояния или None }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: _distance_share
+def _distance_share(metrics: "MarginMetrics") -> Decimal | None:
+    distance = metrics.distance_to_call()
+    if distance is None or metrics.liquid_portfolio <= 0:
+        return None
+    return distance / metrics.liquid_portfolio
+
+
 # START_CONTRACT: MarginAssessment
 #   PURPOSE: Свести маржинальные величины заявки: ГО, оценку покрытия, уровень брокера и расстояние до требования.
 #   INPUTS: { required_margin, coverage, reason, level_after, distance_to_call_rub,
@@ -730,7 +743,18 @@ def _margin(
     rate = account.risk_rate
     metrics = account.margin
     if rate is None:
-        return MarginAssessment(required_margin=None, coverage=None, reason="no_rate")
+        # Ставки нет — ГО и уровень не считаются, но состояние порога и расстояние до требования
+        # известны из снимка счёта: объявлять порог незаданным из-за отсутствия ставки нельзя
+        # (нашло ревью C-031).
+        return MarginAssessment(
+            required_margin=None,
+            coverage=None,
+            reason="no_rate",
+            distance_to_call_rub=metrics.distance_to_call(),
+            distance_to_call_share=_distance_share(metrics),
+            missing_funds=metrics.amount_of_missing_funds,
+            threshold_set=metrics.call_threshold_set,
+        )
 
     notional = order_notional(quantity, market.instrument.lot_size, market.book.mid)
     margin_rub = notional * (rate.long_rate if side == "buy" else rate.short_rate)
@@ -749,9 +773,7 @@ def _margin(
         reason=reason,
         level_after=metrics.level_after(margin_rub),
         distance_to_call_rub=distance,
-        distance_to_call_share=(distance / metrics.liquid_portfolio)
-        if distance is not None and metrics.liquid_portfolio > 0
-        else None,
+        distance_to_call_share=_distance_share(metrics),
         missing_funds=metrics.amount_of_missing_funds,
         threshold_set=metrics.call_threshold_set,
     )

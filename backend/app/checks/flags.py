@@ -313,6 +313,9 @@ def margin_flag(
     extra_values(values)
     if level_after is not None:
         values["levelAfter"] = float(level_after)
+        # Уровень приблизительный: стоимость портфеля заменена ликвидной частью, а прирост
+        # минимальной маржи от заявки не учтён (минимальных ставок риска API не отдаёт).
+        values["levelEstimated"] = 1.0
     return FlagData(
         id="margin",
         severity=severity,

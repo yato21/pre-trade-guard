@@ -240,9 +240,10 @@
       "values": {
         "sufficiency": 1.1761938367442955,
         "marginRub": 60020.0,
-        "levelAfter": 1.1761938367442955,
+        "levelAfter": 1.5987210231814548,
         "distanceToCallRub": 120000.0,
-        "distanceToCallShare": 0.4
+        "distanceToCallShare": 0.4,
+        "levelEstimated": 1.0
       },
       "message": "Покрытие ГО после сделки 1.18 ниже порога 1.50. До требования о внесении средств 120000.00 ₽.",
       "sources": [
