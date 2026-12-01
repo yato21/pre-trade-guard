@@ -185,12 +185,54 @@ def parse_portfolio(payload: Mapping[str, Any], account_id: str | None = None) -
 class MarginMetrics:
     liquid_portfolio: Decimal
     starting_margin: Decimal
+    minimal_margin: Decimal = ZERO
+    funds_sufficiency_level: Decimal | None = None
+    amount_of_missing_funds: Decimal | None = None
+    corrected_margin: Decimal | None = None
 
     def sufficiency_after(self, delta_margin: Decimal) -> Decimal | None:
+        """Наша оценка покрытия: сколько раз ликвидная часть покрывает ГО после сделки.
+
+        Это не уровень достаточности брокера: у него шкала `(портфель − мин. маржа) /
+        (нач. маржа − мин. маржа)`. Оценка остаётся отдельной величиной и пороги внимания
+        относятся к ней, а не к шкале брокера (C-031).
+        """
         total = self.starting_margin + delta_margin
         if total <= ZERO:
             return None
         return self.liquid_portfolio / total
+
+    @property
+    def call_threshold_set(self) -> bool:
+        """Задан ли порог требования о внесении средств: без минимальной маржи его нет."""
+        return self.minimal_margin > ZERO
+
+    def distance_to_call(self) -> Decimal | None:
+        """Сколько рублей отделяет ликвидную часть от требования о внесении средств.
+
+        Порог не задан — числа нет: иначе `liquid − 0` читалось бы как «до требования
+        вся ликвидная часть», хотя требования брокер не устанавливал (песочница).
+        """
+        if not self.call_threshold_set:
+            return None
+        return self.liquid_portfolio - self.minimal_margin
+
+    def level_after(self, delta_margin: Decimal) -> Decimal | None:
+        """Уровень достаточности после сделки в шкале брокера.
+
+        Формула документирована: `(портфель − мин. маржа) / (нач. маржа − мин. маржа)`.
+        Вместо стоимости портфеля берём ликвидную часть — иной оценки портфеля в снимке
+        счёта нет. ГО новой заявки добавляем к начальной марже; минимальную маржу оставляем
+        неизменной, потому что минимальных ставок риска API не отдаёт, — это делает оценку
+        консервативнее и помечается как оценка. Если начальная маржа нулевая (счёт без
+        плеча, песочница), уровень не рассчитывается: отношение теряет смысл.
+        """
+        if self.starting_margin <= ZERO or not self.call_threshold_set:
+            return None
+        denominator = self.starting_margin + delta_margin - self.minimal_margin
+        if denominator <= ZERO:
+            return None
+        return (self.liquid_portfolio - self.minimal_margin) / denominator
 
 
 # START_CONTRACT: parse_margin
@@ -202,9 +244,17 @@ class MarginMetrics:
 def parse_margin(payload: Mapping[str, Any]) -> MarginMetrics:
     if not payload:
         raise AccountError("Пустой ответ метрик маржи")
+    def money(name: str) -> Decimal | None:
+        raw = payload.get(name)
+        return None if raw in (None, {}) else parse_quotation(raw)
+
     return MarginMetrics(
         liquid_portfolio=parse_quotation(payload.get("liquidPortfolio", 0)),
         starting_margin=parse_quotation(payload.get("startingMargin", 0)),
+        minimal_margin=parse_quotation(payload.get("minimalMargin", 0)),
+        funds_sufficiency_level=money("fundsSufficiencyLevel"),
+        amount_of_missing_funds=money("amountOfMissingFunds"),
+        corrected_margin=money("correctedMargin"),
     )
 
 

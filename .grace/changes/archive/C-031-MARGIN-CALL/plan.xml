@@ -1,0 +1,187 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-031-MARGIN-CALL>
+    <IntentSummary>
+      Дочитать маржинальные поля брокера, считать уровень достаточности формулой брокера с учётом ГО
+      заявки, отдать расстояние до требования о внесении средств в рублях и процентах ликвидной части,
+      а при незаданном пороге — честное «порог не задан» вместо выдуманного отношения.
+    </IntentSummary>
+
+    <BaselineAssertions>
+      <MustExist>
+        <Value>.grace/changes/active/C-031-MARGIN-CALL/spec.xml</Value>
+        <Value>.grace/changes/active/C-031-MARGIN-CALL/plan.xml</Value>
+        <Value>backend/app/account/snapshot.py</Value>
+        <Value>backend/app/checks/flags.py</Value>
+      </MustExist>
+      <MustNotExist>
+        <Value>docs/evidence/C-031.md</Value>
+      </MustNotExist>
+      <MustNotContain>
+        <File>backend/app/account/snapshot.py</File>
+        <Text>minimalMargin</Text>
+      </MustNotContain>
+      <MustPassCommand>
+        <Command budgetSeconds="600">cd backend &amp;&amp; python3 -m pytest -q tests/test_account_snapshot.py tests/test_checks.py</Command>
+      </MustPassCommand>
+    </BaselineAssertions>
+
+    <TargetAssertions>
+      <MustVerify>
+        <Module>M-ACCOUNT-SNAPSHOT</Module>
+      </MustVerify>
+      <MustVerify>
+        <Module>M-PRETRADE-CHECKS</Module>
+      </MustVerify>
+      <MustExist>
+        <Value>docs/evidence/C-031.md</Value>
+      </MustExist>
+      <MustContain>
+        <File>backend/app/account/snapshot.py</File>
+        <Text>minimal_margin</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/app/checks/flags.py</File>
+        <Text>distanceToCallRub</Text>
+      </MustContain>
+      <MustPassCommand>
+        <Command budgetSeconds="900">cd backend &amp;&amp; python3 -m pytest -q</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="300">grace lint --path . --failOnErrors</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+
+    <DurableScope>
+      <GraphAnchors>
+        <M-ACCOUNT-SNAPSHOT />
+        <M-PRETRADE-CHECKS />
+        <M-CHECK-SERVICE />
+      </GraphAnchors>
+      <VerificationAnchors>
+        <V-M-ACCOUNT-SNAPSHOT />
+        <V-M-PRETRADE-CHECKS />
+        <V-M-CHECK-SERVICE />
+      </VerificationAnchors>
+    </DurableScope>
+
+    <ObservedWriteScope>
+      <File>.grace/changes/active/C-031-MARGIN-CALL/spec.xml</File>
+      <File>.grace/changes/active/C-031-MARGIN-CALL/plan.xml</File>
+      <File>.grace/verification/main.xml</File>
+      <File>backend/app/account/snapshot.py</File>
+      <File>backend/app/checks/flags.py</File>
+      <File>backend/app/checks/thresholds.py</File>
+      <File>backend/app/service/check_service.py</File>
+      <File>backend/tests/test_account_snapshot.py</File>
+      <File>backend/tests/test_checks.py</File>
+      <File>backend/tests/test_service.py</File>
+      <File>docs/evidence/C-031.md</File>
+      <File>docs/state.md</File>
+      <File>docs/board.md</File>
+    </ObservedWriteScope>
+
+    <ImplementationPlan>
+      <T-001>
+        <Title>
+          Дочитать поля маржи и посчитать уровень формулой брокера
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            `MarginMetrics` несёт `liquid_portfolio`, `starting_margin`, `minimal_margin`,
+            `funds_sufficiency_level`, `amount_of_missing_funds`, `corrected_margin`.
+          </Criterion>
+          <Criterion>
+            Уровень после сделки считается как `(ликвидная часть − мин. маржа) / (нач. маржа + ГО заявки
+            − мин. маржа)`; при вырожденном знаменателе возвращается `None`, а не бесконечность.
+          </Criterion>
+          <Criterion>
+            Расстояние до требования = `liquid − minimal` в рублях и в долях ликвидной части; при
+            `minimal = 0` расстояние не выдаётся как число.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_account_snapshot.py</Command>
+          <Command>grace lint --path . --failOnErrors</Command>
+        </Verification>
+      </T-001>
+
+      <T-002>
+        <Title>
+          Флаг маржи: новые значения, честные состояния и severity по близости к требованию
+        </Title>
+        <DependsOn>
+          <Task>T-001</Task>
+        </DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            `values` содержит `sufficiency` в шкале брокера, `marginRub` (ГО заявки),
+            `distanceToCallRub` и `distanceToCallShare` при заданном пороге; при незаданном пороге —
+            признак `thresholdNotSet` и ни одного выдуманного числа.
+          </Criterion>
+          <Criterion>
+            Severity = худшее из близости к требованию и наших порогов покрытия; при
+            `amount_of_missing_funds &gt; 0` текст говорит, сколько требуется внести.
+          </Criterion>
+          <Criterion>
+            Тексты называют источник величины (оценка/расчёт) и не утверждают наступление требования,
+            если это оценка.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_checks.py tests/test_service.py</Command>
+          <Command>grace lint --path . --failOnErrors</Command>
+        </Verification>
+      </T-002>
+
+      <T-003>
+        <Title>
+          Тесты четырёх состояний и живого счёта
+        </Title>
+        <DependsOn>
+          <Task>T-002</Task>
+        </DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Тесты покрывают `startingMargin &gt; 0`, `startingMargin = 0`, `minimalMargin = 0`,
+            `minimalMargin &gt; 0`, `amountOfMissingFunds &gt; 0` и недоступную риск-ставку.
+          </Criterion>
+          <Criterion>
+            Тест сверяет уровень с формулой брокера до второго знака на величинах, посчитанных вручную.
+          </Criterion>
+          <Criterion>
+            Живой прогон песочницы фиксирует: отношения вида «10555×» нет, при `minimalMargin = 0`
+            сказано «порог не задан».
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q</Command>
+          <Command>grace lint --path . --failOnErrors</Command>
+        </Verification>
+      </T-003>
+
+      <T-004>
+        <Title>
+          Доказательство, сценарии верификации и документы
+        </Title>
+        <DependsOn>
+          <Task>T-003</Task>
+        </DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            `docs/evidence/C-031.md` содержит живые значения песочницы, формулу, ограничение по
+            минимальным ставкам и решение про «порог не задан».
+          </Criterion>
+          <Criterion>
+            Сценарии верификации учитывают новые значения; `docs/state.md` и `docs/board.md` отражают
+            поведение маржи и снятый дефект.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>grace lint --path . --failOnErrors</Command>
+          <Command>python3 scripts/check_durable_c001.py</Command>
+        </Verification>
+      </T-004>
+    </ImplementationPlan>
+  </C-031-MARGIN-CALL>
+</GraceChangePlan>

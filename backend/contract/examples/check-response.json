@@ -239,9 +239,12 @@
       "severity": "warning",
       "values": {
         "sufficiency": 1.1761938367442955,
-        "marginRub": 60020.0
+        "marginRub": 60020.0,
+        "levelAfter": 1.1761938367442955,
+        "distanceToCallRub": 120000.0,
+        "distanceToCallShare": 0.4
       },
-      "message": "Уровень достаточности после сделки 1.18 ниже порога 1.50.",
+      "message": "Покрытие ГО после сделки 1.18 ниже порога 1.50. До требования о внесении средств 120000.00 ₽.",
       "sources": [
         {
           "tool": "invest_get_user_info",

@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 from app.account.snapshot import (
+    MarginMetrics,
     AccountError,
     build_account_snapshot,
     days_until,
@@ -421,3 +422,62 @@ async def test_sources_order_is_stable_and_documented() -> None:
         # профиль счёта читается отдельно, уже после снимка
         "invest_get_user_info",
     ], "порядок источников изменился: параллельные вызовы не должны его перемешивать"
+
+def test_parse_margin_reads_all_broker_fields() -> None:
+    """Все маржинальные поля брокера дочитываются, а не только два (C-031)."""
+    margin = parse_margin(
+        {
+            "liquidPortfolio": q("746308.645275"),
+            "startingMargin": q("0"),
+            "minimalMargin": q("100000"),
+            "fundsSufficiencyLevel": q("2"),
+            "amountOfMissingFunds": q("0"),
+            "correctedMargin": q("5000"),
+        }
+    )
+
+    assert margin.liquid_portfolio == Decimal("746308.645275")
+    assert margin.starting_margin == Decimal("0")
+    assert margin.minimal_margin == Decimal("100000")
+    assert margin.funds_sufficiency_level == Decimal("2")
+    assert margin.amount_of_missing_funds == Decimal("0")
+    assert margin.corrected_margin == Decimal("5000")
+
+
+def test_margin_call_distance_and_level() -> None:
+    """Расстояние до требования и уровень по формуле брокера считаются вручную проверяемо."""
+    margin = MarginMetrics(
+        liquid_portfolio=Decimal("100000"),
+        starting_margin=Decimal("25000"),
+        minimal_margin=Decimal("12500"),
+    )
+
+    assert margin.call_threshold_set is True
+    assert margin.distance_to_call() == Decimal("87500")
+    # (100000 − 12500) / (25000 + 5000 − 12500) = 87500 / 17500 = 5
+    assert margin.level_after(Decimal("5000")) == Decimal("5")
+
+
+def test_margin_without_threshold_gives_no_number() -> None:
+    """Порог не задан — расстояния нет: иначе «liquid − 0» читалось бы как «до требования вся сумма»."""
+    margin = MarginMetrics(
+        liquid_portfolio=Decimal("746308"),
+        starting_margin=Decimal("0"),
+        minimal_margin=Decimal("0"),
+    )
+
+    assert margin.call_threshold_set is False
+    assert margin.distance_to_call() is None
+    assert margin.level_after(Decimal("59")) is None
+
+
+def test_margin_level_requires_starting_margin() -> None:
+    """Без начальной маржи шкала брокера не определена: уровень не выдумываем."""
+    margin = MarginMetrics(
+        liquid_portfolio=Decimal("100000"),
+        starting_margin=Decimal("0"),
+        minimal_margin=Decimal("10000"),
+    )
+
+    assert margin.distance_to_call() == Decimal("90000")
+    assert margin.level_after(Decimal("1000")) is None
