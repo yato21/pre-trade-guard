@@ -23,7 +23,14 @@
       </MustVerify>
       <MustExist>
         <Value>docs/evidence/C-034.md</Value>
+        <Value>backend/artifacts/response-shape-c032.json</Value>
       </MustExist>
+      <MustPassCommand>
+        <Command budgetSeconds="120">cd backend &amp;&amp; python3 -m app.tools.verify_response_shape</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="600">cd backend &amp;&amp; python3 -m pytest -q tests/test_response_shape.py</Command>
+      </MustPassCommand>
       <MustPassCommand>
         <Command budgetSeconds="900">cd backend &amp;&amp; python3 -m pytest -q</Command>
       </MustPassCommand>
@@ -48,6 +55,15 @@
       <File>.grace/changes/active/C-034-LIVE-REFERENCE/plan.xml</File>
       <File>backend/artifacts/response-shape-c032.json</File>
       <File>backend/tests/test_response_shape.py</File>
+      <File>backend/app/service/check_service.py</File>
+      <File>backend/app/execution/alternatives.py</File>
+      <File>backend/app/api/schemas.py</File>
+      <File>backend/app/tools/record_response_shape.py</File>
+      <File>backend/app/tools/verify_response_shape.py</File>
+      <File>backend/contract/check.schema.json</File>
+      <File>backend/contract/examples/check-response.json</File>
+      <File>frontend/src/api/types.ts</File>
+      <File>frontend/src/test/fixtures/check.ts</File>
       <File>docs/evidence/C-034.md</File>
       <File>docs/state.md</File>
       <File>docs/board.md</File>
@@ -62,7 +78,7 @@
         <AcceptanceCriteria>
           <Criterion>
             Инструмент записи завершается с кодом 0 и пишет не меньше двенадцати успешных ответов по четырём
-            бумагам и трём сценариям, без отказов.
+            бумагам; по каждой бумаге есть `market_full`, `market_deep`, `limit_queue`, `limit_crossing`.
           </Criterion>
           <Criterion>
             В артефакте есть полное и неполное исполнение; отказов нет.

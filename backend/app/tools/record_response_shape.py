@@ -7,6 +7,9 @@
 #
 # START_MODULE_MAP
 #   main - записать ответы проверки в артефакт и упасть, если запись неполная
+#   ARTIFACT - константа эталона формы ответа
+#   DEEP_QUANTITY - константа эталона формы ответа
+#   PAPERS - константа эталона формы ответа
 # END_MODULE_MAP
 """Записать живые ответы проверки как эталон для C-032.
 
@@ -71,11 +74,18 @@ async def main() -> int:
                     CheckRequest.model_validate({**base, "orderType": "market", "quantity": 1})
                 )
             except (MCPError, ApiError) as error:
-                for name in ("market_full", "market_deep", "limit_queue", "limit_crossing"):
+                # Отказы пишем с запросом своего сценария, а не market-запросом под лимитной меткой:
+                # иначе по артефакту не понять, что именно не получилось.
+                for name, overrides in (
+                    ("market_full", {"orderType": "market", "quantity": 1}),
+                    ("market_deep", {"orderType": "market", "quantity": DEEP_QUANTITY}),
+                    ("limit_queue", {"orderType": "limit", "quantity": 1, "price": "0"}),
+                    ("limit_crossing", {"orderType": "limit", "quantity": DEEP_QUANTITY, "price": "0"}),
+                ):
                     responses.append(
                         {
                             "label": f"{ticker}/{class_code} {name}",
-                            "request": {**base, "orderType": "market", "quantity": 1},
+                            "request": {**base, **overrides},
                             "error": f"{type(error).__name__}: {error}",
                         }
                     )

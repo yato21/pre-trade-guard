@@ -31,7 +31,7 @@ export const checkFixture: CheckResponse = {
     estimated: false,
   },
   execution: {
-    orderValueRub: "439500.00",
+    orderValueRub: "44000.00",
     orderValueEstimated: false,
     asIs: {
       vwap: "87.9",
@@ -59,7 +59,7 @@ export const checkFixture: CheckResponse = {
     price: "87.6",
     expectedFillProbability: 0.62,
     expectedCostBps: 12.4,
-    deltaVsAsIsBps: 18.99,
+    deltaVsAsIsBps: -18.98,
     horizonMinutes: 5,
     gridSize: 25,
     estimated: true,
