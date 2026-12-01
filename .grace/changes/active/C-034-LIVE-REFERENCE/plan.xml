@@ -64,6 +64,7 @@
       <File>backend/contract/check.schema.json</File>
       <File>backend/contract/examples/check-response.json</File>
       <File>frontend/src/api/types.ts</File>
+      <File>frontend/src/api/types.typecheck.ts</File>
       <File>frontend/src/test/fixtures/check.ts</File>
       <File>docs/evidence/C-034.md</File>
       <File>docs/state.md</File>

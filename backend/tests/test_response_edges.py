@@ -62,4 +62,6 @@ async def test_zero_fill_does_not_compare_with_alternative() -> None:
     as_is = body["execution"]["asIs"]
 
     assert as_is["filledLots"] == 0
-    assert body["alternative"] is None or body["alternative"]["deltaVsAsIsBps"] is None
+    # Альтернатива остаётся (цена, очередь, вероятность), но сравнения с ней нет.
+    assert body["alternative"] is not None
+    assert body["alternative"]["deltaVsAsIsBps"] is None
