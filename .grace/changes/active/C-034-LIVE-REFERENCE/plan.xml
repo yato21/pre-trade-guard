@@ -69,52 +69,9 @@
     <ImplementationPlan>
       <T-001>
         <Title>
-          Записать живой эталон в торговую сессию
-        </Title>
-        <DependsOn></DependsOn>
-        <AcceptanceCriteria>
-          <Criterion>
-            Инструмент записи завершается с кодом 0 и пишет не меньше двенадцати успешных ответов по четырём
-            бумагам; по каждой бумаге есть `market_full`, `market_deep`, `limit_queue`, `limit_crossing`.
-          </Criterion>
-          <Criterion>
-            В артефакте есть полное и неполное исполнение; отказов нет.
-          </Criterion>
-        </AcceptanceCriteria>
-        <Verification>
-          <Command>cd backend &amp;&amp; python3 -m app.tools.record_response_shape</Command>
-          <Command>cd backend &amp;&amp; pytest -q tests/test_response_shape.py</Command>
-        </Verification>
-      </T-001>
-
-      <T-002>
-        <Title>
-          Доказательство с живыми числами и подтверждение контракта
-        </Title>
-        <DependsOn>
-          <Task>T-001</Task>
-        </DependsOn>
-        <AcceptanceCriteria>
-          <Criterion>
-            В доказательстве есть дата, живые числа по каждой бумаге, ручной пересчёт суммы и дельты и отметка
-            о подтверждении контракта @Slaik563 либо решение владельца о версии.
-          </Criterion>
-          <Criterion>
-            Состояние, доска и roadmap приведены к одному статусу C-032.
-          </Criterion>
-        </AcceptanceCriteria>
-        <Verification>
-          <Command>grace lint --path . --failOnErrors</Command>
-          <Command>python3 scripts/check_durable_c001.py</Command>
-        </Verification>
-      </T-002>
-      <T-003>
-        <Title>
           Края статуса и дельты: снять мёртвое значение и не сравнивать неисполненную заявку
         </Title>
-        <DependsOn>
-          <Task>T-001</Task>
-        </DependsOn>
+        <DependsOn></DependsOn>
         <AcceptanceCriteria>
           <Criterion>
             `status = none` удалён из схемы, модели и типов: рыночная заявка без объёма завершается ошибкой
@@ -129,8 +86,52 @@
           </Criterion>
         </AcceptanceCriteria>
         <Verification>
-          <Command>cd backend &amp;&amp; pytest -q tests/test_response_shape.py tests/test_contract.py</Command>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_response_shape.py -k &quot;not live&quot; tests/test_contract.py</Command>
           <Command>cd frontend &amp;&amp; npx tsc -p tsconfig.json</Command>
+        </Verification>
+      </T-001>
+
+      <T-002>
+        <Title>
+          Записать живой эталон в торговую сессию
+        </Title>
+        <DependsOn>
+          <Task>T-001</Task>
+        </DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Инструмент записи завершается с кодом 0 и пишет не меньше двенадцати успешных ответов по четырём
+            бумагам; по каждой бумаге есть `market_full`, `market_deep`, `limit_queue`, `limit_crossing`.
+          </Criterion>
+          <Criterion>
+            В артефакте есть полное и неполное исполнение; отказов нет.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; python3 -m app.tools.record_response_shape</Command>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_response_shape.py</Command>
+        </Verification>
+      </T-002>
+
+      <T-003>
+        <Title>
+          Доказательство с живыми числами и подтверждение контракта
+        </Title>
+        <DependsOn>
+          <Task>T-002</Task>
+        </DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            В доказательстве есть дата, живые числа по каждой бумаге, ручной пересчёт суммы и дельты и отметка
+            о подтверждении контракта @Slaik563 либо решение владельца о версии.
+          </Criterion>
+          <Criterion>
+            Состояние, доска и roadmap приведены к одному статусу C-032.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>grace lint --path . --failOnErrors</Command>
+          <Command>python3 scripts/check_durable_c001.py</Command>
         </Verification>
       </T-003>
     </ImplementationPlan>
