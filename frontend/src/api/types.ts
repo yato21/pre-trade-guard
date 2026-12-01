@@ -55,6 +55,8 @@ export interface AsIsExecution {
   impactExtraBps: number;
   impactExtraRangeBps?: [number, number] | null;
   estimated: boolean;
+  status: "full" | "partial" | "queued" | "none";
+  remainingLots: number;
 }
 
 export interface IsExecution {
@@ -165,6 +167,20 @@ export interface DividendFacts {
   nearest?: DividendRecord | null;
 }
 
+export interface ThresholdsView {
+  shareWarning: number;
+  shareInfo: number;
+  sectorWarning: number;
+  sectorInfo: number;
+  marginWarning: number;
+  marginInfo: number;
+  slippageInfo: number;
+  slippageWarning: number;
+  costsInfo: number;
+  costsWarning: number;
+  eventHorizonDays: number;
+}
+
 export interface CheckResponse {
   contractVersion: number;
   requestId: string;
@@ -173,8 +189,14 @@ export interface CheckResponse {
   instrument: InstrumentInfo;
   order: { direction: Direction; quantity: number; orderType: OrderType; price?: string | null };
   book: BookView;
-  execution: { asIs: AsIsExecution; is: IsExecution };
+  execution: {
+    orderValueRub: string;
+    orderValueEstimated: boolean;
+    asIs: AsIsExecution;
+    is: IsExecution;
+  };
   alternative?: Alternative | null;
+  thresholds: ThresholdsView;
   flags: Flag[];
   sources: SourceRef[];
   warnings: string[];

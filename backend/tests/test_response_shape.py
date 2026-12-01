@@ -35,15 +35,32 @@ def execution_of(response) -> dict:
     return response.model_dump(by_alias=True, mode="json")["execution"]
 
 
-async def test_order_value_is_filled_notional_plus_costs() -> None:
-    """Сумма к списанию = исполненная часть по средней цене плюс полные издержки."""
-    response = await check_with(request_payload())
+async def test_order_value_is_the_order_notional() -> None:
+    """Сумма заявки — её номинал по фиксированной цене, без накрутки издержек.
+
+    Задержка и влияние уже сидят в средней цене исполнения, а стоимость неисполненной части —
+    не списание, поэтому складывать номинал с полными издержками нельзя (нашло ревью C-032).
+    """
+    payload = request_payload()
+    response = await check_with(payload)
 
     execution = execution_of(response)
-    expected = order_value(response) + Decimal(execution["is"]["totalRub"])
+    expected = (
+        Decimal(int(payload["quantity"])) * Decimal(str(response.instrument.lot_size)) * Decimal(payload["price"])
+    )
 
     assert Decimal(execution["orderValueRub"]).quantize(Decimal("0.01")) == expected.quantize(Decimal("0.01"))
     assert execution["orderValueEstimated"] is False, "лимитная заявка с фиксированной ценой — не оценка"
+
+
+async def test_order_value_matches_derived_narrative_number() -> None:
+    """То же число, что код готовит для текста модели: в одном пайплайне не может быть двух сумм."""
+    from app.llm.orchestrator import derived_numbers
+
+    response = await check_with(request_payload())
+    derived = derived_numbers(response.model_dump(by_alias=True, mode="json"))
+
+    assert Decimal(derived["orderValueRub"]) == Decimal(execution_of(response)["orderValueRub"])
 
 
 async def test_market_order_value_is_marked_estimated() -> None:
@@ -79,79 +96,122 @@ async def test_market_remainder_is_partial() -> None:
     assert execution["asIs"]["remainingLots"] > 0
 
 
-async def test_limit_below_the_book_does_not_fill() -> None:
-    """Лимитная цена ниже лучшего предложения — заявка не исполняется вовсе."""
-    response = await check_with(request_payload(price="300.00"))
+async def test_limit_below_the_book_rests_in_queue() -> None:
+    """Лимитная цена ниже лучшего предложения: исполнения нет, но остаток встаёт в очередь.
+
+    «Не исполнена» — это про рыночную заявку без объёма, а лимит вне рынка ждёт в книге.
+    """
+    payload = request_payload(price="300.00")
+    response = await check_with(payload)
     execution = execution_of(response)
 
     assert execution["asIs"]["filledLots"] == 0
-    assert execution["asIs"]["status"] == "none"
-    assert execution["asIs"]["remainingLots"] == int(request_payload()["quantity"])
+    assert execution["asIs"]["status"] == "queued"
+    assert execution["asIs"]["remainingLots"] == int(payload["quantity"])
 
 
 @pytest.mark.skipif(
     not ARTIFACT.exists(),
-    reason="живой эталон C-032 записывается в торговую сессию (backend/app/tools/record_response_shape.py)",
+    reason="живой эталон C-032 записывается в торговую сессию (python3 -m app.tools.record_response_shape)",
 )
 def test_live_reference_matches_computed_values() -> None:
-    """Живой ответ брокера — эталон: сумма и статус пересчитываются из его же чисел."""
+    """Живой ответ брокера — эталон: сумма, статус, остаток, пороги и дельта сходятся с его же числами."""
     data = json.loads(ARTIFACT.read_text(encoding="utf-8"))
-    responses = [item for item in data["responses"] if "response" in item]
+    records = data["responses"]
+    responses = [item for item in records if "response" in item]
     if not responses:
-        # Артефакт может содержать только отказы: запись сделана вне торговой сессии.
-        # Это честный живой результат, но эталоном он не является — ждём окно сессии.
+        # Запись вне торговой сессии даёт только отказы: это честный результат, но не эталон.
         pytest.skip("в артефакте только отказы: запись сделана вне торговой сессии")
 
+    labels = {item["label"] for item in responses}
+    assert len(labels) == len(responses), "дубли записей в артефакте"
+    for paper in ("SBER/TQBR", "TMOS@/SPBRU", "SU26238RMFS4/TQOB", "RU000A109X37/TQCB"):
+        assert any(label.startswith(paper) for label in labels), f"нет записи по {paper}"
+
+    statuses: set[str] = set()
     for item in responses:
         body = item["response"]
         execution = body["execution"]
         as_is = execution["asIs"]
+        status = as_is["status"]
+        statuses.add(status)
+
+        # Сумма заявки: номинал по цене заявки (лимит) или по средней цене (рынок).
+        price = body["order"].get("price")
+        notional_price = Decimal(price) if price is not None else Decimal(as_is["vwap"])
         expected = (
-            Decimal(int(as_is["filledLots"]))
+            Decimal(int(body["order"]["quantity"]))
             * Decimal(str(body["instrument"]["lotSize"]))
-            * Decimal(as_is["vwap"])
-            + Decimal(execution["is"]["totalRub"])
+            * notional_price
         ).quantize(Decimal("0.01"))
         assert Decimal(execution["orderValueRub"]).quantize(Decimal("0.01")) == expected, item["label"]
-        assert as_is["remainingLots"] == max(
-            int(body["order"]["quantity"]) - int(as_is["filledLots"]), 0
-        ), item["label"]
+        assert execution["orderValueEstimated"] == (price is None), item["label"]
+
+        # Статус не противоречит данным: остаток есть — не «полностью»; лимит с остатком — очередь.
+        remaining = int(as_is["remainingLots"])
+        assert remaining == max(int(body["order"]["quantity"]) - int(as_is["filledLots"]), 0), item["label"]
+        if remaining == 0:
+            assert status == "full", item["label"]
+        elif body["order"]["orderType"] == "limit":
+            assert status == "queued", item["label"]
+        else:
+            assert status in {"partial", "none"}, item["label"]
+
+        # Пороги приходят объектом и не пусты; дельта пересчитывается из полей.
+        assert body["thresholds"]["shareWarning"] > 0, item["label"]
+        assert body["thresholds"]["eventHorizonDays"] >= 0, item["label"]
+        if body.get("alternative"):
+            assert body["alternative"]["deltaVsAsIsBps"] == pytest.approx(
+                body["alternative"]["expectedCostBps"]
+                + execution["is"]["feesBps"]
+                - execution["is"]["totalBps"],
+                abs=0.01,
+            ), item["label"]
+
+    assert "full" in statuses, "в эталоне нет полного исполнения"
+    assert statuses & {"partial", "queued", "none"}, "в эталоне нет неполного исполнения"
 
 
-async def test_thresholds_match_the_checks_configuration() -> None:
-    """Пороги в ответе — те же, что применяют проверки, а не литералы интерфейса."""
+async def test_thresholds_are_the_same_object_the_checks_use() -> None:
+    """Пороги в ответе — тот же Thresholds, что применяет расчёт, а не литералы интерфейса."""
     from app.checks.thresholds import Thresholds
 
-    response = await check_with(request_payload())
+    explicit = Thresholds()
+    client = FakeClient(handlers())
+    service = make_service(client)
+    service.thresholds = explicit
+
+    response = await service.check(CheckRequest.model_validate(request_payload()))
     view = response.thresholds
-    defaults = Thresholds()
 
-    assert view.share_warning == float(defaults.share_warning)
-    assert view.share_info == float(defaults.share_info)
-    assert view.sector_warning == float(defaults.sector_warning)
-    assert view.sector_info == float(defaults.sector_info)
-    assert view.margin_warning == float(defaults.margin_warning)
-    assert view.margin_info == float(defaults.margin_info)
-    assert view.slippage_info == float(defaults.slippage_info)
-    assert view.slippage_warning == float(defaults.slippage_warning)
-    assert view.costs_info == float(defaults.costs_info)
-    assert view.costs_warning == float(defaults.costs_warning)
-    assert view.event_horizon_days == defaults.event_horizon_days
+    assert view.share_warning == float(explicit.share_warning)
+    assert view.share_info == float(explicit.share_info)
+    assert view.sector_warning == float(explicit.sector_warning)
+    assert view.sector_info == float(explicit.sector_info)
+    assert view.margin_warning == float(explicit.margin_warning)
+    assert view.margin_info == float(explicit.margin_info)
+    assert view.slippage_info == float(explicit.slippage_info)
+    assert view.slippage_warning == float(explicit.slippage_warning)
+    assert view.costs_info == float(explicit.costs_info)
+    assert view.costs_warning == float(explicit.costs_warning)
+    assert view.event_horizon_days == explicit.event_horizon_days
 
 
-async def test_thresholds_reflect_environment_override() -> None:
-    """Переопределение порога меняет и проверку, и ответ: литералов в ответе нет."""
+async def test_thresholds_reflect_custom_values() -> None:
+    """Другой набор порогов меняет и проверку, и ответ: литералов в ответе нет."""
     from decimal import Decimal
 
     from app.checks.thresholds import Thresholds
-    from test_service import make_service as build_service
 
     custom = Thresholds(share_warning=Decimal("40"), costs_warning=Decimal("15"))
     client = FakeClient(handlers())
-    service = build_service(client)
+    service = make_service(client)
     service.thresholds = custom
 
     response = await service.check(CheckRequest.model_validate(request_payload()))
+    concentration = next(flag for flag in response.flags if flag.id == "concentration")
 
     assert response.thresholds.share_warning == 40.0
     assert response.thresholds.costs_warning == 15.0
+    # Тот же порог применяет проверка: доля 41% при пороге 40% даёт предупреждение.
+    assert concentration.severity == "warning"

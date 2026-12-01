@@ -1,0 +1,100 @@
+<GraceChangePlan graceVersion="4.0" status="approved">
+  <C-034-LIVE-REFERENCE>
+    <IntentSummary>
+      Записать живой эталон формы ответа в торговую сессию, включить строгий тест эталона, зафиксировать
+      подтверждение контракта и привести документы к одному статусу C-032.
+    </IntentSummary>
+    <BaselineAssertions>
+      <MustExist>
+        <Value>.grace/changes/active/C-034-LIVE-REFERENCE/spec.xml</Value>
+        <Value>backend/app/tools/record_response_shape.py</Value>
+        <Value>backend/tests/test_response_shape.py</Value>
+      </MustExist>
+      <MustNotExist>
+        <Value>docs/evidence/C-034.md</Value>
+      </MustNotExist>
+      <MustPassCommand>
+        <Command budgetSeconds="600">cd backend &amp;&amp; python3 -m pytest -q tests/test_response_shape.py</Command>
+      </MustPassCommand>
+    </BaselineAssertions>
+    <TargetAssertions>
+      <MustVerify>
+        <Module>M-CHECK-API</Module>
+      </MustVerify>
+      <MustExist>
+        <Value>docs/evidence/C-034.md</Value>
+      </MustExist>
+      <MustPassCommand>
+        <Command budgetSeconds="900">cd backend &amp;&amp; python3 -m pytest -q</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="300">grace lint --path . --failOnErrors</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+    <DurableScope>
+      <GraphAnchors>
+        <M-CHECK-API />
+        <M-CHECK-SERVICE />
+        <M-EXECUTION-ALTERNATIVES />
+      </GraphAnchors>
+      <VerificationAnchors>
+        <V-M-CHECK-API />
+        <V-M-CHECK-SERVICE />
+        <V-M-EXECUTION-ALTERNATIVES />
+      </VerificationAnchors>
+    </DurableScope>
+    <ObservedWriteScope>
+      <File>.grace/changes/active/C-034-LIVE-REFERENCE/spec.xml</File>
+      <File>.grace/changes/active/C-034-LIVE-REFERENCE/plan.xml</File>
+      <File>backend/artifacts/response-shape-c032.json</File>
+      <File>backend/tests/test_response_shape.py</File>
+      <File>docs/evidence/C-034.md</File>
+      <File>docs/state.md</File>
+      <File>docs/board.md</File>
+      <File>docs/roadmap.md</File>
+    </ObservedWriteScope>
+    <ImplementationPlan>
+      <T-001>
+        <Title>
+          Записать живой эталон в торговую сессию
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Инструмент записи завершается с кодом 0 и пишет не меньше двенадцати успешных ответов по четырём
+            бумагам и трём сценариям, без отказов.
+          </Criterion>
+          <Criterion>
+            В артефакте есть полное и неполное исполнение; отказов нет.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; python3 -m app.tools.record_response_shape</Command>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_response_shape.py</Command>
+        </Verification>
+      </T-001>
+
+      <T-002>
+        <Title>
+          Доказательство с живыми числами и подтверждение контракта
+        </Title>
+        <DependsOn>
+          <Task>T-001</Task>
+        </DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            В доказательстве есть дата, живые числа по каждой бумаге, ручной пересчёт суммы и дельты и отметка
+            о подтверждении контракта @Slaik563 либо решение владельца о версии.
+          </Criterion>
+          <Criterion>
+            Состояние, доска и roadmap приведены к одному статусу C-032.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>grace lint --path . --failOnErrors</Command>
+          <Command>python3 scripts/check_durable_c001.py</Command>
+        </Verification>
+      </T-002>
+    </ImplementationPlan>
+  </C-034-LIVE-REFERENCE>
+</GraceChangePlan>

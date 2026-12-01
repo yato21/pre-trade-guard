@@ -208,7 +208,7 @@ def expected_cost_bps(probability: Decimal, price: Decimal, mid: Decimal, k: Dec
 #   проскальзывание текущей заявки с E[C] альтернативы — разные величины (C-032).
 #   INPUTS: { book: OrderBookView - стакан, candles: Sequence[Candle] - минутные свечи,
 #             side: buy | sell, tick: Decimal - шаг цены, horizon_minutes: int - окно tau,
-#             as_is_slippage_bps: Decimal - проскальзывание исполнения как есть }
+#             as_is_total_bps: Decimal - полные издержки текущей заявки, fees_bps: Decimal - её комиссии }
 #   OUTPUTS: { Alternative | None - лучшая альтернатива или None, если свечей нет }
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: build_alternative

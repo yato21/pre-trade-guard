@@ -184,7 +184,7 @@
     </V-M-PRICE-VALIDATION>
     <V-M-CHECK-SERVICE>
       <Priority>critical</Priority>
-      <Command>cd backend &amp;&amp; pytest -q tests/test_service.py tests/test_check_service.py tests/test_fixtures_20.py</Command>
+      <Command>cd backend &amp;&amp; pytest -q tests/test_service.py tests/test_check_service.py tests/test_fixtures_20.py tests/test_response_shape.py</Command>
       <Scenario>Профиль запрашивается первым, unqualified и отсутствующий профиль не дают рыночных вызовов и чисел в отказе</Scenario>
       <Scenario>Частичная деградация даёт warnings и alternative null вместо 500</Scenario>
       <Scenario>Число записей sources совпадает с числом вызовов клиента</Scenario>
@@ -193,6 +193,7 @@
       <Scenario>Двадцать записанных заявок совпадают с ручным эталоном до тика и 0,1 б.п.; пять сценариев покрыты, смысл издержек держится на каждой заявке</Scenario>
       <Scenario>Ответ отдаёт сумму заявки в рублях, статус исполнения с остатком, пороги проверок и сравнение с альтернативой на одной базе; живые ответы брокера служат эталоном для пересчёта</Scenario>
       <TestFiles>
+        <File>backend/tests/test_response_shape.py</File>
         <File>backend/tests/test_service.py</File>
         <File>backend/tests/test_check_service.py</File>
         <File>backend/tests/test_fixtures_20.py</File>

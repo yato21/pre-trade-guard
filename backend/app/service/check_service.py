@@ -599,8 +599,12 @@ def to_response(
             estimated=False,
         ),
         execution=Execution(
-            orderValueRub=format_money(_order_value_rub(walk, breakdown, market.instrument.lot_size)),
-            orderValueEstimated=request.order_type == "market" or walk.estimated,
+            # Сумма заявки — номинал по её цене, а не «номинал плюс IS»: задержка и влияние уже
+            # сидят в средней цене исполнения, а стоимость неисполненной части — не списание.
+            # Для лимита цена фиксирована, для рыночной суммы нет — берём среднюю цену и помечаем
+            # оценкой. Так же считает производную для текста модели (derived.orderValueRub).
+            orderValueRub=format_money(_order_value_rub(walk, request, market.instrument.lot_size)),
+            orderValueEstimated=request.price is None,
             asIs=AsIsExecution(
                 vwap=format_money(walk.vwap),
                 slippageBps=format_bps(walk.slippage_bps),
@@ -612,7 +616,11 @@ def to_response(
                 if walk.impact_extra_range_bps
                 else None,
                 estimated=walk.estimated,
-                status=_fill_status(walk, request.order_type),
+                status=_fill_status(
+                    walk,
+                    request.order_type,
+                    max(int(request.quantity) - int(walk.filled_lots), 0),
+                ),
                 remainingLots=max(int(request.quantity) - int(walk.filled_lots), 0),
             ),
             is_=IsExecution(
@@ -740,9 +748,10 @@ def _distance_share(metrics: "MarginMetrics") -> Decimal | None:
 #   OUTPUTS: { Decimal - сумма в рублях }
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: _order_value_rub
-def _order_value_rub(walk: Any, breakdown: Any, lot_size: Decimal) -> Decimal:
-    filled_notional = Decimal(int(walk.filled_lots)) * lot_size * walk.vwap
-    return filled_notional + breakdown.total_rub
+def _order_value_rub(walk: WalkResult, request: CheckRequest, lot_size: Decimal) -> Decimal:
+    """Номинал заявки: количество × лот × цена. Для лимита цена фиксирована, для рынка — средняя."""
+    price = Decimal(str(request.price)) if request.price is not None else walk.vwap
+    return order_notional(Decimal(int(request.quantity)), lot_size, price)
 
 
 # START_CONTRACT: _fill_status
@@ -751,13 +760,17 @@ def _order_value_rub(walk: Any, breakdown: Any, lot_size: Decimal) -> Decimal:
 #   OUTPUTS: { str - full | partial | queued | none }
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: _fill_status
-def _fill_status(walk: Any, order_type: str) -> str:
-    if walk.filled_lots <= 0:
-        return "none"
-    if walk.coverage >= 1:
+def _fill_status(walk: WalkResult, order_type: str, remaining_lots: int) -> str:
+    """Судьба заявки: полное исполнение, остаток в очереди, частичное, не исполнена.
+
+    У лимитной заявки любой остаток встаёт в очередь — даже если исполнения не было вовсе:
+    «не исполнена» относится к рыночной заявке, которая не нашла объёма (нашло ревью C-032).
+    """
+    if remaining_lots <= 0:
         return "full"
-    # У лимитной заявки неисполненный остаток встаёт в очередь, у рыночной — не исполняется вовсе.
-    return "queued" if order_type == "limit" else "partial"
+    if order_type == "limit":
+        return "queued"
+    return "partial" if walk.filled_lots > 0 else "none"
 
 
 # START_CONTRACT: MarginAssessment

@@ -31,6 +31,8 @@ export const checkFixture: CheckResponse = {
     estimated: false,
   },
   execution: {
+    orderValueRub: "439500.00",
+    orderValueEstimated: false,
     asIs: {
       vwap: "87.9",
       slippageBps: 31.39,
@@ -40,6 +42,8 @@ export const checkFixture: CheckResponse = {
       impactExtraBps: 0,
       impactExtraRangeBps: null,
       estimated: false,
+      status: "full",
+      remainingLots: 0,
     },
     is: {
       totalBps: 34.2,
@@ -62,6 +66,19 @@ export const checkFixture: CheckResponse = {
     queueAheadLots: 40,
     volumeToPriceLots: 180,
     depthTruncated: false,
+  },
+  thresholds: {
+    shareWarning: 25,
+    shareInfo: 15,
+    sectorWarning: 50,
+    sectorInfo: 30,
+    marginWarning: 1.5,
+    marginInfo: 2,
+    slippageInfo: 3,
+    slippageWarning: 10,
+    costsInfo: 10,
+    costsWarning: 30,
+    eventHorizonDays: 5,
   },
   flags: [
     {

@@ -10,6 +10,7 @@
 #   Direction - направление заявки buy или sell
 #   OrderType - тип заявки limit, market или bestprice
 #   Severity - степень флага ok, info или warning
+#   ThresholdsView - пороги проверок в ответе (значения из Thresholds)
 #   FlagId - идентификатор флага из пяти обязательных
 #   ErrorCode - коды конверта ошибок из спеки
 #   FLAG_IDS - порядок обязательных флагов в ответе

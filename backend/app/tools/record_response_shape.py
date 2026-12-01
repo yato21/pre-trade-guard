@@ -1,23 +1,40 @@
+# START_MODULE_CONTRACT
+#   PURPOSE: Записать живые ответы проверки как эталон формы ответа C-032.
+#   SCOPE: Песочница, четыре класса бумаг, три сценария (полное исполнение, глубокая заявка, лимит в очередь).
+#   DEPENDS: M-CHECK-SERVICE, M-MCP-CLIENT
+#   LINKS: C-032, V-M-CHECK-SERVICE
+# END_MODULE_CONTRACT
+#
+# START_MODULE_MAP
+#   main - записать ответы проверки в артефакт и упасть, если запись неполная
+# END_MODULE_MAP
 """Записать живые ответы проверки как эталон для C-032.
 
-Запускать в торговую сессию: вне её стакан пуст и проверка отвечает отказом. Скрипт делает
-запросы по четырём классам бумаг и двум типам заявок, складывает ответы в
-`backend/artifacts/response-shape-c032.json`. Тест `test_response_shape.py` сверяет сумму
-заявки и остаток с числами этого артефакта — эталон пересчитывается из самого ответа.
+Запускать в торговую сессию: вне её стакан пуст и проверка отвечает отказом. Скрипт берёт
+стакан каждой бумаги, строит валидные цены лимита (лучший bid — не пересекает, лучший ask —
+пересекает) и записывает три сценария на бумагу: рыночную мелкую (полное исполнение),
+рыночную глубокую (частичное/без исполнения) и лимит в очередь.
 
     python3 -m app.tools.record_response_shape
+
+Код возврата 1, если хотя бы одна нога не записалась: артефакт не должен выглядеть полным,
+когда часть ответов — отказы.
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
+import sys
 from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Any
 
 from app.api.schemas import CheckRequest
 from app.config import REPO_ROOT, Settings
-from app.mcp.client import MCPClient
+from app.mcp.client import MCPClient, MCPError
 from app.service.check_service import CheckService
+from app.service.errors import ApiError
 
 ARTIFACT = REPO_ROOT / "backend" / "artifacts" / "response-shape-c032.json"
 PAPERS = (
@@ -26,38 +43,70 @@ PAPERS = (
     ("SU26238RMFS4", "TQOB"),
     ("RU000A109X37", "TQCB"),
 )
-ORDER_TYPES = ("limit", "market")
+DEEP_QUANTITY = 1_000_000
 
 
-async def main() -> None:
+async def main() -> int:
     settings = Settings.from_env(env_file=REPO_ROOT / ".env")
     client = MCPClient(settings)
     await client.start()
+    failures = 0
     try:
         accounts = await client.call_tool("invest_list_accounts", {})
         account_id = (accounts.data.get("accounts") or [{}])[0].get("id")
         service = CheckService(client=client)
-        responses: list[dict] = []
+        responses: list[dict[str, Any]] = []
         for ticker, class_code in PAPERS:
-            for order_type in ORDER_TYPES:
-                payload: dict = {
-                    "accountId": account_id,
-                    "instrument": {"ticker": ticker, "classCode": class_code},
-                    "direction": "buy",
-                    "quantity": 1,
-                    "orderType": order_type,
-                    "depth": 50,
-                    "horizonMinutes": 5,
+            base = {
+                "accountId": account_id,
+                "instrument": {"ticker": ticker, "classCode": class_code},
+                "direction": "buy",
+                "depth": 50,
+                "horizonMinutes": 5,
+            }
+            # Первая проверка не требует цены: из неё же берём лучшие цены для лимитов.
+            first_label = f"{ticker}/{class_code} market_full"
+            try:
+                first = await service.check(
+                    CheckRequest.model_validate({**base, "orderType": "market", "quantity": 1})
+                )
+            except (MCPError, ApiError) as error:
+                for name in ("market_full", "market_deep", "limit_queue", "limit_crossing"):
+                    responses.append(
+                        {
+                            "label": f"{ticker}/{class_code} {name}",
+                            "request": {**base, "orderType": "market", "quantity": 1},
+                            "error": f"{type(error).__name__}: {error}",
+                        }
+                    )
+                failures += 4
+                continue
+            responses.append(
+                {
+                    "label": first_label,
+                    "request": {**base, "orderType": "market", "quantity": 1},
+                    "response": first.model_dump(by_alias=True, mode="json"),
                 }
-                if order_type == "limit":
-                    payload["price"] = "0.01"  # заведомо вне рынка: цена валидна, заявка не исполнится
-                label = f"{ticker}/{class_code} {order_type}"
+            )
+            best_bid = Decimal(str(first.book.best_bid))
+            best_ask = Decimal(str(first.book.best_ask))
+            scenarios = (
+                ("market_deep", {"orderType": "market", "quantity": DEEP_QUANTITY}),
+                # Лимит по лучшему bid не пересекает стакан: остаток встаёт в очередь.
+                ("limit_queue", {"orderType": "limit", "quantity": 1, "price": str(best_bid)}),
+                # Лимит по лучшему ask пересекает: исполнение частичное, остаток в очереди.
+                ("limit_crossing", {"orderType": "limit", "quantity": DEEP_QUANTITY, "price": str(best_ask)}),
+            )
+            for name, overrides in scenarios:
+                payload = {**base, **overrides}
+                label = f"{ticker}/{class_code} {name}"
                 try:
                     response = await service.check(CheckRequest.model_validate(payload))
-                except Exception as error:  # noqa: BLE001 - артефакт должен фиксировать и отказы
+                except (MCPError, ApiError) as error:
                     responses.append(
                         {"label": label, "request": payload, "error": f"{type(error).__name__}: {error}"}
                     )
+                    failures += 1
                     continue
                 responses.append(
                     {
@@ -77,11 +126,12 @@ async def main() -> None:
             encoding="utf-8",
         )
         ok = sum(1 for item in responses if "response" in item)
-        print(f"записано ответов: {ok} из {len(responses)}")
+        print(f"записано ответов: {ok} из {len(responses)} (отказов: {failures})")
         print(f"артефакт: {ARTIFACT}")
+        return 0 if failures == 0 else 1
     finally:
         await client.close()
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    sys.exit(asyncio.run(main()))
