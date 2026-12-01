@@ -149,3 +149,161 @@ def test_live_reference_matches_computed_values() -> None:
     problems = validate(data.get("responses") or [])
 
     assert not problems, "; ".join(problems[:6])
+
+
+async def test_thresholds_are_the_same_object_the_checks_use() -> None:
+    """Пороги в ответе — тот же Thresholds, что применяет расчёт, а не литералы интерфейса."""
+    from app.checks.thresholds import Thresholds
+
+    explicit = Thresholds()
+    client = FakeClient(handlers())
+    service = make_service(client)
+    service.thresholds = explicit
+
+    response = await service.check(CheckRequest.model_validate(request_payload()))
+    view = response.thresholds
+
+    assert view.share_warning == float(explicit.share_warning)
+    assert view.share_info == float(explicit.share_info)
+    assert view.sector_warning == float(explicit.sector_warning)
+    assert view.sector_info == float(explicit.sector_info)
+    assert view.margin_warning == float(explicit.margin_warning)
+    assert view.margin_info == float(explicit.margin_info)
+    assert view.slippage_info == float(explicit.slippage_info)
+    assert view.slippage_warning == float(explicit.slippage_warning)
+    assert view.costs_info == float(explicit.costs_info)
+    assert view.costs_warning == float(explicit.costs_warning)
+    assert view.event_horizon_days == explicit.event_horizon_days
+
+
+async def test_thresholds_reflect_custom_values() -> None:
+    """Другой набор порогов меняет и проверку, и ответ: литералов в ответе нет."""
+    from decimal import Decimal
+
+    from app.checks.thresholds import Thresholds
+
+    custom = Thresholds(share_warning=Decimal("40"), costs_warning=Decimal("15"))
+    client = FakeClient(handlers())
+    service = make_service(client)
+    service.thresholds = custom
+
+    response = await service.check(CheckRequest.model_validate(request_payload()))
+    concentration = next(flag for flag in response.flags if flag.id == "concentration")
+
+    assert response.thresholds.share_warning == 40.0
+    assert response.thresholds.costs_warning == 15.0
+    assert concentration.severity == "warning"
+
+
+def _reference_record(
+    paper: str, scenario: str, *, filled: int, remaining: int, status: str
+) -> dict:
+    """Синтетическая запись в формате эталона: ровно те поля, что пишет рекордер."""
+    ticker, class_code = paper.split("/")
+    order_type = "market" if "market" in scenario else "limit"
+    return {
+        "label": f"{paper} {scenario}",
+        "response": {
+            "instrument": {"ticker": ticker, "classCode": class_code, "lotSize": 10},
+            "order": {"quantity": 10, "orderType": order_type, "price": "250.10"},
+            "execution": {
+                "orderValueRub": "25010.00",
+                "orderValueEstimated": False,
+                "vwap": None,
+                "asIs": {
+                    "filledLots": filled,
+                    "remainingLots": remaining,
+                    "status": status,
+                    "vwap": "250.10",
+                },
+                "is": {"feesBps": 4.0, "totalBps": 12.0},
+            },
+            "thresholds": {
+                "shareInfo": 15.0,
+                "shareWarning": 25.0,
+                "sectorInfo": 30.0,
+                "sectorWarning": 50.0,
+                "marginWarning": 1.5,
+                "marginInfo": 2.0,
+                "slippageInfo": 3.0,
+                "slippageWarning": 10.0,
+                "costsInfo": 10.0,
+                "costsWarning": 30.0,
+                "eventHorizonDays": 5,
+            },
+            "alternative": {
+                "expectedCostBps": 9.0,
+                "deltaVsAsIsBps": 1.0 if filled else None,
+                "queueAheadLots": 40,
+                "volumeToPriceLots": 180,
+            },
+        },
+    }
+
+
+def _full_reference() -> list[dict]:
+    records: list[dict] = []
+    for index, paper in enumerate(
+        ("SBER/TQBR", "TMOS@/SPBRU", "SU26238RMFS4/TQOB", "RU000A109X37/TQCB")
+    ):
+        for scenario in ("market_full", "market_deep", "limit_queue", "limit_crossing"):
+            if scenario == "market_full":
+                record = _reference_record(
+                    paper, scenario, filled=10, remaining=0, status="full"
+                )
+            elif scenario == "market_deep":
+                record = _reference_record(
+                    paper, scenario, filled=6, remaining=4, status="partial"
+                )
+            elif scenario == "limit_queue":
+                record = _reference_record(
+                    paper, scenario, filled=0, remaining=10, status="queued"
+                )
+            else:
+                record = _reference_record(
+                    paper, scenario, filled=0, remaining=10, status="queued"
+                )
+            records.append(record)
+    return records
+
+
+def test_reference_validator_accepts_a_complete_artifact() -> None:
+    from app.tools.verify_response_shape import validate
+
+    assert validate(_full_reference()) == []
+
+
+def test_reference_validator_rejects_duplicates_and_blank_thresholds() -> None:
+    from app.tools.verify_response_shape import validate
+
+    duplicated = _full_reference()
+    duplicated[1] = dict(duplicated[0])
+    assert any("повторяются метки" in item for item in validate(duplicated))
+
+    blank = _full_reference()
+    blank[0]["response"]["thresholds"]["shareInfo"] = 0
+    assert any("порог shareInfo" in item for item in validate(blank))
+
+    inverted = _full_reference()
+    inverted[0]["response"]["thresholds"]["shareInfo"] = 30
+    assert any("shareInfo/shareWarning" in item for item in validate(inverted))
+
+
+def test_reference_validator_requires_delta_only_after_execution() -> None:
+    from app.tools.verify_response_shape import validate
+
+    unexecuted = _full_reference()
+    unexecuted[2]["response"]["alternative"]["deltaVsAsIsBps"] = 1.0
+    assert any("дельта при нулевом исполнении" in item for item in validate(unexecuted))
+
+    nulled = _full_reference()
+    nulled[2]["response"]["alternative"]["deltaVsAsIsBps"] = None
+    assert validate(nulled) == []
+
+    executed = _full_reference()
+    executed[0]["response"]["alternative"]["deltaVsAsIsBps"] = 99.0
+    assert any("дельта расходится" in item for item in validate(executed))
+
+    missing = _full_reference()
+    missing[0]["response"]["alternative"].pop("expectedCostBps")
+    assert any("альтернатива без expectedCostBps" in item for item in validate(missing))

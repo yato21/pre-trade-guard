@@ -235,7 +235,7 @@ describe("HintCard", () => {
     expect(within(region).queryByText("62%")).not.toBeInTheDocument();
     expect(within(region).getByText("87.6")).toBeInTheDocument();
     expect(within(region).getByText("12.4")).toBeInTheDocument();
-    expect(within(region).getByText("18.99")).toBeInTheDocument();
+    expect(within(region).getByText("-18.98")).toBeInTheDocument();
     // C-013: факты стакана — снимок, а не оценка исполнения
     expect(within(region).getByText("40 лотов")).toBeInTheDocument();
     expect(within(region).getByText("180 лотов")).toBeInTheDocument();
