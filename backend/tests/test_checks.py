@@ -240,3 +240,111 @@ def test_eligibility_status_severity(status: str, available: bool, expected: str
     else:
         assert flag.values["statusNormal"] == 0.0 and flag.values["orderTypeAvailable"] == 0.0
         assert "не позволяет торговать" in flag.message
+
+def test_margin_call_severity_follows_broker_scale() -> None:
+    """Severity требования считается по шкале брокера: 1 — новые позиции недоступны, 0 — требование."""
+    below = margin_flag(
+        Decimal("3.0"),
+        Decimal("100"),
+        SOURCE,
+        THRESHOLDS,
+        level_after=Decimal("-0.2"),
+        distance_to_call_rub=Decimal("-5000"),
+        missing_funds=Decimal("5000"),
+        threshold_set=True,
+    )
+    assert below.severity == "warning"
+    assert below.values["missingFundsRub"] == 5000.0
+    assert "Требуется внести" in below.message
+
+    tight = margin_flag(Decimal("3.0"), Decimal("100"), SOURCE, THRESHOLDS, level_after=Decimal("0.4"), threshold_set=True)
+    assert tight.severity == "info"
+
+    calm = margin_flag(Decimal("3.0"), Decimal("100"), SOURCE, THRESHOLDS, level_after=Decimal("1.2"), threshold_set=True)
+    assert calm.severity == "ok"
+    assert calm.values["levelAfter"] == 1.2
+
+
+def test_margin_threshold_not_set_is_reported_not_invented() -> None:
+    """Порог не задан — в значениях признак, а не выдуманное расстояние."""
+    flag = margin_flag(
+        None,
+        Decimal("59"),
+        SOURCE,
+        THRESHOLDS,
+        reason="no_margin",
+        threshold_set=False,
+    )
+
+    assert flag.severity == "ok"
+    assert "sufficiency" not in flag.values
+    assert flag.values["thresholdNotSet"] == 1.0
+    assert "distanceToCallRub" not in flag.values
+    assert "начальная маржа счёта нулевая" in flag.message
+    assert "Порог требования" in flag.message
+
+
+def test_margin_distance_is_reported_when_threshold_set() -> None:
+    """Когда порог задан, расстояние и доля ликвидной части попадают в значения."""
+    flag = margin_flag(
+        Decimal("3.0"),
+        Decimal("100"),
+        SOURCE,
+        THRESHOLDS,
+        distance_to_call_rub=Decimal("87500"),
+        distance_to_call_share=Decimal("0.875"),
+        threshold_set=True,
+    )
+
+    assert flag.values["distanceToCallRub"] == 87500.0
+    assert flag.values["distanceToCallShare"] == 0.875
+    assert "thresholdNotSet" not in flag.values
+    assert "До требования о внесении средств" in flag.message
+
+def test_margin_without_rate_keeps_threshold_state() -> None:
+    """Нет риск-ставки — нет ГО и уровня, но состояние порога и расстояние известны из счёта.
+
+    Раньше отсутствие ставки выдавалось за незаданный порог и расстояние молча терялось
+    (блокер ревью C-031).
+    """
+    flag = margin_flag(
+        None,
+        None,
+        SOURCE,
+        THRESHOLDS,
+        reason="no_rate",
+        distance_to_call_rub=Decimal("90000"),
+        distance_to_call_share=Decimal("0.9"),
+        threshold_set=True,
+    )
+
+    assert flag.severity == "info"
+    assert flag.values["distanceToCallRub"] == 90000.0
+    assert "thresholdNotSet" not in flag.values
+    assert "не задан" not in flag.message
+    assert "До требования о внесении средств" in flag.message
+
+
+def test_margin_call_boundaries_are_exact() -> None:
+    """Границы шкалы брокера: ровно 0 — требование, ровно 1 — ещё можно открывать позиции."""
+    at_zero = margin_flag(Decimal("3.0"), Decimal("100"), SOURCE, THRESHOLDS, level_after=Decimal("0"), threshold_set=True)
+    assert at_zero.severity == "warning"
+
+    at_one = margin_flag(Decimal("3.0"), Decimal("100"), SOURCE, THRESHOLDS, level_after=Decimal("1"), threshold_set=True)
+    assert at_one.severity == "ok"
+
+
+def test_margin_keeps_worst_of_coverage_and_call() -> None:
+    """Severity — худшее из оценки покрытия и близости к требованию, ни одна не теряется."""
+    coverage_warning = margin_flag(Decimal("1.2"), Decimal("100"), SOURCE, THRESHOLDS, level_after=Decimal("5"), threshold_set=True)
+    assert coverage_warning.severity == "warning"
+
+    call_warning = margin_flag(Decimal("9.0"), Decimal("100"), SOURCE, THRESHOLDS, level_after=Decimal("-1"), threshold_set=True)
+    assert call_warning.severity == "warning"
+
+
+def test_margin_level_is_marked_as_estimate() -> None:
+    """Уровень приблизительный: он помечен оценкой, чтобы клиент не читал его как факт."""
+    flag = margin_flag(Decimal("3.0"), Decimal("100"), SOURCE, THRESHOLDS, level_after=Decimal("1.4"), threshold_set=True)
+
+    assert flag.values["levelEstimated"] == 1.0

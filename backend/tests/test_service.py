@@ -205,3 +205,46 @@ async def test_recall_requires_the_same_request_body() -> None:
     assert service.recall(check_id, other) is None, "чужая заявка считать заново"
     assert service.recall(check_id, first.model_copy(update={"account_id": "acc-2"})) is None
     assert service.recall(None, first) is None
+
+async def test_margin_flag_reports_threshold_state_without_inventing_numbers() -> None:
+    """Флаг маржи различает «порог задан» и «порога нет», не показывая выдуманных отношений.
+
+    На счёте без начальной маржи (песочница) наше отношение покрытия давало тысячи раз, а порога
+    требования у брокера нет вовсе — в ответе должен быть признак, а не число (C-031).
+    """
+    handlers_map = handlers()
+    handlers_map["invest_get_broker_account_margin"] = {
+        **handlers_map["invest_get_broker_account_margin"],
+        "startingMargin": q("0"),
+        "minimalMargin": q("0"),
+        "fundsSufficiencyLevel": q("2"),
+        "amountOfMissingFunds": q("0"),
+    }
+    client = FakeClient(handlers_map)
+
+    response = await make_service(client).check(CheckRequest.model_validate(request_payload()))
+    margin = next(flag for flag in response.flags if flag.id == "margin")
+
+    assert "sufficiency" not in margin.values, "выдуманное отношение не показываем"
+    assert margin.values["thresholdNotSet"] == 1.0
+    assert margin.values["marginRub"] > 0, "ГО заявки остаётся в ответе"
+    assert "distanceToCallRub" not in margin.values
+
+
+async def test_margin_flag_reports_distance_when_threshold_is_set() -> None:
+    """Когда брокер задал минимальную маржу, в ответе есть расстояние и доля ликвидной части."""
+    handlers_map = handlers()
+    handlers_map["invest_get_broker_account_margin"] = {
+        **handlers_map["invest_get_broker_account_margin"],
+        "liquidPortfolio": q("100000"),
+        "startingMargin": q("25000"),
+        "minimalMargin": q("12500"),
+    }
+    client = FakeClient(handlers_map)
+
+    response = await make_service(client).check(CheckRequest.model_validate(request_payload()))
+    margin = next(flag for flag in response.flags if flag.id == "margin")
+
+    assert margin.values["distanceToCallRub"] == 87500.0
+    assert margin.values["distanceToCallShare"] == 0.875
+    assert "thresholdNotSet" not in margin.values

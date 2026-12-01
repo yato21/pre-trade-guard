@@ -9,6 +9,7 @@
 #
 # START_MODULE_MAP
 #   check_fingerprint - отпечаток заявки для сверки кэша проверок
+#   MarginAssessment - маржинальные величины заявки: ГО, покрытие, уровень и расстояние до требования
 #   CheckService - сервис проверки заявки с внедряемыми клиентом, порогами и часами
 #   CheckService.check - собрать ответ контракта или бросить ApiError
 #   CheckService.narrative - собрать текст карточки поверх посчитанных чисел
@@ -506,7 +507,7 @@ def to_response(
     share_before, share_after, sector_after = _concentration(quantity, market, account, side)
     # Отдельного предупреждения здесь нет: о неполных секторах уже сказал снимок счёта
     # («Секторы части позиций не получены»), а два текста про одно и то же сбивают с толку.
-    margin_rub, sufficiency, margin_reason = _margin(quantity, market, account, side)
+    margin = _margin(quantity, market, account, side)
     event_days = days_until(
         [event.payment_date for event in account.dividends] + [event.at for event in account.bond_events],
         today,
@@ -530,7 +531,19 @@ def to_response(
         [
             slippage_flag(walk.slippage_bps, sources, thresholds),
             concentration_flag(share_after, sector_after, sources, thresholds, estimated=True),
-            margin_flag(sufficiency, margin_rub, sources, thresholds, estimated=account.risk_rate_estimated, reason=margin_reason),
+            margin_flag(
+                margin.coverage,
+                margin.required_margin,
+                sources,
+                thresholds,
+                estimated=account.risk_rate_estimated,
+                reason=margin.reason,
+                level_after=margin.level_after,
+                distance_to_call_rub=margin.distance_to_call_rub,
+                distance_to_call_share=margin.distance_to_call_share,
+                missing_funds=margin.missing_funds,
+                threshold_set=margin.threshold_set,
+            ),
             costs_flag(breakdown.fees_bps, walk.slippage_bps, event_days, sources, thresholds),
             eligibility_flag(
                 status=market.trading.status,
@@ -679,18 +692,91 @@ def _sector_share(
     return max(same_sector + delta, Decimal(0)) / base * Decimal(100)
 
 
+# START_CONTRACT: _distance_share
+#   PURPOSE: Выразить расстояние до требования долей ликвидной части, если обе величины известны.
+#   INPUTS: { metrics: MarginMetrics - метрики маржи счёта }
+#   OUTPUTS: { Decimal | None - доля расстояния или None }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: _distance_share
+def _distance_share(metrics: "MarginMetrics") -> Decimal | None:
+    distance = metrics.distance_to_call()
+    if distance is None or metrics.liquid_portfolio <= 0:
+        return None
+    return distance / metrics.liquid_portfolio
+
+
+# START_CONTRACT: MarginAssessment
+#   PURPOSE: Свести маржинальные величины заявки: ГО, оценку покрытия, уровень брокера и расстояние до требования.
+#   INPUTS: { required_margin, coverage, reason, level_after, distance_to_call_rub,
+#             distance_to_call_share, missing_funds, threshold_set }
+#   OUTPUTS: { MarginAssessment - картина маржи по заявке }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: MarginAssessment
+@dataclass(frozen=True)
+class MarginAssessment:
+    required_margin: Decimal | None = None
+    coverage: Decimal | None = None
+    reason: str | None = None
+    level_after: Decimal | None = None
+    distance_to_call_rub: Decimal | None = None
+    distance_to_call_share: Decimal | None = None
+    missing_funds: Decimal | None = None
+    threshold_set: bool = False
+
+
+# START_CONTRACT: _margin
+#   PURPOSE: Посчитать ГО заявки, нашу оценку покрытия и уровень в шкале брокера с расстоянием до требования.
+#   INPUTS: { quantity: Decimal, market: MarketSnapshot, account: AccountSnapshot, side: str }
+#   OUTPUTS: { MarginAssessment - картина маржи по заявке }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: _margin
 def _margin(
     quantity: Decimal, market: MarketSnapshot, account: AccountSnapshot, side: str
-) -> tuple[Decimal | None, Decimal | None, str | None]:
+) -> MarginAssessment:
+    """Две величины не подменяют друг друга (C-031).
+
+    Покрытие — наша оценка, к ней относятся пороги внимания и предупреждения. Уровень — шкала
+    брокера `(портфель − мин. маржа) / (нач. маржа − мин. маржа)`. Расстояние до требования
+    считается только когда брокер задал минимальную маржу: в песочнице она нулевая, и тогда
+    честнее сообщить, что порога нет, чем показать отношение к нулю.
+    """
     rate = account.risk_rate
+    metrics = account.margin
     if rate is None:
-        return None, None, "no_rate"
+        # Ставки нет — ГО и уровень не считаются, но состояние порога и расстояние до требования
+        # известны из снимка счёта: объявлять порог незаданным из-за отсутствия ставки нельзя
+        # (нашло ревью C-031).
+        return MarginAssessment(
+            required_margin=None,
+            coverage=None,
+            reason="no_rate",
+            distance_to_call_rub=metrics.distance_to_call(),
+            distance_to_call_share=_distance_share(metrics),
+            missing_funds=metrics.amount_of_missing_funds,
+            threshold_set=metrics.call_threshold_set,
+        )
+
     notional = order_notional(quantity, market.instrument.lot_size, market.book.mid)
     margin_rub = notional * (rate.long_rate if side == "buy" else rate.short_rate)
-    sufficiency = account.margin.sufficiency_after(margin_rub)
-    if sufficiency is None:
-        return margin_rub, None, "no_leverage"
-    return margin_rub, sufficiency, None
+    coverage = metrics.sufficiency_after(margin_rub)
+    reason = None
+    if metrics.starting_margin <= Decimal(0):
+        # Счёт без начальной маржи (песочница): отношение покрытия обессмыслено — на маленькое
+        # ГО оно даёт тысячи раз, и такое число нельзя показывать клиенту (C-031).
+        coverage, reason = None, "no_margin"
+    elif coverage is None:
+        reason = "no_leverage"
+    distance = metrics.distance_to_call()
+    return MarginAssessment(
+        required_margin=margin_rub,
+        coverage=coverage,
+        reason=reason,
+        level_after=metrics.level_after(margin_rub),
+        distance_to_call_rub=distance,
+        distance_to_call_share=_distance_share(metrics),
+        missing_funds=metrics.amount_of_missing_funds,
+        threshold_set=metrics.call_threshold_set,
+    )
 
 
 def _alternative_model(alternative: Alternative | None) -> AlternativeModel | None:

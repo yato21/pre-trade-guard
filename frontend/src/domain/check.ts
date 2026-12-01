@@ -26,8 +26,9 @@ export const SEVERITY: Record<Severity, { label: string; icon: string }> = {
  * Подписи значений флагов. Состав ключей повторяет `backend/app/checks/flags.py`:
  * таблица-литералы (`slippageBps`, `sufficiency`, `totalBps`, `feesBps`, `noRate`) плюс
  * ключи, которые складываются в коде (`shareAfter`, `sectorAfter`, `marginRub`, `eventDays`,
- * `statusNormal`). Тест сверяет состав, поэтому новый ключ бэкенда не появится в карточке
- * сырым camelCase.
+ * `statusNormal`), C-031 (`levelAfter`, `levelEstimated`, `distanceToCallRub`,
+ * `distanceToCallShare`, `missingFundsRub`, `thresholdNotSet`). Тест сверяет состав, поэтому
+ * новый ключ бэкенда не появится в карточке сырым camelCase.
  */
 export const FLAG_VALUE_LABELS: Record<string, string> = {
   slippageBps: "Проскальзывание, б.п.",
@@ -40,6 +41,13 @@ export const FLAG_VALUE_LABELS: Record<string, string> = {
   noRate: "Ставка риска недоступна",
   eventDays: "Дней до события",
   statusNormal: "Торговый статус",
+  // C-031: уровень в шкале брокера и требование о внесении средств
+  levelAfter: "Уровень достаточности",
+  levelEstimated: "Уровень достаточности — оценка",
+  distanceToCallRub: "До требования, ₽",
+  distanceToCallShare: "До требования, доля ликвидной части",
+  missingFundsRub: "Требуется внести, ₽",
+  thresholdNotSet: "Порог требования не задан",
 };
 
 export function humanizeKey(name: string): string {

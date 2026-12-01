@@ -19,6 +19,12 @@ const BACKEND_KEYS = [
   "noRate",
   "eventDays",
   "statusNormal",
+  "levelAfter",
+  "levelEstimated",
+  "distanceToCallRub",
+  "distanceToCallShare",
+  "missingFundsRub",
+  "thresholdNotSet",
 ];
 
 describe("подписи значений флагов", () => {
@@ -38,5 +44,14 @@ describe("подписи значений флагов", () => {
 
   it("неизвестный ключ остаётся читаемым запасным путём", () => {
     expect(humanizeKey("someNewFlag")).toBe("some New Flag");
+  });
+});
+
+describe("маржа C-031", () => {
+  it("порог не задан — подпись вместо сырого ключа, и никакого выдуманного числа", () => {
+    expect(humanizeKey("thresholdNotSet")).toBe("Порог требования не задан");
+    expect(humanizeKey("distanceToCallRub")).toBe("До требования, ₽");
+    expect(humanizeKey("missingFundsRub")).toBe("Требуется внести, ₽");
+    expect(humanizeKey("levelEstimated")).not.toMatch(/[a-z][A-Z]/);
   });
 });

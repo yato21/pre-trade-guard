@@ -33,6 +33,7 @@ from decimal import Decimal
 from typing import Any, Mapping, Sequence
 
 from app.api.schemas import FLAG_IDS, Severity
+from app.scalars import ZERO
 from app.checks.thresholds import Thresholds
 
 # Порядок флагов в ответе держит контракт: здесь тот же кортеж под привычным именем.
@@ -207,23 +208,76 @@ def margin_flag(
     thresholds: Thresholds,
     estimated: bool = False,
     reason: str | None = None,
+    *,
+    level_after: Decimal | None = None,
+    distance_to_call_rub: Decimal | None = None,
+    distance_to_call_share: Decimal | None = None,
+    missing_funds: Decimal | None = None,
+    threshold_set: bool = False,
 ) -> FlagData:
+    """Флаг маржи: наша оценка покрытия и уровень в шкале брокера, не подменяя друг друга.
+
+    `sufficiency` — наша оценка покрытия (пороги внимания и предупреждения относятся к ней).
+    `level_after` — уровень достаточности в шкале брокера; по нему считается severity требования
+    (порог 1 — новые позиции недоступны, 0 — требование о внесении средств). Расстояние до
+    требования отдаётся только когда брокер задал минимальную маржу; при незаданном пороге
+    в значениях признак `thresholdNotSet`, а не выдуманное число (C-031).
+    """
+
+    def extra_values(values: dict[str, float]) -> dict[str, float]:
+        if distance_to_call_rub is not None:
+            values["distanceToCallRub"] = float(distance_to_call_rub)
+        if distance_to_call_share is not None:
+            values["distanceToCallShare"] = float(distance_to_call_share)
+        if missing_funds is not None and missing_funds > 0:
+            values["missingFundsRub"] = float(missing_funds)
+        if not threshold_set:
+            values["thresholdNotSet"] = 1.0
+        return values
+
+    def threshold_note() -> str:
+        if not threshold_set:
+            return " Порог требования о внесении средств брокером не задан."
+        if missing_funds is not None and missing_funds > 0:
+            return f" Требуется внести {_fmt(missing_funds)} ₽."
+        if distance_to_call_rub is not None:
+            return f" До требования о внесении средств {_fmt(distance_to_call_rub)} ₽."
+        return ""
+
+    def call_severity() -> Severity:
+        if level_after is None:
+            return "ok"
+        if level_after <= ZERO:
+            return "warning"
+        if level_after < Decimal(1):
+            return "info"
+        return "ok"
+
     if sufficiency is None:
         if reason == "no_rate":
             return FlagData(
                 id="margin",
                 severity="info",
-                values={"noRate": 1.0},
-                message="ГО не рассчитано: риск-ставка по инструменту недоступна.",
+                values=extra_values({"noRate": 1.0}),
+                message=(
+                    "ГО не рассчитано: риск-ставка по инструменту недоступна." + threshold_note()
+                ),
                 sources=tuple(sources),
                 estimated=True,
             )
-        values = {"marginRub": float(margin_rub)} if margin_rub is not None else {"noMargin": 1.0}
+        values = extra_values(
+            {"marginRub": float(margin_rub)} if margin_rub is not None else {"noMargin": 1.0}
+        )
         return FlagData(
             id="margin",
-            severity="ok",
+            severity=call_severity(),
             values=values,
-            message="ГО не требуется: startingMargin равен нулю, уровень достаточности не рассчитывается.",
+            message=(
+                "Уровень достаточности не рассчитывается: начальная маржа счёта нулевая."
+                if reason == "no_margin"
+                else "ГО не требуется: startingMargin равен нулю, уровень достаточности не рассчитывается."
+            )
+            + threshold_note(),
             sources=tuple(sources),
             estimated=estimated,
         )
@@ -231,25 +285,37 @@ def margin_flag(
     if sufficiency < thresholds.margin_warning:
         severity: Severity = "warning"
         message = (
-            f"Уровень достаточности после сделки {_fmt(sufficiency)} ниже порога "
+            f"Покрытие ГО после сделки {_fmt(sufficiency)} ниже порога "
             f"{_fmt(thresholds.margin_warning)}."
         )
     elif sufficiency <= thresholds.margin_info:
         severity = "info"
         message = (
-            f"Уровень достаточности после сделки {_fmt(sufficiency)} в диапазоне "
+            f"Покрытие ГО после сделки {_fmt(sufficiency)} в диапазоне "
             f"{_fmt(thresholds.margin_warning)}–{_fmt(thresholds.margin_info)}."
         )
     else:
         severity = "ok"
         message = (
-            f"Уровень достаточности после сделки {_fmt(sufficiency)} выше "
+            f"Покрытие ГО после сделки {_fmt(sufficiency)} выше "
             f"{_fmt(thresholds.margin_info)}."
         )
+
+    call = call_severity()
+    order = {"ok": 0, "info": 1, "warning": 2}
+    if order[call] > order[severity]:
+        severity = call
+    message += threshold_note()
 
     values = {"sufficiency": float(sufficiency)}
     if margin_rub is not None:
         values["marginRub"] = float(margin_rub)
+    extra_values(values)
+    if level_after is not None:
+        values["levelAfter"] = float(level_after)
+        # Уровень приблизительный: стоимость портфеля заменена ликвидной частью, а прирост
+        # минимальной маржи от заявки не учтён (минимальных ставок риска API не отдаёт).
+        values["levelEstimated"] = 1.0
     return FlagData(
         id="margin",
         severity=severity,
