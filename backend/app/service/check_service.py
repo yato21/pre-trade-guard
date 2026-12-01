@@ -530,7 +530,16 @@ def to_response(
     flags = build_flags(
         [
             slippage_flag(walk.slippage_bps, sources, thresholds),
-            concentration_flag(share_after, sector_after, sources, thresholds, estimated=True),
+            concentration_flag(
+                share_after,
+                sector_after,
+                sources,
+                thresholds,
+                # «Оценка» — когда в расчёте есть оценочная часть: не собраны секторы позиций
+                # ИЛИ не получен сектор самой бумаги (тогда доля сектора не посчитана вовсе).
+                # Норматив C-001-R2: «при отсутствии сектора флаг помечается estimated=true».
+                estimated=not account.sectors_complete or sector_after is None,
+            ),
             margin_flag(
                 margin.coverage,
                 margin.required_margin,

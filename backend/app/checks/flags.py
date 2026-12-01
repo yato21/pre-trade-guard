@@ -342,9 +342,9 @@ def costs_flag(
     estimated: bool = False,
 ) -> FlagData:
     total = fees_bps + slippage_bps
+    # Severity отражает сами издержки. Близкое событие — отдельная новость (аномалия near_event
+    # со своей важностью) и не вправе объявлять издержки высокими: это разные причины.
     severity = _higher_is_worse(total, thresholds.costs_info, thresholds.costs_warning)
-    if event_days is not None:
-        severity = "warning"
 
     values = {
         "totalBps": float(total),
@@ -355,17 +355,19 @@ def costs_flag(
         values["eventDays"] = float(event_days)
 
     base = f"Полные издержки {_fmt(total)} б.п. при комиссии {_fmt(fees_bps)} б.п."
-    if event_days is not None:
-        message = (
-            f"{base}; событие по бумаге через {event_days} календарных дней в пределах "
-            f"{thresholds.event_horizon_days}."
-        )
-    elif severity == "warning":
+    # Причину статуса называем всегда по издержкам, а событие добавляем отдельным предложением:
+    # иначе предупреждение по издержкам читалось бы как следствие события.
+    if severity == "warning":
         message = f"{base} не ниже предупредительного порога {_fmt(thresholds.costs_warning)}."
     elif severity == "info":
         message = f"{base} в диапазоне внимания от {_fmt(thresholds.costs_info)}."
     else:
         message = f"{base} ниже порога внимания {_fmt(thresholds.costs_info)}."
+    if event_days is not None:
+        message += (
+            f" Событие по бумаге через {event_days} календарных дней в пределах "
+            f"{thresholds.event_horizon_days}."
+        )
 
     return FlagData(
         id="costs",

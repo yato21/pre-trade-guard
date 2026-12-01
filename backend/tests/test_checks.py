@@ -64,12 +64,24 @@ def test_costs_merge_commission_and_slippage() -> None:
     assert costs_flag(Decimal("5"), Decimal("25"), None, SOURCE, THRESHOLDS).severity == "warning"
 
 
-def test_costs_event_within_horizon_forces_warning() -> None:
+def test_costs_event_does_not_raise_costs_severity() -> None:
+    """Близкое событие не объявляет издержки высокими: это разные причины.
+
+    Событие приходит отдельной аномалией near_event со своей важностью, а флаг издержек
+    отвечает только за сами издержки (исправлено по ревью дизайна).
+    """
     flag = costs_flag(Decimal("0.45"), Decimal("1"), 3, SOURCE, THRESHOLDS)
 
-    assert flag.severity == "warning"
+    assert flag.severity == "ok", "издержки низкие — статус издержек не врёт"
     assert flag.values["eventDays"] == 3
     assert "событие" in flag.message.lower()
+
+    # Высокие издержки по-прежнему дают предупреждение, и текст называет порог издержек,
+    # а не только событие (требование критерия C-033).
+    high = costs_flag(Decimal("5"), Decimal("25"), 3, SOURCE, THRESHOLDS)
+    assert high.severity == "warning"
+    assert "предупредительного порога" in high.message
+    assert "Событие по бумаге" in high.message
 
 
 def test_eligibility_cases() -> None:
