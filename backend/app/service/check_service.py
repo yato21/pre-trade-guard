@@ -530,7 +530,15 @@ def to_response(
     flags = build_flags(
         [
             slippage_flag(walk.slippage_bps, sources, thresholds),
-            concentration_flag(share_after, sector_after, sources, thresholds, estimated=True),
+            concentration_flag(
+                share_after,
+                sector_after,
+                sources,
+                thresholds,
+                # «Оценка» ставится только когда сектор позиций собран не полностью:
+                # иначе пометка врала на точных данных (нашло ревью дизайна).
+                estimated=not account.sectors_complete,
+            ),
             margin_flag(
                 margin.coverage,
                 margin.required_margin,

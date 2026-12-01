@@ -248,3 +248,22 @@ async def test_margin_flag_reports_distance_when_threshold_is_set() -> None:
     assert margin.values["distanceToCallRub"] == 87500.0
     assert margin.values["distanceToCallShare"] == 0.875
     assert "thresholdNotSet" not in margin.values
+
+async def test_concentration_is_not_marked_estimated_when_data_is_complete() -> None:
+    """Пометка «оценка» у концентрации больше не зашита: точные данные — без пометки."""
+    client = FakeClient(handlers())
+
+    response = await make_service(client).check(CheckRequest.model_validate(request_payload()))
+    concentration = next(flag for flag in response.flags if flag.id == "concentration")
+
+    assert concentration.estimated is False, "точная доля не должна называться оценкой"
+
+
+async def test_concentration_is_marked_estimated_when_sectors_are_incomplete() -> None:
+    """Данных о секторах не хватает — концентрация честно помечена оценкой."""
+    client = FakeClient(handlers(), fail=frozenset({"invest_get_asset", "invest_get_brand"}))
+
+    response = await make_service(client).check(CheckRequest.model_validate(request_payload()))
+    concentration = next(flag for flag in response.flags if flag.id == "concentration")
+
+    assert concentration.estimated is True

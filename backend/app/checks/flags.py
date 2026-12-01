@@ -342,9 +342,9 @@ def costs_flag(
     estimated: bool = False,
 ) -> FlagData:
     total = fees_bps + slippage_bps
+    # Severity отражает сами издержки. Близкое событие — отдельная новость (аномалия near_event
+    # со своей важностью) и не вправе объявлять издержки высокими: это разные причины.
     severity = _higher_is_worse(total, thresholds.costs_info, thresholds.costs_warning)
-    if event_days is not None:
-        severity = "warning"
 
     values = {
         "totalBps": float(total),
