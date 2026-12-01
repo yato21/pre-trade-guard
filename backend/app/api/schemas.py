@@ -177,6 +177,26 @@ class BookView(ContractModel):
     estimated: bool
 
 
+class ThresholdsView(ContractModel):
+    """Пороги проверок в ответе: интерфейс показывает их рядом со значениями, а не зашивает.
+
+    Источник — `Thresholds` (конфигурация): ответ лишь отражает те же числа, что применяют
+    проверки, поэтому карточка не угадывает пороги и не расходится с бэкендом (C-032).
+    """
+
+    share_warning: float = Field(alias="shareWarning")
+    share_info: float = Field(alias="shareInfo")
+    sector_warning: float = Field(alias="sectorWarning")
+    sector_info: float = Field(alias="sectorInfo")
+    margin_warning: float = Field(alias="marginWarning")
+    margin_info: float = Field(alias="marginInfo")
+    slippage_info: float = Field(alias="slippageInfo")
+    slippage_warning: float = Field(alias="slippageWarning")
+    costs_info: float = Field(alias="costsInfo")
+    costs_warning: float = Field(alias="costsWarning")
+    event_horizon_days: int = Field(alias="eventHorizonDays", ge=0)
+
+
 class AsIsExecution(ContractModel):
     vwap: Money
     slippage_bps: float = Field(alias="slippageBps")
@@ -188,6 +208,9 @@ class AsIsExecution(ContractModel):
         default=None, alias="impactExtraRangeBps", min_length=2, max_length=2
     )
     estimated: bool
+    # Судьба заявки машинно: «полностью», «частично», «в очереди», «не исполнена», плюс остаток.
+    status: Literal["full", "partial", "queued", "none"]
+    remaining_lots: int = Field(alias="remainingLots", ge=0)
 
 
 class IsExecution(ContractModel):
@@ -201,6 +224,10 @@ class IsExecution(ContractModel):
 
 
 class Execution(ContractModel):
+    # Сумма, которая спишется по заявке: исполненная часть плюс издержки. Оценка — если цена
+    # не фиксирована (рыночная заявка) или проход по стакану деградировал.
+    order_value_rub: Money = Field(alias="orderValueRub")
+    order_value_estimated: bool = Field(alias="orderValueEstimated")
     as_is: AsIsExecution = Field(alias="asIs")
     is_: IsExecution = Field(alias="is")
 
@@ -337,6 +364,7 @@ class CheckResponse(ContractModel):
     book: BookView
     execution: Execution
     alternative: Alternative | None = Field(alias="alternative")
+    thresholds: ThresholdsView
     flags: list[Flag] = Field(min_length=5, max_length=5)
     sources: list[SourceRecord]
     warnings: list[str]

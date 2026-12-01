@@ -1,0 +1,137 @@
+{
+  "generatedAt": "2026-12-01T21:38:04.476501+00:00",
+  "responses": [
+    {
+      "label": "SBER/TQBR limit",
+      "request": {
+        "accountId": "8babf739-2266-48fb-ac8e-2ade1f25035d",
+        "instrument": {
+          "ticker": "SBER",
+          "classCode": "TQBR"
+        },
+        "direction": "buy",
+        "quantity": 1,
+        "orderType": "limit",
+        "depth": 50,
+        "horizonMinutes": 5,
+        "price": "0.01"
+      },
+      "error": "McpDown: Данные стакана недоступны: Стакан пуст: нет уровней bid или ask"
+    },
+    {
+      "label": "SBER/TQBR market",
+      "request": {
+        "accountId": "8babf739-2266-48fb-ac8e-2ade1f25035d",
+        "instrument": {
+          "ticker": "SBER",
+          "classCode": "TQBR"
+        },
+        "direction": "buy",
+        "quantity": 1,
+        "orderType": "market",
+        "depth": 50,
+        "horizonMinutes": 5
+      },
+      "error": "McpDown: Данные стакана недоступны: Стакан пуст: нет уровней bid или ask"
+    },
+    {
+      "label": "TMOS@/SPBRU limit",
+      "request": {
+        "accountId": "8babf739-2266-48fb-ac8e-2ade1f25035d",
+        "instrument": {
+          "ticker": "TMOS@",
+          "classCode": "SPBRU"
+        },
+        "direction": "buy",
+        "quantity": 1,
+        "orderType": "limit",
+        "depth": 50,
+        "horizonMinutes": 5,
+        "price": "0.01"
+      },
+      "error": "McpDown: Данные стакана недоступны: Стакан пуст: нет уровней bid или ask"
+    },
+    {
+      "label": "TMOS@/SPBRU market",
+      "request": {
+        "accountId": "8babf739-2266-48fb-ac8e-2ade1f25035d",
+        "instrument": {
+          "ticker": "TMOS@",
+          "classCode": "SPBRU"
+        },
+        "direction": "buy",
+        "quantity": 1,
+        "orderType": "market",
+        "depth": 50,
+        "horizonMinutes": 5
+      },
+      "error": "McpDown: Данные стакана недоступны: Стакан пуст: нет уровней bid или ask"
+    },
+    {
+      "label": "SU26238RMFS4/TQOB limit",
+      "request": {
+        "accountId": "8babf739-2266-48fb-ac8e-2ade1f25035d",
+        "instrument": {
+          "ticker": "SU26238RMFS4",
+          "classCode": "TQOB"
+        },
+        "direction": "buy",
+        "quantity": 1,
+        "orderType": "limit",
+        "depth": 50,
+        "horizonMinutes": 5,
+        "price": "0.01"
+      },
+      "error": "McpDown: Данные стакана недоступны: Стакан пуст: нет уровней bid или ask"
+    },
+    {
+      "label": "SU26238RMFS4/TQOB market",
+      "request": {
+        "accountId": "8babf739-2266-48fb-ac8e-2ade1f25035d",
+        "instrument": {
+          "ticker": "SU26238RMFS4",
+          "classCode": "TQOB"
+        },
+        "direction": "buy",
+        "quantity": 1,
+        "orderType": "market",
+        "depth": 50,
+        "horizonMinutes": 5
+      },
+      "error": "McpDown: Данные стакана недоступны: Стакан пуст: нет уровней bid или ask"
+    },
+    {
+      "label": "RU000A109X37/TQCB limit",
+      "request": {
+        "accountId": "8babf739-2266-48fb-ac8e-2ade1f25035d",
+        "instrument": {
+          "ticker": "RU000A109X37",
+          "classCode": "TQCB"
+        },
+        "direction": "buy",
+        "quantity": 1,
+        "orderType": "limit",
+        "depth": 50,
+        "horizonMinutes": 5,
+        "price": "0.01"
+      },
+      "error": "McpDown: Данные стакана недоступны: Стакан пуст: нет уровней bid или ask"
+    },
+    {
+      "label": "RU000A109X37/TQCB market",
+      "request": {
+        "accountId": "8babf739-2266-48fb-ac8e-2ade1f25035d",
+        "instrument": {
+          "ticker": "RU000A109X37",
+          "classCode": "TQCB"
+        },
+        "direction": "buy",
+        "quantity": 1,
+        "orderType": "market",
+        "depth": 50,
+        "horizonMinutes": 5
+      },
+      "error": "McpDown: Данные стакана недоступны: Стакан пуст: нет уровней bid или ask"
+    }
+  ]
+}

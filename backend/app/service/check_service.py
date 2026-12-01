@@ -50,6 +50,7 @@ from app.account.snapshot import (
     parse_profile,
 )
 from app.api.schemas import (
+    ThresholdsView,
     Alternative as AlternativeModel,
     AnomalyRecord,
     DividendFacts,
@@ -476,7 +477,8 @@ def to_response(
         side=side,
         tick=tick,
         horizon_minutes=request.horizon_minutes,
-        as_is_slippage_bps=walk.slippage_bps,
+        as_is_total_bps=breakdown.total_bps,
+        fees_bps=breakdown.fees_bps,
     )
 
     all_warnings = list(warnings)
@@ -597,6 +599,8 @@ def to_response(
             estimated=False,
         ),
         execution=Execution(
+            orderValueRub=format_money(_order_value_rub(walk, breakdown, market.instrument.lot_size)),
+            orderValueEstimated=request.order_type == "market" or walk.estimated,
             asIs=AsIsExecution(
                 vwap=format_money(walk.vwap),
                 slippageBps=format_bps(walk.slippage_bps),
@@ -608,6 +612,8 @@ def to_response(
                 if walk.impact_extra_range_bps
                 else None,
                 estimated=walk.estimated,
+                status=_fill_status(walk, request.order_type),
+                remainingLots=max(int(request.quantity) - int(walk.filled_lots), 0),
             ),
             is_=IsExecution(
                 totalBps=format_bps(breakdown.total_bps),
@@ -620,6 +626,19 @@ def to_response(
             ),
         ),
         alternative=_alternative_model(alternative),
+        thresholds=ThresholdsView(
+            shareWarning=float(thresholds.share_warning),
+            shareInfo=float(thresholds.share_info),
+            sectorWarning=float(thresholds.sector_warning),
+            sectorInfo=float(thresholds.sector_info),
+            marginWarning=float(thresholds.margin_warning),
+            marginInfo=float(thresholds.margin_info),
+            slippageInfo=float(thresholds.slippage_info),
+            slippageWarning=float(thresholds.slippage_warning),
+            costsInfo=float(thresholds.costs_info),
+            costsWarning=float(thresholds.costs_warning),
+            eventHorizonDays=int(thresholds.event_horizon_days),
+        ),
         flags=[
             FlagModel(
                 id=flag.id,
@@ -712,6 +731,33 @@ def _distance_share(metrics: "MarginMetrics") -> Decimal | None:
     if distance is None or metrics.liquid_portfolio <= 0:
         return None
     return distance / metrics.liquid_portfolio
+
+
+# START_CONTRACT: _order_value_rub
+#   PURPOSE: Сумма, которая спишется по заявке: исполненная часть по средней цене плюс издержки сделки.
+#   INPUTS: { walk: WalkResult - проход по стакану, breakdown: IsBreakdown - разложение издержек,
+#             lot_size: Decimal - размер лота }
+#   OUTPUTS: { Decimal - сумма в рублях }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: _order_value_rub
+def _order_value_rub(walk: Any, breakdown: Any, lot_size: Decimal) -> Decimal:
+    filled_notional = Decimal(int(walk.filled_lots)) * lot_size * walk.vwap
+    return filled_notional + breakdown.total_rub
+
+
+# START_CONTRACT: _fill_status
+#   PURPOSE: Машинная судьба заявки: исполнена полностью, частично, остаток в очереди, не исполнена.
+#   INPUTS: { walk: WalkResult - проход по стакану, order_type: str - тип заявки }
+#   OUTPUTS: { str - full | partial | queued | none }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: _fill_status
+def _fill_status(walk: Any, order_type: str) -> str:
+    if walk.filled_lots <= 0:
+        return "none"
+    if walk.coverage >= 1:
+        return "full"
+    # У лимитной заявки неисполненный остаток встаёт в очередь, у рыночной — не исполняется вовсе.
+    return "queued" if order_type == "limit" else "partial"
 
 
 # START_CONTRACT: MarginAssessment

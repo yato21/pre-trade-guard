@@ -195,6 +195,31 @@
         "estimated": { "type": "boolean" }
       }
     },
+    "ThresholdsView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "shareWarning", "shareInfo",
+        "sectorWarning", "sectorInfo",
+        "marginWarning", "marginInfo",
+        "slippageInfo", "slippageWarning",
+        "costsInfo", "costsWarning",
+        "eventHorizonDays"
+      ],
+      "properties": {
+        "shareWarning": { "type": "number" },
+        "shareInfo": { "type": "number" },
+        "sectorWarning": { "type": "number" },
+        "sectorInfo": { "type": "number" },
+        "marginWarning": { "type": "number" },
+        "marginInfo": { "type": "number" },
+        "slippageInfo": { "type": "number" },
+        "slippageWarning": { "type": "number" },
+        "costsInfo": { "type": "number" },
+        "costsWarning": { "type": "number" },
+        "eventHorizonDays": { "type": "integer", "minimum": 0 }
+      }
+    },
     "AsIsExecution": {
       "type": "object",
       "additionalProperties": false,
@@ -206,7 +231,9 @@
         "coverage",
         "impactExtraBps",
         "impactExtraRangeBps",
-        "estimated"
+        "estimated",
+        "status",
+        "remainingLots"
       ],
       "properties": {
         "vwap": { "$ref": "#/$defs/Money" },
@@ -226,7 +253,13 @@
             }
           ]
         },
-        "estimated": { "type": "boolean" }
+        "estimated": { "type": "boolean" },
+        "status": {
+          "type": "string",
+          "enum": ["full", "partial", "queued", "none"],
+          "description": "Судьба заявки: исполнена полностью, частично, остаток в очереди, не исполнена"
+        },
+        "remainingLots": { "type": "integer", "minimum": 0 }
       }
     },
     "IsExecution": {
@@ -351,6 +384,7 @@
         "book",
         "execution",
         "alternative",
+        "thresholds",
         "flags",
         "sources",
         "warnings"
@@ -369,8 +403,10 @@
         "execution": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["asIs", "is"],
+          "required": ["orderValueRub", "orderValueEstimated", "asIs", "is"],
           "properties": {
+            "orderValueRub": { "$ref": "#/$defs/Money" },
+            "orderValueEstimated": { "type": "boolean" },
             "asIs": { "$ref": "#/$defs/AsIsExecution" },
             "is": { "$ref": "#/$defs/IsExecution" }
           }
@@ -378,6 +414,7 @@
         "alternative": {
           "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/Alternative" }]
         },
+        "thresholds": { "$ref": "#/$defs/ThresholdsView" },
         "flags": {
           "type": "array",
           "minItems": 5,

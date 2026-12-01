@@ -29,6 +29,8 @@
     "estimated": false
   },
   "execution": {
+    "orderValueRub": "300250.45",
+    "orderValueEstimated": false,
     "asIs": {
       "vwap": "300.175",
       "slippageBps": 2.5,
@@ -37,7 +39,9 @@
       "coverage": 1.0,
       "impactExtraBps": 0.0,
       "impactExtraRangeBps": null,
-      "estimated": false
+      "estimated": false,
+      "status": "full",
+      "remainingLots": 0
     },
     "is": {
       "totalBps": 2.51,
@@ -53,13 +57,26 @@
     "price": "300.05",
     "expectedFillProbability": 0.62,
     "expectedCostBps": -0.9,
-    "deltaVsAsIsBps": 3.4,
+    "deltaVsAsIsBps": -3.4,
     "horizonMinutes": 5,
     "gridSize": 11,
     "estimated": true,
     "queueAheadLots": 40,
     "volumeToPriceLots": 180,
     "depthTruncated": false
+  },
+  "thresholds": {
+    "shareWarning": 25.0,
+    "shareInfo": 15.0,
+    "sectorWarning": 50.0,
+    "sectorInfo": 30.0,
+    "marginWarning": 1.5,
+    "marginInfo": 2.0,
+    "slippageInfo": 3.0,
+    "slippageWarning": 10.0,
+    "costsInfo": 10.0,
+    "costsWarning": 30.0,
+    "eventHorizonDays": 5
   },
   "flags": [
     {

@@ -1,0 +1,207 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-032-RESPONSE-SHAPE>
+    <IntentSummary>
+      Добавить в ответ проверки сумму заявки в рублях с признаком оценки, машинный статус исполнения с остатком,
+      объект порогов из одного источника с проверками и исправленную базу сравнения с альтернативой. Приёмка —
+      на записанных живых ответах брокера; схема, примеры и сценарии обновляются вместе с @Slaik563.
+    </IntentSummary>
+
+    <BaselineAssertions>
+      <MustExist>
+        <Value>.grace/changes/active/C-032-RESPONSE-SHAPE/spec.xml</Value>
+        <Value>.grace/changes/active/C-032-RESPONSE-SHAPE/plan.xml</Value>
+        <Value>backend/contract/check.schema.json</Value>
+        <Value>backend/app/execution/alternatives.py</Value>
+      </MustExist>
+      <MustNotExist>
+        <Value>docs/evidence/C-032.md</Value>
+        <Value>backend/artifacts/response-shape-c032.json</Value>
+      </MustNotExist>
+      <MustNotContain>
+        <File>backend/contract/check.schema.json</File>
+        <Text>orderValueRub</Text>
+      </MustNotContain>
+      <MustNotContain>
+        <File>backend/contract/check.schema.json</File>
+        <Text>remainingLots</Text>
+      </MustNotContain>
+      <MustPassCommand>
+        <Command budgetSeconds="600">cd backend &amp;&amp; python3 -m pytest -q tests/test_contract.py tests/test_execution_alternatives.py</Command>
+      </MustPassCommand>
+    </BaselineAssertions>
+
+    <TargetAssertions>
+      <MustVerify>
+        <Module>M-CHECK-API</Module>
+      </MustVerify>
+      <MustVerify>
+        <Module>M-EXECUTION-ALTERNATIVES</Module>
+      </MustVerify>
+      <MustExist>
+        <Value>docs/evidence/C-032.md</Value>
+        <Value>backend/artifacts/response-shape-c032.json</Value>
+      </MustExist>
+      <MustContain>
+        <File>backend/contract/check.schema.json</File>
+        <Text>orderValueRub</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/contract/check.schema.json</File>
+        <Text>remainingLots</Text>
+      </MustContain>
+      <MustContain>
+        <File>backend/contract/check.schema.json</File>
+        <Text>thresholds</Text>
+      </MustContain>
+      <MustPassCommand>
+        <Command budgetSeconds="900">cd backend &amp;&amp; python3 -m pytest -q</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="900">cd frontend &amp;&amp; npx vitest run</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="300">grace lint --path . --failOnErrors</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+
+    <DurableScope>
+      <GraphAnchors>
+        <M-CHECK-API />
+        <M-CHECK-SERVICE />
+        <M-EXECUTION-ALTERNATIVES />
+        <M-PRETRADE-CHECKS />
+        <M-WALK-THE-BOOK />
+      </GraphAnchors>
+      <VerificationAnchors>
+        <V-M-CHECK-API />
+        <V-M-CHECK-SERVICE />
+        <V-M-EXECUTION-ALTERNATIVES />
+        <V-M-PRETRADE-CHECKS />
+        <V-M-WALK-THE-BOOK />
+      </VerificationAnchors>
+    </DurableScope>
+
+    <ObservedWriteScope>
+      <File>.grace/changes/active/C-032-RESPONSE-SHAPE/spec.xml</File>
+      <File>.grace/changes/active/C-032-RESPONSE-SHAPE/plan.xml</File>
+      <File>.grace/verification/main.xml</File>
+      <File>backend/contract/check.schema.json</File>
+      <File>backend/contract/examples/check-response.json</File>
+      <File>backend/app/api/schemas.py</File>
+      <File>backend/app/service/check_service.py</File>
+      <File>backend/app/execution/alternatives.py</File>
+      <File>backend/app/execution/is_cost.py</File>
+      <File>backend/app/checks/thresholds.py</File>
+      <File>backend/app/tools/record_response_shape.py</File>
+      <File>backend/artifacts/response-shape-c032.json</File>
+      <File>backend/tests/test_contract.py</File>
+      <File>backend/tests/test_api.py</File>
+      <File>backend/tests/test_execution_alternatives.py</File>
+      <File>backend/tests/test_checks.py</File>
+      <File>backend/tests/test_response_shape.py</File>
+      <File>docs/evidence/C-032.md</File>
+      <File>docs/state.md</File>
+      <File>docs/board.md</File>
+      <File>docs/roadmap.md</File>
+    </ObservedWriteScope>
+
+    <ImplementationPlan>
+      <T-001>
+        <Title>
+          Сумма заявки в рублях и машинный статус исполнения с остатком
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            В ответе есть сумма заявки в рублях и признак оценочности: для лимитной она равна
+            `quantity × lotSize × price`, для рыночной помечена оценкой.
+          </Criterion>
+          <Criterion>
+            Статус исполнения принимает значения «полностью», «частично», «в очереди», «не исполнено» и не
+            противоречит `filledLots`, `coverage` и типу заявки; остаток в лотах согласован с количеством заявки.
+          </Criterion>
+          <Criterion>
+            Схема и примеры обновлены, `contractVersion` не меняется без требования согласующего контракта.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_api.py tests/test_contract.py tests/test_response_shape.py</Command>
+          <Command>grace lint --path . --failOnErrors</Command>
+        </Verification>
+      </T-001>
+
+      <T-002>
+        <Title>
+          Объект порогов в ответе из одного источника с проверками
+        </Title>
+        <DependsOn>
+          <Task>T-001</Task>
+        </DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Ответ отдаёт пороги (доля бумаги и сектора, покрытие маржи, проскальзывание, издержки, горизонт
+            события) из того же источника, что и проверки; тест сверяет ответ со значениями `Thresholds`.
+          </Criterion>
+          <Criterion>
+            Переопределение порогов через окружение меняет и проверки, и ответ; литералов в ответе нет.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_checks.py tests/test_api.py tests/test_response_shape.py</Command>
+          <Command>grace lint --path . --failOnErrors</Command>
+        </Verification>
+      </T-002>
+
+      <T-003>
+        <Title>
+          Сравнение с альтернативой на одной базе
+        </Title>
+        <DependsOn>
+          <Task>T-001</Task>
+        </DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Обе стороны сравнения — полные ожидаемые издержки в базисных пунктах суммы заявки; формула записана
+            в доказательстве и воспроизводится вручную из полей ответа.
+          </Criterion>
+          <Criterion>
+            Прежнее поле не переименовано; изменение смысла отражено в доказательстве и сценариях.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q tests/test_execution_alternatives.py tests/test_api.py</Command>
+          <Command>grace lint --path . --failOnErrors</Command>
+        </Verification>
+      </T-003>
+
+      <T-004>
+        <Title>
+          Записанные живые ответы как эталон, доказательство и сценарии
+        </Title>
+        <DependsOn>
+          <Task>T-002</Task>
+          <Task>T-003</Task>
+        </DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Артефакт `backend/artifacts/response-shape-c032.json` содержит живые ответы четырёх классов бумаг и
+            двух типов заявок, снятые в песочнице; в нём есть поля, из которых тесты пересчитывают сумму и статус.
+          </Criterion>
+          <Criterion>
+            Тесты сверяют ответ с числами артефакта и с ручным пересчётом; фикстур с выдуманными числами для этих
+            величин нет.
+          </Criterion>
+          <Criterion>
+            Доказательство содержит живые числа, формулу сравнения, ограничения и отметку о согласовании контракта;
+            состояние, доска и сценарии обновлены.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; pytest -q</Command>
+          <Command>grace lint --path . --failOnErrors</Command>
+          <Command>python3 scripts/check_durable_c001.py</Command>
+        </Verification>
+      </T-004>
+    </ImplementationPlan>
+  </C-032-RESPONSE-SHAPE>
+</GraceChangePlan>

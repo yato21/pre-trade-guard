@@ -203,6 +203,9 @@ def expected_cost_bps(probability: Decimal, price: Decimal, mid: Decimal, k: Dec
 
 # START_CONTRACT: build_alternative
 #   PURPOSE: Пройти сетку, посчитать E[C] для каждой цены и вернуть лучшую альтернативу.
+#   Сравнение с текущей заявкой считается на одной базе: полные ожидаемые издержки альтернативы
+#   (E[C] плюс комиссии) минус полные издержки текущей заявки. Прежняя версия сравнивала
+#   проскальзывание текущей заявки с E[C] альтернативы — разные величины (C-032).
 #   INPUTS: { book: OrderBookView - стакан, candles: Sequence[Candle] - минутные свечи,
 #             side: buy | sell, tick: Decimal - шаг цены, horizon_minutes: int - окно tau,
 #             as_is_slippage_bps: Decimal - проскальзывание исполнения как есть }
@@ -216,7 +219,8 @@ def build_alternative(
     side: Side,
     tick: Decimal,
     horizon_minutes: int,
-    as_is_slippage_bps: Decimal,
+    as_is_total_bps: Decimal,
+    fees_bps: Decimal = ZERO,
 ) -> Alternative | None:
     if not candles or horizon_minutes < 1:
         return None
@@ -247,7 +251,7 @@ def build_alternative(
         price=best_price,
         expected_fill_probability=best_probability,
         expected_cost_bps=best_cost,
-        delta_vs_as_is_bps=as_is_slippage_bps - best_cost,
+        delta_vs_as_is_bps=best_cost + fees_bps - as_is_total_bps,
         horizon_minutes=horizon_minutes,
         grid_size=len(prices),
         estimated=True,
