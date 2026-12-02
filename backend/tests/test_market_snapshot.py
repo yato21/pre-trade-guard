@@ -178,6 +178,26 @@ def test_daily_stats_match_manual_calculation() -> None:
     assert stats.bars == 3
 
 
+def test_parse_instrument_refuses_instrument_without_lot() -> None:
+    """Без размера лота сумма заявки занижается в разы — это отказ, а не догадка «лот 1»."""
+    payload = share_payload()
+    payload.pop("lot")
+
+    with pytest.raises(MarketError, match="Брокер не вернул размер лота"):
+        parse_instrument(payload)
+
+    # Явный ноль — не отсутствие поля: это некорректный лот, и текст ошибки другой.
+    zero = share_payload(lot=0)
+    with pytest.raises(MarketError, match="Некорректный размер лота"):
+        parse_instrument(zero)
+    negative = share_payload(lot=-5)
+    with pytest.raises(MarketError, match="Некорректный размер лота"):
+        parse_instrument(negative)
+
+    # camelCase тоже принимается: старые ответы и фикстуры приходят в нём.
+    assert parse_instrument(share_payload(lot=None, lotSize=10)).lot_size == 10
+
+
 def test_parse_instrument_reads_lot_and_tick() -> None:
     instrument = parse_instrument(share_payload())
 
