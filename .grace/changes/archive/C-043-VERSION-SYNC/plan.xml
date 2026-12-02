@@ -1,4 +1,4 @@
-<GraceChangePlan graceVersion="4.0" status="approved">
+<GraceChangePlan graceVersion="4.0" status="applied">
   <C-043-VERSION-SYNC>
     <IntentSummary>
       Добавить тест сверки версии и закрыть применённый бандл C-042.
