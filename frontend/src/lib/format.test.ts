@@ -13,7 +13,10 @@ import {
   formatCoverageShort,
   formatLots,
   formatPercentValue,
+  formatShortDate,
+  money,
   price,
+  priceWithCurrency,
   rub,
 } from "./format";
 
@@ -65,6 +68,15 @@ describe("format: деньги, проценты и валюта", () => {
     expect(plain(rub("1498.65"))).toBe("1 499 ₽");
     expect(plain(price(87.631))).toBe("87,63");
     expect(plain(price("87.6"))).toBe("87,60");
+  });
+
+  it("деньги из ответа сохраняют копейки без обязательных нулей", () => {
+    expect(plain(money("1498.65"))).toBe("1 498,65 ₽");
+    expect(plain(money(240000))).toBe("240 000 ₽");
+    expect(plain(money(-18000))).toBe("-18 000 ₽");
+    expect(plain(money(0))).toBe("0 ₽");
+    expect(plain(money("64.53"))).toBe("64,53 ₽");
+    expect(plain(priceWithCurrency("87.6"))).toBe("87,60 ₽");
   });
 
   it("базисные пункты — два знака", () => {
@@ -122,6 +134,12 @@ describe("дата, время и знак отклонения", () => {
   it("дата события — «день.месяц.год», а не ISO", () => {
     expect(formatDate("2026-12-08")).toBe("08.12.2026");
     expect(formatDate("2026-01-02")).toBe("02.01.2026");
+  });
+
+  it("короткая дата для строки риска — «день.месяц»", () => {
+    expect(formatShortDate("2026-12-08")).toBe("08.12");
+    expect(formatShortDate(null)).toBe("—");
+    expect(formatShortDate("2026-12")).toBe("2026-12");
   });
 
   it("пустой даты нет — прочерк, неполная остаётся как пришла", () => {

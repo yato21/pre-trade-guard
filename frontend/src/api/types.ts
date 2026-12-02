@@ -55,7 +55,7 @@ export interface AsIsExecution {
   impactExtraBps: number;
   impactExtraRangeBps?: [number, number] | null;
   estimated: boolean;
-  status: "full" | "partial" | "queued" | "none";
+  status: "full" | "partial" | "queued";
   remainingLots: number;
 }
 

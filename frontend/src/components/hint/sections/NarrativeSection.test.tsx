@@ -33,9 +33,9 @@ describe("секция текста карточки", () => {
     expect(screen.getByText(/модель не ответила/)).toBeInTheDocument();
   });
 
-  it("пустое состояние: пока текста нет и загрузки нет — секция не рисуется", () => {
-    const { container } = render(<NarrativeSection narrative={null} loading={false} />);
+  it("пустое состояние: область остаётся и честно говорит, что пояснения нет", () => {
+    render(<NarrativeSection narrative={null} loading={false} />);
 
-    expect(container).toBeEmptyDOMElement();
+    expect(screen.getByRole("region", { name: "Что это значит" })).toHaveTextContent("Пояснение ещё не получено");
   });
 });

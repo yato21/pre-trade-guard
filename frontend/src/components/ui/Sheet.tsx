@@ -124,7 +124,7 @@ export default function Sheet({ open, onClose, label, children }: SheetProps): R
         {panelMode ? (
           <button
             type="button"
-            className="absolute right-3 top-3 flex size-9 items-center justify-center rounded-full text-xl leading-none text-text-2 hover:bg-field"
+            className="absolute right-3 top-3 flex size-11 items-center justify-center rounded-full text-xl leading-none text-text-2 hover:bg-field focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-info"
             onClick={onClose}
             aria-label="Закрыть"
           >
@@ -132,13 +132,16 @@ export default function Sheet({ open, onClose, label, children }: SheetProps): R
           </button>
         ) : (
           <div
-            className="mx-auto mt-2 h-1 w-9 flex-none cursor-grab touch-none rounded-full bg-border"
+            className="mx-auto flex size-11 flex-none cursor-grab touch-none items-center justify-center"
             data-testid="sheet-grip"
+            aria-hidden="true"
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
             onPointerCancel={onPointerUp}
-          />
+          >
+            <span className="h-1 w-9 rounded-full bg-border" />
+          </div>
         )}
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{children}</div>
       </div>

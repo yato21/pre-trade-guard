@@ -18,15 +18,15 @@ const SNAPSHOT_FORMATTER = new Intl.DateTimeFormat("ru-RU", {
   year: "numeric",
   hour: "2-digit",
   minute: "2-digit",
-  second: "2-digit",
 });
 
 const RUB = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
 const MONEY = new Intl.NumberFormat("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const MONEY_COMPACT = new Intl.NumberFormat("ru-RU", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const BPS = new Intl.NumberFormat("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const PERCENT_INT = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
 
-/** Дата и время снимка рынка: «29.11.2026, 14:03:11». */
+/** Дата и время снимка рынка: «29.11.2026, 14:03» — без одинокого переноса секунд. */
 export function formatSnapshot(snapshotAt: string): string {
   const date = new Date(snapshotAt);
   if (Number.isNaN(date.getTime())) {
@@ -100,6 +100,26 @@ export function rub(value: number | string): string {
 export function price(value: number | string): string {
   const parsed = typeof value === "number" ? value : Number(value);
   return Number.isFinite(parsed) ? MONEY.format(parsed) : String(value);
+}
+
+/** Денежная сумма из ответа: до двух знаков без обязательных нулей, с готовой единицей валюты. */
+export function money(value: number | string, unit = "₽"): string {
+  const parsed = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(parsed) ? `${MONEY_COMPACT.format(parsed)} ${unit}` : String(value);
+}
+
+/** Цена из ответа: два знака и единица валюты, без пересчёта значения. */
+export function priceWithCurrency(value: number | string, unit = "₽"): string {
+  return `${price(value)} ${unit}`;
+}
+
+/** Календарная дата без года для компактной строки риска: «08.12». */
+export function formatShortDate(value?: string | null): string {
+  if (!value) {
+    return "—";
+  }
+  const [, month, day] = value.split("-");
+  return month && day ? `${day}.${month}` : value;
 }
 
 /** Базисные пункты: «5,20 б.п.» — два знака, как в их карточке. */
