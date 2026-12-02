@@ -108,10 +108,12 @@ def test_alternative_is_deterministic() -> None:
     candles = make_candles(10, low="299.90", high="300.30")
 
     first = build_alternative(
-        book, candles, side="buy", tick=Decimal("0.01"), horizon_minutes=5, as_is_slippage_bps=Decimal("4.67")
+        book, candles, side="buy", tick=Decimal("0.01"), horizon_minutes=5,
+        as_is_total_bps=Decimal("5.12"), fees_bps=Decimal("0.45"), as_is_filled_lots=Decimal(10),
     )
     second = build_alternative(
-        book, candles, side="buy", tick=Decimal("0.01"), horizon_minutes=5, as_is_slippage_bps=Decimal("4.67")
+        book, candles, side="buy", tick=Decimal("0.01"), horizon_minutes=5,
+        as_is_total_bps=Decimal("5.12"), fees_bps=Decimal("0.45"), as_is_filled_lots=Decimal(10),
     )
 
     assert first == second
@@ -120,16 +122,43 @@ def test_alternative_is_deterministic() -> None:
     assert first.horizon_minutes == 5
     assert first.grid_size == 11
     assert first.expected_fill_probability >= 0
-    assert first.delta_vs_as_is_bps == Decimal("4.67") - first.expected_cost_bps
+    assert first.delta_vs_as_is_bps == first.expected_cost_bps + Decimal("0.45") - Decimal("5.12")
+
+
+def test_unexecuted_order_is_not_compared_with_alternative() -> None:
+    """Нулевое исполнение: сравнения нет, но сама альтернатива остаётся."""
+    book = make_book()
+    candles = make_candles(10, low="299.90", high="300.30")
+
+    executed = build_alternative(
+        book, candles, side="buy", tick=Decimal("0.01"), horizon_minutes=5,
+        as_is_total_bps=Decimal("5.12"), fees_bps=Decimal("0.45"), as_is_filled_lots=Decimal(10),
+    )
+    unexecuted = build_alternative(
+        book, candles, side="buy", tick=Decimal("0.01"), horizon_minutes=5,
+        as_is_total_bps=Decimal("0"), fees_bps=Decimal("0.45"), as_is_filled_lots=Decimal(0),
+    )
+
+    assert executed is not None and executed.delta_vs_as_is_bps is not None
+    assert unexecuted is not None and unexecuted.delta_vs_as_is_bps is None
+    assert unexecuted.price == executed.price
+    assert unexecuted.queue_ahead_lots == executed.queue_ahead_lots
 
 
 def test_closed_market_or_no_candles_returns_none() -> None:
     book = make_book()
 
-    assert build_alternative(book, [], side="buy", tick=Decimal("0.01"), horizon_minutes=5, as_is_slippage_bps=Decimal(1)) is None
     assert (
         build_alternative(
-            book, [], side="sell", tick=Decimal("0.01"), horizon_minutes=5, as_is_slippage_bps=Decimal(1)
+            book, [], side="buy", tick=Decimal("0.01"), horizon_minutes=5,
+            as_is_total_bps=Decimal(1), as_is_filled_lots=Decimal(10),
+        )
+        is None
+    )
+    assert (
+        build_alternative(
+            book, [], side="sell", tick=Decimal("0.01"), horizon_minutes=5,
+            as_is_total_bps=Decimal(1), as_is_filled_lots=Decimal(10),
         )
         is None
     )
@@ -242,7 +271,8 @@ def test_build_alternative_carries_depth_facts_of_its_price() -> None:
         side="buy",
         tick=Decimal("0.05"),
         horizon_minutes=5,
-        as_is_slippage_bps=Decimal("3"),
+        as_is_total_bps=Decimal("3"),
+        as_is_filled_lots=Decimal(10),
     )
 
     assert alternative is not None

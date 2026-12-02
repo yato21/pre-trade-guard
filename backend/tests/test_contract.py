@@ -116,9 +116,14 @@ def test_response_example_parses_into_model() -> None:
         Decimal(str(is_.total_bps)) / Decimal(10000) * notional, abs=tolerance
     )
 
+    # C-032: сравнение на одной базе — полные ожидаемые издержки альтернативы (E[C] плюс комиссии)
+    # минус полные издержки текущей заявки.
     assert response.alternative.delta_vs_as_is_bps == pytest.approx(
-        response.execution.as_is.slippage_bps - response.alternative.expected_cost_bps, abs=0.01
-    ), "выгода альтернативы считается от проскальзывания как есть"
+        response.alternative.expected_cost_bps
+        + response.execution.is_.fees_bps
+        - response.execution.is_.total_bps,
+        abs=0.01,
+    ), "выгода альтернативы считается от полных издержек, а не от проскальзывания"
 
 
 def test_numeric_price_is_rejected() -> None:

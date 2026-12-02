@@ -39,10 +39,7 @@ export const DIRECTION_LABELS: Record<Direction, string> = {
   sell: "Продажа",
 };
 
-export const ORDER_TYPE_LABELS = Object.fromEntries(
-  ORDER_TYPE_OPTIONS.map((option) => [option.value, option.label]),
-) as Record<OrderType, string>;
-
+/** Статусы заявки из ответа брокера: словарь нужен экрану заявки, а не карточке. */
 export const ORDER_STATUS_LABELS: Record<string, string> = {
   EXECUTION_REPORT_STATUS_NEW: "принята",
   EXECUTION_REPORT_STATUS_FILL: "исполнена",
@@ -151,38 +148,104 @@ export function NARRATIVE_DEGRADED_NOTE(reason?: string | null): string {
   return `Текст собран кодом: ${reason}.`;
 }
 
-/**
- * Постоянные оговорки движка: они верны для каждой заявки и не являются предупреждением.
- *
- * «Вероятность — верхняя граница» следует из того, что очередь не моделируется (ADR-0015),
- * «категория риска не определена» — оценка по наибольшей ставке. Показывать их в списке
- * предупреждений рядом с реальными — шум, поэтому они уходят в сноску под карточкой.
- */
-const STANDING_CAVEATS = ["Вероятность исполнения — верхняя граница", "Категория риска клиента не определена"];
-
-export function splitWarnings(warnings: string[]): { warnings: string[]; caveats: string[] } {
-  const rest: string[] = [];
-  const caveats: string[] = [];
-  for (const warning of warnings) {
-    if (STANDING_CAVEATS.some((marker) => warning.startsWith(marker))) {
-      caveats.push(warning);
-    } else {
-      rest.push(warning);
-    }
-  }
-  return { warnings: rest, caveats };
-}
-
 export const CARD_SECTIONS = {
-  execution: "Исполнение",
-  is: "Разложение IS",
-  flags: "Проверки",
-  alternative: "Альтернатива",
+  costs: "Полные издержки",
+  execution: "Исполнение сейчас",
+  risks: "Риски после сделки",
+  alternative: "Другой вариант · лимит",
   narrative: "Что это значит",
-  dividends: "Дивиденды",
   investigation: "Что могло повлиять",
-  warnings: "Предупреждения",
 } as const;
+
+export const STATUS_LABELS = {
+  ok: "норма",
+  info: "внимание",
+  warning: "предупреждение",
+  critical: "критично",
+} as const;
+
+/** Подписи карточки, которые не зависят от ответа проверки. */
+export const HINT_TEXT = {
+  estimated: "оценка",
+  noData: "нет данных",
+  notChecked: "не проверено",
+  notCalculated: "не рассчитана",
+  margin: "Маржа",
+  marginSafe: "с запасом",
+  marginNear: "близко к порогу",
+  marginUnset: "порог не задан",
+  marginCall: "требование о внесении",
+  marginDistanceMissing: "расстояние до требования не получено",
+  marginThresholdMissing: "минимальную маржу брокер не задал",
+  marginNoRate: "нет риск-ставки по бумаге",
+  marginNoStarting: "начальная маржа счёта нулевая",
+  marginFromBroker: "по данным брокера",
+  eligibility: "Право на сделку",
+  eligibilityRestricted: "ограничено",
+  eligibilityPartial: "часть статусов не получена",
+  sectorShare: "Доля сектора",
+  dividends: "Дивиденды",
+  dividendPerShare: "Дивиденд на акцию",
+  dividendNotCalculated: "не рассчитан",
+  checksMissing: "Проверки рисков",
+  checksMissingValue: "не получено",
+  costNoData: "нет оценки",
+  costsHigh: "высокие",
+  orderValue: "Стоимость заявки",
+  executionFull: "полностью",
+  executionPartial: "частично",
+  executionQueued: "в очередь",
+  executionUnknown: "не получено",
+  executionNoEstimate: "нет оценки",
+  executionQueuedNote: "Заявка останется в очереди",
+  executionUnknownNote: "Судьба заявки не пришла в ответе: показываем только пришедшие числа",
+  executionEstimatedRemainder: "Остаток за видимым стаканом — оценка",
+  executionUnknownRemainder: "Остаток за видимым стаканом не оценён",
+  averagePrice: "Средняя цена",
+  worstPrice: "Крайняя цена",
+  limitPrice: "Лимит",
+  remainderCost: "Издержки остатка",
+  estimateRange: "Диапазон оценки",
+  alternativePrice: "Цена",
+  alternativeQueue: "Впереди в очереди",
+  alternativeEmpty: "Альтернативная цена не рассчитана",
+  alternativeDepth: "видна не вся глубина",
+  alternativeApply: "Применить",
+  spread: "Спред",
+  priceMove: "Движение цены",
+  event: "Событие по бумаге",
+  today: "сегодня",
+  narrativeWaiting: "Текст готовится...",
+  narrativeMissing: "Пояснение ещё не получено.",
+  investigationWaiting: "Расследование идёт...",
+  investigationPending: "Проверка причин ещё не завершена.",
+  investigationFailed: "Расследование не завершено.",
+  investigationEmpty: "Причина не установлена: проверка не дала объяснения.",
+  evidence: "Проверено",
+} as const;
+
+/** Человеческие названия источников: сырые имена инструментов не попадают в текст карточки. */
+export const TOOL_LABELS: Record<string, string> = {
+  invest_get_candles: "свечи",
+  invest_get_orderbook: "стакан",
+  invest_get_last_trades: "последние сделки",
+  invest_get_trading_statuses: "торговый статус",
+  invest_get_trading_schedule: "расписание торгов",
+  invest_get_tech_analysis: "технический анализ",
+  invest_get_share_dividends: "дивиденды",
+  invest_get_bond_events: "события облигации",
+  invest_get_bond_accrued: "накопленный купон",
+  invest_get_risk_rates: "ставки риска",
+  invest_get_news: "новости",
+  invest_get_brand: "бренд",
+  invest_get_asset_fundamentals: "фундаментальные показатели",
+  invest_get_insider_deals: "сделки инсайдеров",
+  invest_find_instrument: "поиск бумаги",
+  invest_list_bonds: "список облигаций",
+  invest_get_portfolio: "портфель",
+  invest_get_orders: "заявки счёта",
+  invest_get_broker_account_margin: "маржа счёта",
+};
 
 /** Отказ и сбой проверки: заголовки карточки и подпись единственного действия. */
 export const CHECK_BLOCKED_TITLE = "Проверка не выполнена";

@@ -1,18 +1,15 @@
-import { type ReactElement, useId } from "react";
+import { type ReactElement, useId, useMemo } from "react";
 
-import { type CheckResponse, type Flag, type InvestigationResponse, type NarrativeResponse } from "@/api/types";
-import { FLAG_ORDER } from "@/domain/check";
-import { currencyUnit } from "@/lib/format";
+import { type CheckResponse, type InvestigationResponse, type NarrativeResponse } from "@/api/types";
 import "./HintCard.css";
+import { buildHintView } from "./hint-view";
 import AlternativeSection from "./sections/AlternativeSection";
-import DividendsSection from "./sections/DividendsSection";
+import CostSection from "./sections/CostSection";
 import ExecutionSection from "./sections/ExecutionSection";
-import FlagsSection from "./sections/FlagsSection";
 import Header from "./sections/Header";
 import InvestigationSection from "./sections/InvestigationSection";
-import IsSection from "./sections/IsSection";
 import NarrativeSection from "./sections/NarrativeSection";
-import WarningsSection from "./sections/WarningsSection";
+import RisksSection from "./sections/RisksSection";
 
 /** Отказ проверки: причина, текст и единственное действие. */
 export interface HintBlockedView {
@@ -47,13 +44,12 @@ export default function HintCard({
   journalError = null,
 }: HintCardProps): ReactElement | null {
   const titleId = useId();
+  const view = useMemo(() => check ? buildHintView(check) : null, [check]);
 
   if (blocked !== null) {
     return (
       <section className="check-card" aria-labelledby={titleId}>
-        <h2 className="check-card__title" id={titleId}>
-          {blocked.title}
-        </h2>
+        <h2 className="check-card__title" id={titleId}>{blocked.title}</h2>
         <p className="check-card__blocked-text">{blocked.message}</p>
         <button type="button" className="check-card__blocked-action" onClick={blocked.onRetry}>
           {blocked.actionLabel}
@@ -62,37 +58,28 @@ export default function HintCard({
     );
   }
 
-  if (check === null) {
-    return null;
-  }
-
-  const priceUnit = currencyUnit(check.instrument.priceCurrency);
-  const estimated = check.execution.asIs.estimated || Boolean(check.alternative?.estimated);
-  const orderedFlags = FLAG_ORDER.map((id) => check.flags.find((flag) => flag.id === id)).filter(
-    (flag): flag is Flag => flag !== undefined,
-  );
+  if (!view || check === null) return null;
 
   return (
     <section className="check-card" aria-labelledby={titleId}>
-      <Header check={check} titleId={titleId} estimated={estimated} />
-      <ExecutionSection execution={check.execution.asIs} priceUnit={priceUnit} />
-      <IsSection execution={check.execution.is} priceUnit={priceUnit} />
-      <FlagsSection flags={orderedFlags} />
+      <Header header={view.header} titleId={titleId} />
+      <CostSection costs={view.costs} />
+      <ExecutionSection execution={view.execution} />
+      <RisksSection risks={view.risks} />
       <AlternativeSection
-        alternative={check.alternative}
-        priceUnit={priceUnit}
+        alternative={view.alternative}
         applying={applying}
         onApply={onApplyAlternative}
       />
-      <NarrativeSection narrative={narrative} loading={narrativeLoading} />
-      <DividendsSection dividends={check.dividends} />
-      <InvestigationSection
-        anomalies={check.anomalies}
-        investigation={investigation}
-        loading={investigationLoading}
-      />
-      {journalError ? <p className="check-card__note">{journalError}</p> : null}
-      <WarningsSection warnings={check.warnings} />
+      <div className="check-card__explanations">
+        <NarrativeSection narrative={narrative} loading={narrativeLoading} />
+        <InvestigationSection
+          anomalies={check.anomalies}
+          investigation={investigation}
+          loading={investigationLoading}
+        />
+      </div>
+      {journalError ? <p className="check-card__journal">{journalError}</p> : null}
     </section>
   );
 }

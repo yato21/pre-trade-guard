@@ -57,18 +57,24 @@
   --color-link-hover: #126df7;
 
   --color-positive: #00b92d;
+  --color-positive-pale: #00b92d29;
+  --color-positive-ink: #067a1f;
 
   --color-negative: #f52222;
   --color-negative-pale: #f5222224;
+  --color-negative-ink: #b3261e;
 
   --color-warning: #faa805;
   --color-warning-pale: #ffdd2d3d;
+  --color-warning-ink: #7a5200;
 
   --color-info: #428bf9;
   --color-info-pale: #428bf929;
+  --color-info-ink: #1b57c9;
+  --color-focus: #00102470;
 
   --color-text: #000000cc;
-  --color-text-2: #0000008a;
+  --color-text-2: #00000099;
   --color-text-3: #00000066;
 
   --color-field: rgba(36, 74, 127, 0.06);
@@ -111,6 +117,13 @@
   --text-label--line-height: 16px;
   --text-title: 17px;
   --text-title--line-height: 24px;
+  --text-card-title: 22px;
+  --text-card-title--line-height: 26px;
+  --tracking-heading: -0.02em;
+  --font-weight-medium: 500;
+  --font-weight-bold: 700;
+  --border-thin: 1px;
+  --border-focus: 2px;
   --text-price: 36px;
   --text-price--line-height: 40px;
   /* цена на телефоне: у них она мельче (их же брейкпоинт 600) */

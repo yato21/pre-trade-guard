@@ -37,7 +37,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Awaitable, Callable, ClassVar, Mapping, Sequence
 
 from app.account.snapshot import (
@@ -50,6 +50,7 @@ from app.account.snapshot import (
     parse_profile,
 )
 from app.api.schemas import (
+    ThresholdsView,
     Alternative as AlternativeModel,
     AnomalyRecord,
     DividendFacts,
@@ -476,7 +477,9 @@ def to_response(
         side=side,
         tick=tick,
         horizon_minutes=request.horizon_minutes,
-        as_is_slippage_bps=walk.slippage_bps,
+        as_is_total_bps=breakdown.total_bps,
+        fees_bps=breakdown.fees_bps,
+        as_is_filled_lots=walk.filled_lots,
     )
 
     all_warnings = list(warnings)
@@ -597,6 +600,12 @@ def to_response(
             estimated=False,
         ),
         execution=Execution(
+            # Сумма заявки — номинал по её цене, а не «номинал плюс IS»: задержка и влияние уже
+            # сидят в средней цене исполнения, а стоимость неисполненной части — не списание.
+            # Для лимита цена фиксирована, для рыночной суммы нет — берём среднюю цену и помечаем
+            # оценкой. Так же считает производную для текста модели (derived.orderValueRub).
+            orderValueRub=format_money(_order_value_rub(walk, request, market.instrument.lot_size)),
+            orderValueEstimated=request.price is None,
             asIs=AsIsExecution(
                 vwap=format_money(walk.vwap),
                 slippageBps=format_bps(walk.slippage_bps),
@@ -608,6 +617,11 @@ def to_response(
                 if walk.impact_extra_range_bps
                 else None,
                 estimated=walk.estimated,
+                status=_fill_status(
+                    request.order_type,
+                    max(int(request.quantity) - int(walk.filled_lots), 0),
+                ),
+                remainingLots=max(int(request.quantity) - int(walk.filled_lots), 0),
             ),
             is_=IsExecution(
                 totalBps=format_bps(breakdown.total_bps),
@@ -620,6 +634,19 @@ def to_response(
             ),
         ),
         alternative=_alternative_model(alternative),
+        thresholds=ThresholdsView(
+            shareWarning=float(thresholds.share_warning),
+            shareInfo=float(thresholds.share_info),
+            sectorWarning=float(thresholds.sector_warning),
+            sectorInfo=float(thresholds.sector_info),
+            marginWarning=float(thresholds.margin_warning),
+            marginInfo=float(thresholds.margin_info),
+            slippageInfo=float(thresholds.slippage_info),
+            slippageWarning=float(thresholds.slippage_warning),
+            costsInfo=float(thresholds.costs_info),
+            costsWarning=float(thresholds.costs_warning),
+            eventHorizonDays=int(thresholds.event_horizon_days),
+        ),
         flags=[
             FlagModel(
                 id=flag.id,
@@ -714,6 +741,44 @@ def _distance_share(metrics: "MarginMetrics") -> Decimal | None:
     return distance / metrics.liquid_portfolio
 
 
+# START_CONTRACT: _order_value_rub
+#   PURPOSE: Сумма, которая спишется по заявке: исполненная часть по средней цене плюс издержки сделки.
+#   INPUTS: { walk: WalkResult - проход по стакану, breakdown: IsBreakdown - разложение издержек,
+#             lot_size: Decimal - размер лота }
+#   OUTPUTS: { Decimal - сумма в рублях }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: _order_value_rub
+def _order_value_rub(walk: WalkResult, request: CheckRequest, lot_size: Decimal) -> Decimal:
+    """Номинал заявки: количество × лот × цена. Для лимита цена фиксирована, для рынка — средняя.
+
+    Цена берётся в той же записи, в какой её видит клиент (четыре знака — `format_money`): иначе
+    сумма заявки не сходится с ценой в ответе на длинных заявках, и живой эталон это ловит.
+    """
+    price = Decimal(str(request.price)) if request.price is not None else walk.vwap
+    shown_price = price.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+    return order_notional(Decimal(int(request.quantity)), lot_size, shown_price)
+
+
+# START_CONTRACT: _fill_status
+#   PURPOSE: Машинная судьба заявки: исполнена полностью, частично или остаток в очереди.
+#   INPUTS: { order_type: str - тип заявки, remaining_lots: int - неисполненный остаток в лотах }
+#   OUTPUTS: { str - full | partial | queued }
+#   SIDE_EFFECTS: [none]
+# END_CONTRACT: _fill_status
+def _fill_status(order_type: str, remaining_lots: int) -> str:
+    """Судьба заявки: полное исполнение, остаток в очереди или частичное исполнение.
+
+    Значения «не исполнена» нет: рыночная заявка, не нашедшая объёма, завершается ошибкой
+    расчёта ещё в проходе по стакану (`ExecutionError`), а лимит с остатком встаёт в очередь.
+    Мёртвое значение снято из контракта вместе с моделью и типами (T-001 бандла C-034).
+    """
+    if remaining_lots <= 0:
+        return "full"
+    if order_type == "limit":
+        return "queued"
+    return "partial"
+
+
 # START_CONTRACT: MarginAssessment
 #   PURPOSE: Свести маржинальные величины заявки: ГО, оценку покрытия, уровень брокера и расстояние до требования.
 #   INPUTS: { required_margin, coverage, reason, level_after, distance_to_call_rub,
@@ -795,7 +860,11 @@ def _alternative_model(alternative: Alternative | None) -> AlternativeModel | No
         price=format_money(alternative.price),
         expectedFillProbability=float(round(alternative.expected_fill_probability, 4)),
         expectedCostBps=format_bps(alternative.expected_cost_bps),
-        deltaVsAsIsBps=format_bps(alternative.delta_vs_as_is_bps),
+        deltaVsAsIsBps=(
+            format_bps(alternative.delta_vs_as_is_bps)
+            if alternative.delta_vs_as_is_bps is not None
+            else None
+        ),
         horizonMinutes=alternative.horizon_minutes,
         gridSize=alternative.grid_size,
         estimated=alternative.estimated,

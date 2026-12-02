@@ -71,7 +71,7 @@ class Alternative:
     price: Decimal
     expected_fill_probability: Decimal
     expected_cost_bps: Decimal
-    delta_vs_as_is_bps: Decimal
+    delta_vs_as_is_bps: Decimal | None
     horizon_minutes: int
     grid_size: int
     estimated: bool
@@ -203,9 +203,13 @@ def expected_cost_bps(probability: Decimal, price: Decimal, mid: Decimal, k: Dec
 
 # START_CONTRACT: build_alternative
 #   PURPOSE: Пройти сетку, посчитать E[C] для каждой цены и вернуть лучшую альтернативу.
+#   Сравнение с текущей заявкой считается на одной базе: полные ожидаемые издержки альтернативы
+#   (E[C] плюс комиссии) минус полные издержки текущей заявки. Прежняя версия сравнивала
+#   проскальзывание текущей заявки с E[C] альтернативы — разные величины (C-032).
 #   INPUTS: { book: OrderBookView - стакан, candles: Sequence[Candle] - минутные свечи,
 #             side: buy | sell, tick: Decimal - шаг цены, horizon_minutes: int - окно tau,
-#             as_is_slippage_bps: Decimal - проскальзывание исполнения как есть }
+#             as_is_total_bps: Decimal - полные издержки текущей заявки, fees_bps: Decimal - её комиссии,
+#             as_is_filled_lots: Decimal - сколько лотов исполнено сейчас: при нуле дельта не считается }
 #   OUTPUTS: { Alternative | None - лучшая альтернатива или None, если свечей нет }
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: build_alternative
@@ -216,7 +220,9 @@ def build_alternative(
     side: Side,
     tick: Decimal,
     horizon_minutes: int,
-    as_is_slippage_bps: Decimal,
+    as_is_total_bps: Decimal,
+    fees_bps: Decimal = ZERO,
+    as_is_filled_lots: Decimal,
 ) -> Alternative | None:
     if not candles or horizon_minutes < 1:
         return None
@@ -247,7 +253,11 @@ def build_alternative(
         price=best_price,
         expected_fill_probability=best_probability,
         expected_cost_bps=best_cost,
-        delta_vs_as_is_bps=as_is_slippage_bps - best_cost,
+        # Неисполненную заявку с альтернативой не сравниваем: «дешевле» для сделки,
+        # которой не было, — ложное сообщение (T-001 бандла C-034).
+        delta_vs_as_is_bps=(
+            best_cost + fees_bps - as_is_total_bps if as_is_filled_lots > ZERO else None
+        ),
         horizon_minutes=horizon_minutes,
         grid_size=len(prices),
         estimated=True,

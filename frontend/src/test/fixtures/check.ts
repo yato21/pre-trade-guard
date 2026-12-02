@@ -1,4 +1,4 @@
-import { type CheckResponse } from "@/api/types";
+import { type CheckResponse, type Flag } from "@/api/types";
 
 export const checkFixture: CheckResponse = {
   contractVersion: 1,
@@ -31,6 +31,8 @@ export const checkFixture: CheckResponse = {
     estimated: false,
   },
   execution: {
+    orderValueRub: "44000.00",
+    orderValueEstimated: false,
     asIs: {
       vwap: "87.9",
       slippageBps: 31.39,
@@ -40,6 +42,8 @@ export const checkFixture: CheckResponse = {
       impactExtraBps: 0,
       impactExtraRangeBps: null,
       estimated: false,
+      status: "full",
+      remainingLots: 0,
     },
     is: {
       totalBps: 34.2,
@@ -55,13 +59,26 @@ export const checkFixture: CheckResponse = {
     price: "87.6",
     expectedFillProbability: 0.62,
     expectedCostBps: 12.4,
-    deltaVsAsIsBps: 18.99,
+    deltaVsAsIsBps: -18.98,
     horizonMinutes: 5,
     gridSize: 25,
     estimated: true,
     queueAheadLots: 40,
     volumeToPriceLots: 180,
     depthTruncated: false,
+  },
+  thresholds: {
+    shareWarning: 25,
+    shareInfo: 15,
+    sectorWarning: 50,
+    sectorInfo: 30,
+    marginWarning: 1.5,
+    marginInfo: 2,
+    slippageInfo: 3,
+    slippageWarning: 10,
+    costsInfo: 10,
+    costsWarning: 30,
+    eventHorizonDays: 5,
   },
   flags: [
     {
@@ -243,4 +260,103 @@ export const checkWithDividend: CheckResponse = {
       estimated: false,
     },
   },
+};
+
+export function makeFlag(id: Flag["id"], severity: Flag["severity"], values: Flag["values"], estimated = false): Flag {
+  return { id, severity, values, message: null, sources: [], estimated };
+}
+
+export const hintScenarioBase: CheckResponse = {
+  contractVersion: 1,
+  requestId: "hint-normal",
+  latencyMs: 412,
+  snapshotAt: "2026-11-17T09:30:00Z",
+  instrument: {
+    ticker: "SBER",
+    classCode: "TQBR",
+    instrumentUid: "uid-1",
+    lotSize: 10,
+    tickSize: "0.01",
+    priceCurrency: "rub",
+  },
+  order: { direction: "buy", quantity: 100, orderType: "limit", price: "300.20" },
+  book: {
+    bestBid: "300.05",
+    bestAsk: "300.15",
+    mid: "300.1",
+    spreadBps: 3.33,
+    bidLevels: 2,
+    askLevels: 2,
+    limitUp: null,
+    limitDown: null,
+    estimated: false,
+  },
+  execution: {
+    orderValueRub: "300200.00",
+    orderValueEstimated: false,
+    asIs: {
+      vwap: "300.175",
+      slippageBps: 2.5,
+      worstPrice: "300.2",
+      filledLots: 100,
+      coverage: 1,
+      impactExtraBps: 0,
+      impactExtraRangeBps: null,
+      estimated: false,
+      status: "full",
+      remainingLots: 0,
+    },
+    is: {
+      totalBps: 2.51,
+      delayBps: 1.67,
+      impactBps: 0.83,
+      opportunityBps: 0,
+      feesBps: 0.01,
+      timingBps: 0,
+      totalRub: "75.45",
+    },
+  },
+  alternative: {
+    price: "300.05",
+    expectedFillProbability: 0.55,
+    expectedCostBps: -0.89,
+    deltaVsAsIsBps: 3.39,
+    horizonMinutes: 5,
+    gridSize: 11,
+    estimated: true,
+    queueAheadLots: 40,
+    volumeToPriceLots: 0,
+    depthTruncated: false,
+  },
+  thresholds: {
+    shareWarning: 25,
+    shareInfo: 15,
+    sectorWarning: 50,
+    sectorInfo: 30,
+    marginWarning: 1.5,
+    marginInfo: 2,
+    slippageInfo: 3,
+    slippageWarning: 10,
+    costsInfo: 10,
+    costsWarning: 30,
+    eventHorizonDays: 5,
+  },
+  flags: [
+    makeFlag("slippage", "ok", { slippageBps: 2.4991669443518827 }),
+    makeFlag("concentration", "ok", { shareAfter: 8.4, sectorAfter: 12.6 }, true),
+    makeFlag("margin", "ok", {
+      sufficiency: 3.2,
+      marginRub: 60020,
+      levelAfter: 5,
+      levelEstimated: 1,
+      distanceToCallRub: 240000,
+      distanceToCallShare: 0.8,
+    }),
+    makeFlag("costs", "ok", { totalBps: 2.514161946017994, feesBps: 0.014995001666111295, slippageBps: 2.4991669443518827 }),
+    makeFlag("eligibility", "ok", { statusNormal: 1, orderTypeAvailable: 1, apiTradingAvailable: 1 }),
+  ],
+  sources: [],
+  warnings: [],
+  anomalies: [],
+  dividends: { checked: true, nearest: null },
 };

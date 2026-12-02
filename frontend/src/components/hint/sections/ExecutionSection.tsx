@@ -1,41 +1,42 @@
 import { type ReactElement } from "react";
 
-import { type AsIsExecution } from "@/api/types";
-import { formatCoverage, formatNumber } from "@/lib/format";
-import { CARD_SECTIONS } from "@/lib/labels";
-import MetricRow from "./MetricRow";
+import { CARD_SECTIONS, HINT_TEXT } from "@/lib/labels";
+import { type HintView } from "../hint-view";
 import Section from "./Section";
 
 interface ExecutionSectionProps {
-  execution: AsIsExecution;
-  priceUnit: string;
+  execution: HintView["execution"];
 }
 
-export default function ExecutionSection({ execution, priceUnit }: ExecutionSectionProps): ReactElement {
-  const noFill = execution.filledLots <= 0;
-  const partial = !noFill && execution.coverage < 1;
-
+export default function ExecutionSection({ execution }: ExecutionSectionProps): ReactElement {
   return (
-    <Section title={CARD_SECTIONS.execution}>
-      {noFill ? (
-        <p className="check-card__execution-note" role="status">
-          Сейчас не исполнится: в стакане нет уровней в пределах лимита. Заявка может остаться в очереди.
-        </p>
+    <Section
+      title={CARD_SECTIONS.execution}
+      status={execution.status}
+      meta={execution.estimated ? HINT_TEXT.estimated : undefined}
+    >
+      <strong className="check-card__execution-lots num">{execution.lots}</strong>
+      {execution.note ? <p className="check-card__execution-note">{execution.note}</p> : null}
+      {execution.prices.length > 0 ? (
+        <div className="check-card__metric-pair">
+          {execution.prices.map((metric) => (
+            <div key={metric.label}>
+              <div className="check-card__metric-label">{metric.label}</div>
+              <div className="check-card__metric-value num">{metric.value}</div>
+            </div>
+          ))}
+        </div>
       ) : null}
-      {partial ? (
-        <p className="check-card__execution-note" role="status">
-          Исполнение частичное: остаток заявки не входит в покрытие стакана.
-        </p>
+      {execution.remainder.length > 0 ? (
+        <div className="check-card__metric-pair">
+          {execution.remainder.map((metric) => (
+            <div key={metric.label}>
+              <div className="check-card__metric-label">{metric.label}</div>
+              <div className="check-card__metric-value num">{metric.value}</div>
+            </div>
+          ))}
+        </div>
       ) : null}
-      <dl className="check-card__list">
-        {!noFill ? <MetricRow label="VWAP" value={execution.vwap} unit={priceUnit} /> : null}
-        {!noFill ? (
-          <MetricRow label="Проскальзывание" value={formatNumber(execution.slippageBps)} unit="б.п." />
-        ) : null}
-        {!noFill ? <MetricRow label="Худшая цена" value={execution.worstPrice} unit={priceUnit} /> : null}
-        <MetricRow label="Покрытие стакана" value={formatCoverage(execution.coverage)} />
-        <MetricRow label="Заполнено, лотов" value={formatNumber(execution.filledLots)} />
-      </dl>
     </Section>
   );
 }

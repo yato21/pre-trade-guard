@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { type CheckRequest, type CheckResponse } from "@/api/types";
 import { type CheckApi } from "@/hooks/useCheckFlow";
 import { type LiveHintApi } from "@/hooks/useLiveHint";
+import { priceWithCurrency } from "@/lib/format";
 
 // Каталог — часть контура C-024: экран выбирает бумагу сам, поэтому клиент
 // каталога мокается на уровне модуля, а не подставляется пропом.
@@ -337,7 +338,7 @@ describe("экран заявки: смена бумаги", () => {
     await waitFor(() => expect(postCheck).toHaveBeenCalled(), { timeout: 3000 });
     await userEvent.click(screen.getByRole("button", { name: "Проверка" }));
     const sheet = await screen.findByRole("dialog", { name: "Последствия заявки" });
-    expect(await within(sheet).findByText(sber.execution.asIs.vwap, {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(await within(sheet).findByText(priceWithCurrency(sber.execution.asIs.vwap, "₽"), {}, { timeout: 3000 })).toBeInTheDocument();
     expect(await within(sheet).findByText("Текст про SBER.")).toBeInTheDocument();
 
     // 2. Переключаем бумагу: ответ GAZP ещё в полёте, и старый ответ не должен дожить.
@@ -366,7 +367,7 @@ describe("экран заявки: смена бумаги", () => {
       resolveGazp?.(gazp);
     });
 
-    expect(await within(sheet).findByText(gazp.execution.asIs.vwap, {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(await within(sheet).findByText(priceWithCurrency(gazp.execution.asIs.vwap, "₽"), {}, { timeout: 3000 })).toBeInTheDocument();
     expect(await within(sheet).findByText("Текст про GAZP.")).toBeInTheDocument();
     expect(within(sheet).queryByText("Текст про SBER.")).toBeNull();
     expect(screen.getByRole("button", { name: "Бумага: Газпром" })).toBeInTheDocument();

@@ -1,55 +1,47 @@
 import { type ReactElement } from "react";
 
-import { type Alternative } from "@/api/types";
-import { formatLots, formatNumber } from "@/lib/format";
-import { CARD_SECTIONS } from "@/lib/labels";
+import { CARD_SECTIONS, HINT_TEXT } from "@/lib/labels";
 import Button from "@/components/ui/Button";
-import MetricRow from "./MetricRow";
+import { type HintView } from "../hint-view";
 import Section from "./Section";
 
 interface AlternativeSectionProps {
-  alternative: Alternative | null | undefined;
-  priceUnit: string;
+  alternative: HintView["alternative"];
   applying: boolean;
   onApply?: (price: string) => void;
 }
 
-export default function AlternativeSection({
-  alternative,
-  priceUnit,
-  applying,
-  onApply,
-}: AlternativeSectionProps): ReactElement {
+export default function AlternativeSection({ alternative, applying, onApply }: AlternativeSectionProps): ReactElement {
+  const details = alternative?.details.join(" · ") ?? "";
   return (
-    <Section title={CARD_SECTIONS.alternative}>
+    <Section
+      title={CARD_SECTIONS.alternative}
+      meta={alternative ? (
+        <>
+          <span className="num">{alternative.horizon}</span>
+          {alternative.estimated ? <span>{HINT_TEXT.estimated}</span> : null}
+        </>
+      ) : undefined}
+    >
       {alternative ? (
         <div className="check-card__alternative">
-          <dl className="check-card__list">
-            <MetricRow label="Цена" value={alternative.price} unit={priceUnit} />
-            <MetricRow label="Ожидаемая стоимость" value={formatNumber(alternative.expectedCostBps)} unit="б.п." />
-            <MetricRow
-              label="Разница с текущим исполнением"
-              value={formatNumber(alternative.deltaVsAsIsBps)}
-              unit="б.п."
-            />
-            <MetricRow
-              label="Перед тобой в очереди"
-              value={formatLots(alternative.queueAheadLots)}
-            />
-            <MetricRow label="До цены рынку пройти" value={formatLots(alternative.volumeToPriceLots)} />
-          </dl>
-          <p className="check-card__note">
-            Объёмы — из стакана на момент проверки: это снимок, а не обещание исполнения.
-            {alternative.depthTruncated
-              ? " Видны не все уровни: объём на пути может быть больше."
-              : ""}
-          </p>
-          <Button small disabled={applying} onClick={() => onApply?.(alternative.price)}>
-            Применить
+          <div className="check-card__metric-pair check-card__alternative-grid">
+            <div>
+              <div className="check-card__metric-label">{HINT_TEXT.alternativePrice}</div>
+              <div className="check-card__alternative-price num">{alternative.price}</div>
+            </div>
+            <div>
+              <div className="check-card__metric-label">{HINT_TEXT.alternativeQueue}</div>
+              <div className="check-card__alternative-price num">{alternative.queue}</div>
+            </div>
+          </div>
+          {details ? <p className="check-card__alternative-details num">{details}</p> : null}
+          <Button disabled={applying} onClick={() => onApply?.(alternative.rawPrice)}>
+            {HINT_TEXT.alternativeApply}
           </Button>
         </div>
       ) : (
-        <p className="check-card__empty">Альтернатива не построена</p>
+        <p className="check-card__empty">{HINT_TEXT.alternativeEmpty}</p>
       )}
     </Section>
   );

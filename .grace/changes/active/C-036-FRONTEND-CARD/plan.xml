@@ -1,0 +1,175 @@
+<GraceChangePlan graceVersion="4.0" status="approved">
+  <C-036-FRONTEND-CARD>
+    <IntentSummary>
+      Принять редизайн карточки во фронтенде, закрыть края из ревью тестами, убрать мёртвый код и
+      раздвоение фикстур, обновить состояние и доказательство.
+    </IntentSummary>
+    <BaselineAssertions>
+      <MustExist>
+        <Value>frontend/src/components/hint/HintCard.tsx</Value>
+        <Value>frontend/src/components/hint/hint-view.ts</Value>
+        <Value>frontend/src/test/fixtures/check.ts</Value>
+      </MustExist>
+      <MustPassCommand>
+        <Command budgetSeconds="600">cd frontend &amp;&amp; npx vitest run src/components/ui</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="300">python3 scripts/check_frontend_structure.py</Command>
+      </MustPassCommand>
+    </BaselineAssertions>
+    <TargetAssertions>
+      <MustVerify>
+        <Module>M-HINT-SHEET</Module>
+        <Module>M-UI-KIT</Module>
+        <Module>M-FE-FORMAT</Module>
+      </MustVerify>
+      <MustExist>
+        <Value>docs/evidence/C-036.md</Value>
+      </MustExist>
+      <MustPassCommand>
+        <Command budgetSeconds="300">bash -c 'cd frontend &amp;&amp; out=$(npx tsc -p tsconfig.json 2&gt;&amp;1); errors=$(printf "%s" "$out" | grep -c "error TS"); test "$errors" = "1" &amp;&amp; printf "%s" "$out" | grep -q types.typecheck.ts'</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="900">cd frontend &amp;&amp; npx vitest run</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="300">python3 scripts/check_frontend_structure.py</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="300">python3 scripts/check_tailwind_tokens.py</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="300">python3 scripts/check_no_advice.py</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="300">grace lint --path . --failOnErrors</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+    <DurableScope>
+      <GraphAnchors>
+        <M-HINT-SHEET />
+        <M-UI-KIT />
+        <M-FE-FORMAT />
+      </GraphAnchors>
+      <VerificationAnchors>
+        <V-M-HINT-SHEET />
+        <V-M-UI-KIT />
+        <V-M-FE-FORMAT />
+      </VerificationAnchors>
+    </DurableScope>
+    <ObservedWriteScope>
+      <File>frontend/src/api/types.ts</File>
+      <File>frontend/src/components/hint/HintCard.tsx</File>
+      <File>frontend/src/components/hint/HintCard.css</File>
+      <File>frontend/src/components/hint/HintCard.test.tsx</File>
+      <File>frontend/src/components/hint/hint-view.ts</File>
+      <File>frontend/src/components/hint/sections</File>
+      <File>frontend/src/components/order/OrderScreen.test.tsx</File>
+      <File>frontend/src/components/ui/Sheet.tsx</File>
+      <File>frontend/src/lib/format.ts</File>
+      <File>frontend/src/lib/format.test.ts</File>
+      <File>frontend/src/lib/labels.ts</File>
+      <File>frontend/src/styles/theme.css</File>
+      <File>frontend/src/test/fixtures/check.ts</File>
+      <File>frontend/src/test/fixtures/hint-scenarios.ts</File>
+      <File>docs/evidence/C-036.md</File>
+      <File>docs/evidence/c036-normal-mobile.png</File>
+      <File>docs/evidence/c036-normal-desktop.png</File>
+      <File>docs/evidence/c036-critical-mobile.png</File>
+      <File>docs/evidence/c036-critical-desktop.png</File>
+      <File>docs/state.md</File>
+      <File>docs/roadmap.md</File>
+      <File>docs/board.md</File>
+    </ObservedWriteScope>
+    <ImplementationPlan>
+      <T-001>
+        <Title>
+          Принять редизайн карточки: компоненты, слой отображения и токены
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Карточка собрана из общих `Section`, `StatusBadge`, `RiskRow` и слоя `hint-view`; удалённые
+            секции не оставляют висячих импортов и мёртвых стилей.
+          </Criterion>
+          <Criterion>
+            Ворота структуры и токенов проходят, тесты зелёные, а в типах остаётся только известная
+            ошибка гейта C-034.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>python3 scripts/check_frontend_structure.py</Command>
+          <Command>python3 scripts/check_tailwind_tokens.py</Command>
+          <Command>cd frontend &amp;&amp; npx tsc -p tsconfig.json</Command>
+        </Verification>
+      </T-001>
+
+      <T-002>
+        <Title>
+          Края: статус за свою причину, ответ вместо догадки, важность словом
+        </Title>
+        <DependsOn>
+          <Task>T-001</Task>
+        </DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Статус издержек считается из флагов издержек и проскальзывания и не зависит от наличия
+            `eventDays`; близкое событие остаётся строкой риска.
+          </Criterion>
+          <Criterion>
+            Судьба заявки и остаток берутся из ответа проверки, фолбэки интерфейса удалены.
+          </Criterion>
+          <Criterion>
+            Тон строки маржи повторяет серверную важность, а важность дублируется словом для чтения
+            с экрана.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd frontend &amp;&amp; npx vitest run src/components/hint</Command>
+        </Verification>
+      </T-002>
+
+      <T-003>
+        <Title>
+          Уборка: мёртвый код и один владелец фикстуры проверки
+        </Title>
+        <DependsOn>
+          <Task>T-002</Task>
+        </DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Неиспользуемые экспорты удалены; базовый ответ проверки и хелперы фикстур живут в одном
+            модуле, сценарные состояния строятся из него.
+          </Criterion>
+          <Criterion>
+            Тесты и типы после переноса фикстур остаются зелёными без правки ожиданий.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd frontend &amp;&amp; npx vitest run</Command>
+        </Verification>
+      </T-003>
+
+      <T-004>
+        <Title>
+          Доказательство со снимками и единый статус в документах
+        </Title>
+        <DependsOn>
+          <Task>T-003</Task>
+        </DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Доказательство перечисляет сокращения ответа с потерей клиента, результаты проверок и решения
+            ревью; снимки обычного и критического состояния обеих рамок лежат рядом.
+          </Criterion>
+          <Criterion>
+            Состояние, roadmap и доска называют C-036 и не расходятся между собой.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>grace lint --path . --failOnErrors</Command>
+        </Verification>
+      </T-004>
+    </ImplementationPlan>
+  </C-036-FRONTEND-CARD>
+</GraceChangePlan>
