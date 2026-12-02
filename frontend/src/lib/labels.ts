@@ -39,10 +39,7 @@ export const DIRECTION_LABELS: Record<Direction, string> = {
   sell: "Продажа",
 };
 
-export const ORDER_TYPE_LABELS = Object.fromEntries(
-  ORDER_TYPE_OPTIONS.map((option) => [option.value, option.label]),
-) as Record<OrderType, string>;
-
+/** Статусы заявки из ответа брокера: словарь нужен экрану заявки, а не карточке. */
 export const ORDER_STATUS_LABELS: Record<string, string> = {
   EXECUTION_REPORT_STATUS_NEW: "принята",
   EXECUTION_REPORT_STATUS_FILL: "исполнена",
@@ -198,9 +195,12 @@ export const HINT_TEXT = {
   executionFull: "полностью",
   executionPartial: "частично",
   executionQueued: "в очередь",
+  executionNone: "не исполнена",
+  executionUnknown: "не получено",
   executionNoEstimate: "нет оценки",
   executionQueuedNote: "Заявка останется в очереди",
-  executionRemainder: "Остаток останется в заявке",
+  executionNoneNote: "Рыночная заявка не исполнена: в видимом стакане нет объёма",
+  executionUnknownNote: "Судьба заявки не пришла в ответе: ни одного числа не выводим сами",
   executionEstimatedRemainder: "Остаток за видимым стаканом — оценка",
   executionUnknownRemainder: "Остаток за видимым стаканом не оценён",
   averagePrice: "Средняя цена",

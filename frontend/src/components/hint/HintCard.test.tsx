@@ -385,3 +385,63 @@ describe("HintCard: факты не теряются и не пересчиты�
     expect(marginRow()).toHaveTextContent("требование о внесении");
   });
 });
+
+describe("HintCard: статус исполнения берётся из ответа как есть", () => {
+  it("рыночная заявка без исполнения показывается как «не исполнена», а не как очередь", () => {
+    const check = structuredClone(hintScenarios.normal.check);
+    check.order = { ...check.order, orderType: "market", price: null };
+    check.execution.asIs = {
+      ...check.execution.asIs,
+      filledLots: 0,
+      coverage: 0,
+      remainingLots: 100,
+      status: "none",
+    };
+
+    render(<HintCard check={check} />);
+
+    const execution = screen.getByRole("region", { name: "Исполнение сейчас" });
+    expect(execution).toHaveTextContent("не исполнена");
+    expect(execution).not.toHaveTextContent("в очередь");
+    expect(execution).toHaveTextContent("в видимом стакане нет объёма");
+  });
+
+  it("пропавший статус читается как «не получено» и не превращается в исполнение", () => {
+    const check = structuredClone(hintScenarios.normal.check);
+    // Контракт требует status, но старый ответ мог прийти без него: интерфейс не достраивает судьбу.
+    delete (check.execution.asIs as unknown as { status?: string }).status;
+
+    render(<HintCard check={check} />);
+
+    const execution = screen.getByRole("region", { name: "Исполнение сейчас" });
+    expect(execution).toHaveTextContent("не получено");
+    expect(execution).toHaveTextContent("Судьба заявки не пришла в ответе");
+    expect(execution).not.toHaveTextContent("полностью");
+    expect(execution).not.toHaveTextContent("в очередь");
+  });
+});
+
+describe("HintCard: маржа без данных говорит причину", () => {
+  it("нет достаточности и уровня — «не рассчитана» с нулевой начальной маржой", () => {
+    const check = structuredClone(hintScenarios.normal.check);
+    const margin = check.flags.find((flag) => flag.id === "margin");
+    if (!margin) throw new Error("Флаг маржи не найден");
+    margin.values = { marginRub: 60020 };
+    render(<HintCard check={check} />);
+
+    expect(marginRow()).toHaveTextContent("не рассчитана");
+    expect(marginRow()).toHaveTextContent("начальная маржа счёта нулевая");
+  });
+
+  it("нет риск-ставки — причина называется по ставке", () => {
+    const check = structuredClone(hintScenarios.normal.check);
+    const margin = check.flags.find((flag) => flag.id === "margin");
+    if (!margin) throw new Error("Флаг маржи не найден");
+    margin.values = { noRate: 1 };
+
+    render(<HintCard check={check} />);
+
+    expect(marginRow()).toHaveTextContent("не рассчитана");
+    expect(marginRow()).toHaveTextContent("нет риск-ставки по бумаге");
+  });
+});

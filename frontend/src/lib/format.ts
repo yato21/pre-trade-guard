@@ -40,14 +40,6 @@ export function formatSnapshot(snapshotAt: string): string {
  * `Date`: часовой пояс не должен сдвигать день. Нет значения — прочерк,
  * неполная дата остаётся как пришла.
  */
-export function formatDate(value?: string | null): string {
-  if (!value) {
-    return "—";
-  }
-  const [year, month, day] = value.split("-");
-  return year && month && day ? `${day}.${month}.${year}` : value;
-}
-
 /** Время факта расследования: «12:50»; неразбираемая дата — пустая строка. */
 export function formatTime(at: string): string {
   const date = new Date(at);
@@ -77,17 +69,6 @@ export function pluralRu(count: number, forms: readonly [string, string, string]
 /** Лоты с правильным склонением: 1 лот, 2 лота, 5 лотов, 11 лотов, 21 лот. */
 export function formatLots(quantity: number): string {
   return `${quantity} ${pluralRu(quantity, ["лот", "лота", "лотов"])}`;
-}
-
-/** Сколько дней до события словами: « (через 2 дня)», « (сегодня)», пусто если даты нет. */
-export function formatDaysUntil(days: number | null | undefined): string {
-  if (days === null || days === undefined) {
-    return "";
-  }
-  if (days === 0) {
-    return " (сегодня)";
-  }
-  return ` (через ${days} ${pluralRu(days, ["день", "дня", "дней"])})`;
 }
 
 /** Рубли без копеек: издержки в карточке и строке. */
@@ -142,22 +123,12 @@ export function currencySign(currency: string): string {
   return currency.toLowerCase() === "rub" ? "\u20bd" : currency.toUpperCase();
 }
 
-/** Покрытие стакана в карточке: «100.0%» — точка, разметка C-023. */
-export function formatCoverage(coverage: number): string {
-  return `${(coverage * 100).toFixed(1)}%`;
-}
-
 /**
  * Проценты исполнения для живой строки: целые и округление вниз — лучше
  * показать меньше, чем пообещать полноту, которой нет.
  */
 export function formatCoverageShort(coverage: number): string {
   return `${PERCENT_INT.format(Math.floor(coverage * 100))} %`;
-}
-
-/** Отклонение цены от середины: «+0.42%» — знак плюса у неотрицательного числа. */
-export function formatSignedPercent(value: number): string {
-  return `${value >= 0 ? "+" : ""}${value.toFixed(2)}%`;
 }
 
 /** Проценты, которые уже пришли в процентах: 18.4 → «18,4 %». */
@@ -168,24 +139,3 @@ export function formatPercentValue(value: number): string {
   }).format(value)} %`;
 }
 
-export function formatNumber(value: number): string {
-  return String(value);
-}
-
-/** Значения флагов: булевы — «да»/«нет», числа — с двумя или четырьмя знаками. */
-export function formatFlagValue(name: string, value: unknown): string {
-  if (typeof value === "number" && (name.endsWith("Available") || name === "statusNormal")) {
-    return value ? "да" : "нет";
-  }
-  if (typeof value !== "number" || !Number.isFinite(value)) {
-    return String(value);
-  }
-  const magnitude = Math.abs(value);
-  if (magnitude === 0) {
-    return "0";
-  }
-  if (magnitude >= 1000) {
-    return new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(value);
-  }
-  return magnitude >= 1 ? value.toFixed(2) : value.toFixed(4);
-}

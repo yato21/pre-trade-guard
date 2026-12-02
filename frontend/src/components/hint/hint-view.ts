@@ -346,25 +346,34 @@ function buildExecution(check: CheckResponse, priceUnit: string): HintView["exec
   const filled = execution.filledLots;
   const quantity = check.order.quantity;
   const isLimit = check.order.orderType === "limit";
-  // Судьбу заявки и остаток считает сервер (C-032): интерфейс их только показывает.
-  const machineStatus = execution.status;
-  const remainingLots = execution.remainingLots;
+  // Судьбу заявки и остаток считает сервер (C-032): интерфейс их только показывает и никогда
+  // не выводит сам — отсутствие статуса честнее догадки по числу лотов.
+  const machineStatus = execution.status ?? null;
+  const remainingLots = execution.remainingLots ?? null;
   const impactKnown = !isLimit && machineStatus === "partial" && execution.estimated
     && (execution.impactExtraBps > 0 || Boolean(execution.impactExtraRangeBps));
-  const note = machineStatus === "full"
-    ? undefined
-    : machineStatus === "queued"
-      ? HINT_TEXT.executionQueuedNote
-      : isLimit
-        ? `${formatLots(remainingLots)} останется в заявке`
-        : impactKnown ? HINT_TEXT.executionEstimatedRemainder : HINT_TEXT.executionUnknownRemainder;
-  const status: StatusView = machineStatus === "full"
-    ? { tone: "ok", label: HINT_TEXT.executionFull }
-    : machineStatus === "partial"
-      ? isLimit
-        ? { tone: "info", label: HINT_TEXT.executionPartial }
-        : { tone: "info", label: impactKnown ? HINT_TEXT.estimated : HINT_TEXT.executionNoEstimate }
-      : { tone: "warning", label: HINT_TEXT.executionQueued };
+  const note = machineStatus === null
+    ? HINT_TEXT.executionUnknownNote
+    : machineStatus === "full"
+      ? undefined
+      : machineStatus === "none"
+        ? HINT_TEXT.executionNoneNote
+        : machineStatus === "queued"
+          ? HINT_TEXT.executionQueuedNote
+          : isLimit && remainingLots !== null
+            ? `${formatLots(remainingLots)} останется в заявке`
+            : impactKnown ? HINT_TEXT.executionEstimatedRemainder : HINT_TEXT.executionUnknownRemainder;
+  const status: StatusView = machineStatus === null
+    ? { tone: "info", label: HINT_TEXT.executionUnknown }
+    : machineStatus === "full"
+      ? { tone: "ok", label: HINT_TEXT.executionFull }
+      : machineStatus === "none"
+        ? { tone: "warning", label: HINT_TEXT.executionNone }
+        : machineStatus === "partial"
+          ? isLimit
+            ? { tone: "info", label: HINT_TEXT.executionPartial }
+            : { tone: "info", label: impactKnown ? HINT_TEXT.estimated : HINT_TEXT.executionNoEstimate }
+          : { tone: "warning", label: HINT_TEXT.executionQueued };
   const prices = filled > 0
     ? [
         { label: HINT_TEXT.averagePrice, value: priceWithCurrency(execution.vwap, priceUnit) },

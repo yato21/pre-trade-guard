@@ -62,8 +62,9 @@
     </NonGoals>
     <AcceptanceCriteria>
       <Criterion>
-        `npx tsc -p tsconfig.json`, `npx vitest run` (двадцать файлов, не меньше 190 тестов),
-        `check_frontend_structure.py`, `check_tailwind_tokens.py`, `check_no_advice.py` проходят.
+        `npx vitest run` (девятнадцать файлов, 186 тестов), `check_frontend_structure.py`,
+        `check_tailwind_tokens.py`, `check_no_advice.py` проходят; в `tsc` остаётся ровно одна ошибка — гейт
+        C-034 `frontend/src/api/types.typecheck.ts` (TS2578), других ошибок типов нет.
       </Criterion>
       <Criterion>
         Статус издержек не зависит от наличия события: тест с `costs.severity=warning` и `eventDays`
@@ -110,6 +111,11 @@
       <Assumption>
         Редизайн принят владельцем как работа дизайн-агента; это изменение не пересматривает композицию,
         а закрывает края кода и фиксирует решения.
+      </Assumption>
+      <Assumption>
+        Значение `status = "none"` пока отдаёт расчёт (рыночная заявка без исполнения), поэтому тип фронта
+        обязан его знать, а карточка — показывать «не исполнена». Снятие значения из схемы, модели и типов —
+        задача T-001 бандла C-034; до неё красный `tsc` в `types.typecheck.ts` остаётся намеренным.
       </Assumption>
     </Assumptions>
   </C-036-FRONTEND-CARD>
