@@ -185,6 +185,7 @@ export const HINT_TEXT = {
   eligibilityPartial: "часть статусов не получена",
   sectorShare: "Доля сектора",
   shareOverPortfolio: "больше портфеля",
+  shareOverHundred: "больше 100 %",
   shareTimes: (multiple: number) => `в ${multiple.toFixed(1).replace(".", ",")} раза` ,
   dividends: "Дивиденды",
   dividendPerShare: "Дивиденд на акцию",

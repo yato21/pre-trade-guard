@@ -1,623 +1,623 @@
 {
- "contractVersion": 1,
- "requestId": "7f1c2c9e-1a44-4b8e-9f3f-2d5a1c0b9e11",
- "latencyMs": 412,
- "snapshotAt": "2026-11-17T09:30:00Z",
- "instrument": {
-  "ticker": "SBER",
-  "classCode": "TQBR",
-  "instrumentUid": "uid-1",
-  "lotSize": 10,
-  "tickSize": "0.01",
-  "priceCurrency": "rub"
- },
- "order": {
-  "direction": "buy",
-  "quantity": 100,
-  "orderType": "limit",
-  "price": "300.20"
- },
- "book": {
-  "bestBid": "300.05",
-  "bestAsk": "300.15",
-  "mid": "300.1",
-  "spreadBps": 3.33,
-  "bidLevels": 2,
-  "askLevels": 2,
-  "limitUp": null,
-  "limitDown": null,
-  "estimated": false
- },
- "execution": {
-  "orderValueRub": "300200.00",
-  "orderValueEstimated": false,
-  "asIs": {
-   "vwap": "300.175",
-   "slippageBps": 2.5,
-   "worstPrice": "300.2",
-   "filledLots": 100,
-   "coverage": 1.0,
-   "impactExtraBps": 0.0,
-   "impactExtraRangeBps": null,
-   "estimated": false,
-   "status": "full",
-   "remainingLots": 0
+  "contractVersion": 1,
+  "requestId": "7f1c2c9e-1a44-4b8e-9f3f-2d5a1c0b9e11",
+  "latencyMs": 412,
+  "snapshotAt": "2026-11-17T09:30:00Z",
+  "instrument": {
+    "ticker": "SBER",
+    "classCode": "TQBR",
+    "instrumentUid": "uid-1",
+    "lotSize": 10,
+    "tickSize": "0.01",
+    "priceCurrency": "rub"
   },
-  "is": {
-   "totalBps": 2.51,
-   "delayBps": 1.67,
-   "impactBps": 0.83,
-   "opportunityBps": 0.0,
-   "feesBps": 0.01,
-   "timingBps": 0.0,
-   "totalRub": "75.45"
+  "order": {
+    "direction": "buy",
+    "quantity": 100,
+    "orderType": "limit",
+    "price": "300.20"
+  },
+  "book": {
+    "bestBid": "300.05",
+    "bestAsk": "300.15",
+    "mid": "300.1",
+    "spreadBps": 3.33,
+    "bidLevels": 2,
+    "askLevels": 2,
+    "limitUp": null,
+    "limitDown": null,
+    "estimated": false
+  },
+  "execution": {
+    "orderValueRub": "300200.00",
+    "orderValueEstimated": false,
+    "asIs": {
+      "vwap": "300.175",
+      "slippageBps": 2.5,
+      "worstPrice": "300.2",
+      "filledLots": 100,
+      "coverage": 1.0,
+      "impactExtraBps": 0.0,
+      "impactExtraRangeBps": null,
+      "estimated": false,
+      "status": "full",
+      "remainingLots": 0
+    },
+    "is": {
+      "totalBps": 2.51,
+      "delayBps": 1.67,
+      "impactBps": 0.83,
+      "opportunityBps": 0.0,
+      "feesBps": 0.01,
+      "timingBps": 0.0,
+      "totalRub": "75.45"
+    }
+  },
+  "alternative": {
+    "price": "300.05",
+    "expectedFillProbability": 0.62,
+    "expectedCostBps": -0.9,
+    "deltaVsAsIsBps": -3.4,
+    "horizonMinutes": 5,
+    "gridSize": 11,
+    "estimated": true,
+    "queueAheadLots": 40,
+    "volumeToPriceLots": 180,
+    "depthTruncated": false
+  },
+  "thresholds": {
+    "shareWarning": 25.0,
+    "shareInfo": 15.0,
+    "sectorWarning": 50.0,
+    "sectorInfo": 30.0,
+    "marginWarning": 1.5,
+    "marginInfo": 2.0,
+    "slippageInfo": 3.0,
+    "slippageWarning": 10.0,
+    "costsInfo": 10.0,
+    "costsWarning": 30.0,
+    "eventHorizonDays": 5
+  },
+  "flags": [
+    {
+      "id": "slippage",
+      "severity": "ok",
+      "values": {
+        "slippageBps": 2.4991669443518827
+      },
+      "message": "Проскальзывание 2.50 б.п. ниже порога внимания 3.00.",
+      "sources": [
+        {
+          "tool": "invest_get_user_info",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_share",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_share",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_orderbook",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_candles",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_candles",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_trading_statuses",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_portfolio",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_broker_account_margin",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_risk_rates",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_order_price",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_share",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_share_dividends",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_bond_events",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_user_info",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        }
+      ],
+      "estimated": false
+    },
+    {
+      "id": "concentration",
+      "severity": "warning",
+      "values": {
+        "shareAfter": 315.105,
+        "baseRub": 95320.0,
+        "baseSourceCode": 1.0
+      },
+      "message": "Концентрация: позиция после сделки больше портфеля в 3.15 раза, поэтому доля бумаги превысит 100 процентов (порог 25.00).",
+      "sources": [
+        {
+          "tool": "invest_get_user_info",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_share",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_share",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_orderbook",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_candles",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_candles",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_trading_statuses",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_portfolio",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_broker_account_margin",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_risk_rates",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_order_price",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_share",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_share_dividends",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_bond_events",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_user_info",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        }
+      ],
+      "estimated": true
+    },
+    {
+      "id": "margin",
+      "severity": "warning",
+      "values": {
+        "sufficiency": 1.1761938367442955,
+        "marginRub": 60020.0,
+        "levelAfter": 1.5987210231814548,
+        "distanceToCallRub": 120000.0,
+        "distanceToCallShare": 0.4,
+        "levelEstimated": 1.0
+      },
+      "message": "Покрытие ГО после сделки 1.18 ниже порога 1.50. До требования о внесении средств 120000.00 ₽.",
+      "sources": [
+        {
+          "tool": "invest_get_user_info",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_share",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_share",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_orderbook",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_candles",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_candles",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_trading_statuses",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_portfolio",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_broker_account_margin",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_risk_rates",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_order_price",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_share",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_share_dividends",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_bond_events",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_user_info",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        }
+      ],
+      "estimated": true
+    },
+    {
+      "id": "costs",
+      "severity": "ok",
+      "values": {
+        "totalBps": 2.514161946017994,
+        "feesBps": 0.014995001666111295,
+        "slippageBps": 2.4991669443518827
+      },
+      "message": "Полные издержки 2.51 б.п. при комиссии 0.01 б.п. ниже порога внимания 10.00.",
+      "sources": [
+        {
+          "tool": "invest_get_user_info",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_share",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_share",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_orderbook",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_candles",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_candles",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_trading_statuses",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_portfolio",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_broker_account_margin",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_risk_rates",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_order_price",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_share",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_share_dividends",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_bond_events",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_user_info",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        }
+      ],
+      "estimated": false
+    },
+    {
+      "id": "eligibility",
+      "severity": "ok",
+      "values": {
+        "statusNormal": 1.0,
+        "orderTypeAvailable": 1.0,
+        "apiTradingAvailable": 1.0
+      },
+      "message": "Право на сделку: торговый статус нормальный, лимитная заявка доступна.",
+      "sources": [
+        {
+          "tool": "invest_get_user_info",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_share",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_share",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_orderbook",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_candles",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_candles",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_trading_statuses",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_portfolio",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_broker_account_margin",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_risk_rates",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_order_price",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_share",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_share_dividends",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_bond_events",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        },
+        {
+          "tool": "invest_get_user_info",
+          "at": "2026-11-17T09:30:00+00:00",
+          "cached": false
+        }
+      ],
+      "estimated": false
+    }
+  ],
+  "sources": [
+    {
+      "tool": "invest_get_user_info",
+      "at": "2026-11-17T09:30:00+00:00",
+      "cached": false
+    },
+    {
+      "tool": "invest_get_share",
+      "at": "2026-11-17T09:30:00+00:00",
+      "cached": false
+    },
+    {
+      "tool": "invest_get_share",
+      "at": "2026-11-17T09:30:00+00:00",
+      "cached": false
+    },
+    {
+      "tool": "invest_get_orderbook",
+      "at": "2026-11-17T09:30:00+00:00",
+      "cached": false
+    },
+    {
+      "tool": "invest_get_candles",
+      "at": "2026-11-17T09:30:00+00:00",
+      "cached": false
+    },
+    {
+      "tool": "invest_get_candles",
+      "at": "2026-11-17T09:30:00+00:00",
+      "cached": false
+    },
+    {
+      "tool": "invest_get_trading_statuses",
+      "at": "2026-11-17T09:30:00+00:00",
+      "cached": false
+    },
+    {
+      "tool": "invest_get_portfolio",
+      "at": "2026-11-17T09:30:00+00:00",
+      "cached": false
+    },
+    {
+      "tool": "invest_get_broker_account_margin",
+      "at": "2026-11-17T09:30:00+00:00",
+      "cached": false
+    },
+    {
+      "tool": "invest_get_risk_rates",
+      "at": "2026-11-17T09:30:00+00:00",
+      "cached": false
+    },
+    {
+      "tool": "invest_get_order_price",
+      "at": "2026-11-17T09:30:00+00:00",
+      "cached": false
+    },
+    {
+      "tool": "invest_get_share",
+      "at": "2026-11-17T09:30:00+00:00",
+      "cached": false
+    },
+    {
+      "tool": "invest_get_share_dividends",
+      "at": "2026-11-17T09:30:00+00:00",
+      "cached": false
+    },
+    {
+      "tool": "invest_get_bond_events",
+      "at": "2026-11-17T09:30:00+00:00",
+      "cached": false
+    },
+    {
+      "tool": "invest_get_user_info",
+      "at": "2026-11-17T09:30:00+00:00",
+      "cached": false
+    }
+  ],
+  "warnings": [
+    "Нет минутных свечей: вероятность исполнения не построена.",
+    "Нет дневных свечей: проскальзывание остатка не оценено.",
+    "Категория риска клиента не определена: взята наибольшая ставка long.",
+    "Сектор бумаги не получен: доля сектора не рассчитана.",
+    "Альтернатива не построена: нет свечей или торги закрыты.",
+    "Доля сектора не рассчитана: секторы бумажных позиций не получены."
+  ],
+  "anomalies": [
+    {
+      "kind": "concentration",
+      "severity": "critical",
+      "message": "Заявка переводит долю бумаги через порог: было 15.0%, станет 315.1% при пороге 25%. Доля сектора не рассчитана.",
+      "actual": 315.11,
+      "threshold": 25.0,
+      "window": "портфель после исполнения"
+    }
+  ],
+  "dividends": {
+    "checked": false,
+    "nearest": null
   }
- },
- "alternative": {
-  "price": "300.05",
-  "expectedFillProbability": 0.62,
-  "expectedCostBps": -0.9,
-  "deltaVsAsIsBps": -3.4,
-  "horizonMinutes": 5,
-  "gridSize": 11,
-  "estimated": true,
-  "queueAheadLots": 40,
-  "volumeToPriceLots": 180,
-  "depthTruncated": false
- },
- "thresholds": {
-  "shareWarning": 25.0,
-  "shareInfo": 15.0,
-  "sectorWarning": 50.0,
-  "sectorInfo": 30.0,
-  "marginWarning": 1.5,
-  "marginInfo": 2.0,
-  "slippageInfo": 3.0,
-  "slippageWarning": 10.0,
-  "costsInfo": 10.0,
-  "costsWarning": 30.0,
-  "eventHorizonDays": 5
- },
- "flags": [
-  {
-   "id": "slippage",
-   "severity": "ok",
-   "values": {
-    "slippageBps": 2.4991669443518827
-   },
-   "message": "Проскальзывание 2.50 б.п. ниже порога внимания 3.00.",
-   "sources": [
-    {
-     "tool": "invest_get_user_info",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_share",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_share",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_orderbook",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_candles",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_candles",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_trading_statuses",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_portfolio",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_broker_account_margin",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_risk_rates",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_order_price",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_share",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_share_dividends",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_bond_events",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_user_info",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    }
-   ],
-   "estimated": false
-  },
-  {
-   "id": "concentration",
-   "severity": "warning",
-   "values": {
-    "shareAfter": 315.105,
-    "baseRub": 300200.0,
-    "baseSourceCode": 1.0
-   },
-   "message": "Концентрация: заявка больше портфеля в 3.15 раза, поэтому доля бумаги превысит 100 процентов (порог 25.00).",
-   "sources": [
-    {
-     "tool": "invest_get_user_info",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_share",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_share",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_orderbook",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_candles",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_candles",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_trading_statuses",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_portfolio",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_broker_account_margin",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_risk_rates",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_order_price",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_share",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_share_dividends",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_bond_events",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_user_info",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    }
-   ],
-   "estimated": true
-  },
-  {
-   "id": "margin",
-   "severity": "warning",
-   "values": {
-    "sufficiency": 1.1761938367442955,
-    "marginRub": 60020.0,
-    "levelAfter": 1.5987210231814548,
-    "distanceToCallRub": 120000.0,
-    "distanceToCallShare": 0.4,
-    "levelEstimated": 1.0
-   },
-   "message": "Покрытие ГО после сделки 1.18 ниже порога 1.50. До требования о внесении средств 120000.00 ₽.",
-   "sources": [
-    {
-     "tool": "invest_get_user_info",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_share",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_share",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_orderbook",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_candles",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_candles",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_trading_statuses",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_portfolio",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_broker_account_margin",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_risk_rates",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_order_price",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_share",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_share_dividends",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_bond_events",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_user_info",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    }
-   ],
-   "estimated": true
-  },
-  {
-   "id": "costs",
-   "severity": "ok",
-   "values": {
-    "totalBps": 2.514161946017994,
-    "feesBps": 0.014995001666111295,
-    "slippageBps": 2.4991669443518827
-   },
-   "message": "Полные издержки 2.51 б.п. при комиссии 0.01 б.п. ниже порога внимания 10.00.",
-   "sources": [
-    {
-     "tool": "invest_get_user_info",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_share",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_share",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_orderbook",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_candles",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_candles",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_trading_statuses",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_portfolio",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_broker_account_margin",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_risk_rates",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_order_price",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_share",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_share_dividends",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_bond_events",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_user_info",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    }
-   ],
-   "estimated": false
-  },
-  {
-   "id": "eligibility",
-   "severity": "ok",
-   "values": {
-    "statusNormal": 1.0,
-    "orderTypeAvailable": 1.0,
-    "apiTradingAvailable": 1.0
-   },
-   "message": "Право на сделку: торговый статус нормальный, лимитная заявка доступна.",
-   "sources": [
-    {
-     "tool": "invest_get_user_info",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_share",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_share",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_orderbook",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_candles",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_candles",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_trading_statuses",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_portfolio",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_broker_account_margin",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_risk_rates",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_order_price",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_share",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_share_dividends",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_bond_events",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    },
-    {
-     "tool": "invest_get_user_info",
-     "at": "2026-11-17T09:30:00+00:00",
-     "cached": false
-    }
-   ],
-   "estimated": false
-  }
- ],
- "sources": [
-  {
-   "tool": "invest_get_user_info",
-   "at": "2026-11-17T09:30:00+00:00",
-   "cached": false
-  },
-  {
-   "tool": "invest_get_share",
-   "at": "2026-11-17T09:30:00+00:00",
-   "cached": false
-  },
-  {
-   "tool": "invest_get_share",
-   "at": "2026-11-17T09:30:00+00:00",
-   "cached": false
-  },
-  {
-   "tool": "invest_get_orderbook",
-   "at": "2026-11-17T09:30:00+00:00",
-   "cached": false
-  },
-  {
-   "tool": "invest_get_candles",
-   "at": "2026-11-17T09:30:00+00:00",
-   "cached": false
-  },
-  {
-   "tool": "invest_get_candles",
-   "at": "2026-11-17T09:30:00+00:00",
-   "cached": false
-  },
-  {
-   "tool": "invest_get_trading_statuses",
-   "at": "2026-11-17T09:30:00+00:00",
-   "cached": false
-  },
-  {
-   "tool": "invest_get_portfolio",
-   "at": "2026-11-17T09:30:00+00:00",
-   "cached": false
-  },
-  {
-   "tool": "invest_get_broker_account_margin",
-   "at": "2026-11-17T09:30:00+00:00",
-   "cached": false
-  },
-  {
-   "tool": "invest_get_risk_rates",
-   "at": "2026-11-17T09:30:00+00:00",
-   "cached": false
-  },
-  {
-   "tool": "invest_get_order_price",
-   "at": "2026-11-17T09:30:00+00:00",
-   "cached": false
-  },
-  {
-   "tool": "invest_get_share",
-   "at": "2026-11-17T09:30:00+00:00",
-   "cached": false
-  },
-  {
-   "tool": "invest_get_share_dividends",
-   "at": "2026-11-17T09:30:00+00:00",
-   "cached": false
-  },
-  {
-   "tool": "invest_get_bond_events",
-   "at": "2026-11-17T09:30:00+00:00",
-   "cached": false
-  },
-  {
-   "tool": "invest_get_user_info",
-   "at": "2026-11-17T09:30:00+00:00",
-   "cached": false
-  }
- ],
- "warnings": [
-  "Нет минутных свечей: вероятность исполнения не построена.",
-  "Нет дневных свечей: проскальзывание остатка не оценено.",
-  "Категория риска клиента не определена: взята наибольшая ставка long.",
-  "Сектор бумаги не получен: доля сектора не рассчитана.",
-  "Альтернатива не построена: нет свечей или торги закрыты.",
-  "Доля сектора не рассчитана: секторы бумажных позиций не получены."
- ],
- "anomalies": [
-  {
-   "kind": "concentration",
-   "severity": "critical",
-   "message": "Заявка переводит долю бумаги через порог: было 15.0%, станет 315.1% при пороге 25%. Доля сектора не рассчитана.",
-   "actual": 315.11,
-   "threshold": 25.0,
-   "window": "портфель после исполнения"
-  }
- ],
- "dividends": {
-  "checked": false,
-  "nearest": null
- }
 }

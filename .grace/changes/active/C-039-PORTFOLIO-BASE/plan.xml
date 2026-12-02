@@ -44,6 +44,11 @@
       <File>backend/app/checks/flags.py</File>
       <File>backend/tests/test_service.py</File>
       <File>backend/tests/test_account_snapshot.py</File>
+      <File>backend/contract/examples/check-response.json</File>
+      <File>frontend/src/components/hint/hint-view.ts</File>
+      <File>frontend/src/components/order/LiveHintLine.tsx</File>
+      <File>frontend/src/lib/labels.ts</File>
+      <File>frontend/src/components/hint/HintCard.test.tsx</File>
       <File>docs/evidence/C-039.md</File>
       <File>docs/state.md</File>
       <File>docs/roadmap.md</File>
@@ -75,8 +80,9 @@
         </DependsOn>
         <AcceptanceCriteria>
           <Criterion>
-            Доля бумаги и сектора считается от базы после сделки; заявка больше портфеля не выходит за
-            100%; текст флага про плечо говорит о позиции, а не о заявке.
+            База одна до и после сделки; доля честно может быть больше 100%, а текст флага, карточки и
+            живой строки говорит «позиция после сделки больше портфеля в N раза»; значения флага несут
+            `baseRub` и `baseSourceCode`.
           </Criterion>
         </AcceptanceCriteria>
         <Verification>
@@ -93,8 +99,8 @@
         </DependsOn>
         <AcceptanceCriteria>
           <Criterion>
-            Живые числа до и после, влияние на пороги 25%/50% и текст в `docs/evidence/C-039.md`;
-            состояние, доска и roadmap согласованы.
+            Живые числа с верной арифметикой от базы брокера, влияние на пороги 25%/50%, честные
+            ограничения и текст в `docs/evidence/C-039.md`; состояние, доска и roadmap согласованы.
           </Criterion>
         </AcceptanceCriteria>
         <Verification>

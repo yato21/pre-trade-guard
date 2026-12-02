@@ -199,9 +199,27 @@ async def test_share_of_an_order_bigger_than_portfolio_is_named_in_words() -> No
     share_after = Decimal(str(concentration.values["shareAfter"]))
 
     assert share_after > Decimal("100")
-    assert "заявка больше портфеля" in concentration.message
+    assert "позиция после сделки больше портфеля" in concentration.message
     # База — сумма позиций: поля брокера в фикстуре нет, и источник это показывает.
     assert concentration.values["baseSourceCode"] == 2.0
+
+
+async def test_share_names_position_when_it_is_already_bigger_than_portfolio() -> None:
+    """Позиция больше портфеля (плечо): текст говорит о позиции, а не о заявке (C-039)."""
+    handlers_map = handlers()
+    # Позиция 15 005 ₽ при портфеле 10 000 ₽: больше портфеля ещё до заявки.
+    handlers_map["invest_get_portfolio"] = {
+        **handlers_map["invest_get_portfolio"],
+        "totalAmountPortfolio": q("10000"),
+    }
+    client = FakeClient(handlers_map)
+
+    response = await make_service(client).check(CheckRequest.model_validate(request_payload()))
+    concentration = next(flag for flag in response.flags if flag.id == "concentration")
+
+    assert Decimal(str(concentration.values["shareAfter"])) > Decimal("100")
+    assert concentration.values["baseSourceCode"] == 1.0
+    assert "позиция после сделки больше портфеля" in concentration.message
 
 
 async def test_recall_requires_the_same_request_body() -> None:

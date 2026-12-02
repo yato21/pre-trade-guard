@@ -129,7 +129,7 @@ export default function LiveHintLine({
             <br />
             {shares.share > 100 ? (
               <>
-                заявка <b className="font-bold text-text">больше портфеля</b>
+                позиция <b className="font-bold text-text">больше портфеля</b>
               </>
             ) : (
               <>

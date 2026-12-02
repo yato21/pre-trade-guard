@@ -145,9 +145,9 @@ def concentration_flag(
         values["sectorAfter"] = float(sector_after)
     if base_rub is not None:
         values["baseRub"] = float(base_rub)
-    # Источник базы: 1 — портфель брокера, 2 — сумма позиций, 3 — ликвидная часть.
-    # Клиент и тесты видят, от чего считана доля: иначе доля «прыгает» между ответами (C-039).
-    values["baseSourceCode"] = {"broker": 1.0, "assets": 2.0, "liquid": 3.0}.get(base_source, 0.0)
+        # Источник базы: 1 — портфель брокера, 2 — сумма позиций, 3 — ликвидная часть.
+        # Клиент и тесты видят, от чего считана доля: иначе доля «прыгает» между ответами (C-039).
+        values["baseSourceCode"] = {"broker": 1.0, "assets": 2.0, "liquid": 3.0}.get(base_source, 0.0)
 
     if share_after is None and sector_after is None:
         return FlagData(
@@ -177,7 +177,7 @@ def concentration_flag(
             # во сколько раз, — пятизначный процент не читается (C-039).
             multiple = share_after / Decimal(100)
             parts.append(
-                f"заявка больше портфеля в {_fmt(multiple)} раза, "
+                f"позиция после сделки больше портфеля в {_fmt(multiple)} раза, "
                 f"поэтому доля бумаги превысит 100 процентов (порог {_fmt(thresholds.share_warning)})"
             )
         else:
