@@ -209,7 +209,7 @@ class AsIsExecution(ContractModel):
         default=None, alias="impactExtraRangeBps", min_length=2, max_length=2
     )
     estimated: bool
-    # Судьба заявки машинно: «полностью», «частично», «в очереди», «не исполнена», плюс остаток.
+    # Судьба заявки машинно: «полностью», «частично» или «в очереди», плюс остаток.
     status: Literal["full", "partial", "queued"]
     remaining_lots: int = Field(alias="remainingLots", ge=0)
 

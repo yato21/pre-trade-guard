@@ -618,7 +618,6 @@ def to_response(
                 else None,
                 estimated=walk.estimated,
                 status=_fill_status(
-                    walk,
                     request.order_type,
                     max(int(request.quantity) - int(walk.filled_lots), 0),
                 ),
@@ -756,12 +755,12 @@ def _order_value_rub(walk: WalkResult, request: CheckRequest, lot_size: Decimal)
 
 
 # START_CONTRACT: _fill_status
-#   PURPOSE: Машинная судьба заявки: исполнена полностью, частично, остаток в очереди, не исполнена.
-#   INPUTS: { walk: WalkResult - проход по стакану, order_type: str - тип заявки }
-#   OUTPUTS: { str - full | partial | queued | none }
+#   PURPOSE: Машинная судьба заявки: исполнена полностью, частично или остаток в очереди.
+#   INPUTS: { order_type: str - тип заявки, remaining_lots: int - неисполненный остаток в лотах }
+#   OUTPUTS: { str - full | partial | queued }
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: _fill_status
-def _fill_status(walk: WalkResult, order_type: str, remaining_lots: int) -> str:
+def _fill_status(order_type: str, remaining_lots: int) -> str:
     """Судьба заявки: полное исполнение, остаток в очереди или частичное исполнение.
 
     Значения «не исполнена» нет: рыночная заявка, не нашедшая объёма, завершается ошибкой
