@@ -253,7 +253,7 @@ async def test_narrative_without_model_gives_template(app_with) -> None:
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["degraded"] is True
-    assert "SBER" in body["text"] and "Заявка" in body["text"]
+    assert "SBER" in body["text"] and "Покупка" in body["text"]
     assert body["sources"] == []
 
 

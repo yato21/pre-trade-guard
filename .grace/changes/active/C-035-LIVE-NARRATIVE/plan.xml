@@ -1,0 +1,143 @@
+<GraceChangePlan graceVersion="4.0" status="approved">
+  <C-035-LIVE-NARRATIVE>
+    <IntentSummary>
+      Переписать для модели числа по-русски и инструкцию под живую реплику, измерить улучшение на тех же
+      двадцати заявках, обновить шаблонный фолбэк и доказательство.
+    </IntentSummary>
+    <BaselineAssertions>
+      <MustExist>
+        <Value>backend/app/llm/orchestrator.py</Value>
+        <Value>backend/app/tools/prompt_bench.py</Value>
+        <Value>backend/tests/test_llm_orchestrator.py</Value>
+      </MustExist>
+      <MustPassCommand>
+        <Command budgetSeconds="300">cd backend &amp;&amp; python3 -m pytest -q tests/test_llm_orchestrator.py</Command>
+      </MustPassCommand>
+    </BaselineAssertions>
+    <TargetAssertions>
+      <MustVerify>
+        <Module>M-LLM-ORCHESTRATOR</Module>
+      </MustVerify>
+      <MustExist>
+        <Value>docs/evidence/C-035.md</Value>
+        <Value>backend/artifacts/prompt-bench-c035.json</Value>
+      </MustExist>
+      <MustPassCommand>
+        <Command budgetSeconds="900">cd backend &amp;&amp; python3 -m pytest -q</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="300">grace lint --path . --failOnErrors</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+    <DurableScope>
+      <GraphAnchors>
+        <M-LLM-ORCHESTRATOR />
+      </GraphAnchors>
+      <VerificationAnchors>
+        <V-M-LLM-ORCHESTRATOR />
+      </VerificationAnchors>
+    </DurableScope>
+    <ObservedWriteScope>
+      <File>backend/app/llm/orchestrator.py</File>
+      <File>backend/app/tools/prompt_bench.py</File>
+      <File>backend/tests/test_llm_orchestrator.py</File>
+      <File>backend/artifacts/prompt-bench-c035.json</File>
+      <File>docs/evidence/C-035.md</File>
+      <File>docs/state.md</File>
+      <File>docs/roadmap.md</File>
+      <File>docs/board.md</File>
+    </ObservedWriteScope>
+    <ImplementationPlan>
+      <T-001>
+        <Title>
+          Числа для модели и шаблона — в русской записи
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Проекция для модели переписывает числа в русскую запись: десятичная запятая, разряды через
+            неразрывный пробел; тикеры, uuid и даты-время не меняются, исходный ответ не мутируется.
+          </Criterion>
+          <Criterion>
+            Производные суммы и величины в базисных пунктах отдаются готовой русской строкой.
+          </Criterion>
+          <Criterion>
+            Шаблонный фолбэк называет сумму заявки и издержки в той же записи, и его числа проходят
+            проверку чисел.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; python3 -m pytest -q tests/test_llm_orchestrator.py -k "russian or projection or template"</Command>
+        </Verification>
+      </T-001>
+
+      <T-002>
+        <Title>
+          Инструкция под реплику: действие и деньги вперёд, без служебных имён
+        </Title>
+        <DependsOn>
+          <Task>T-001</Task>
+        </DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Инструкция требует один абзац на три-четыре предложения, первое — действие клиента и сумма в
+            рублях, затем главное последствие и непроверенное; запрещает служебные имена полей,
+            формальные обороты и английские слова из данных.
+          </Criterion>
+          <Criterion>
+            Пример стиля показывает плотность и тон, а не шаблон: сумма, средняя цена, издержки, порог
+            словами, непроверенное и оговорка о моменте расчёта.
+          </Criterion>
+          <Criterion>
+            Правило про инструменты по-прежнему живёт отдельно и добавляется только при включённых
+            инструментах.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; python3 -m pytest -q tests/test_llm_orchestrator.py</Command>
+        </Verification>
+      </T-002>
+
+      <T-003>
+        <Title>
+          Замер до и после и доказательство
+        </Title>
+        <DependsOn>
+          <Task>T-002</Task>
+        </DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Замер на двадцати записанных заявках считает: долю текстов с русской записью чисел, один
+            абзац, старт с действия, формальные и служебные обороты, длину и число предложений,
+            выдуманные числа; сводка сравнивается с базовым артефактом.
+          </Criterion>
+          <Criterion>
+            Артефакт замера и доказательство содержат числа до и после, команду воспроизведения и
+            ограничения замера (одна модель, двадцать заявок, разброс).
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; python3 -m app.tools.prompt_bench --requests 20 --output artifacts/prompt-bench-c035.json --baseline artifacts/prompt-bench-before.json</Command>
+        </Verification>
+      </T-003>
+
+      <T-004>
+        <Title>
+          Состояние, roadmap и доска
+        </Title>
+        <DependsOn>
+          <Task>T-003</Task>
+        </DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            `docs/state.md` говорит, как читается текст сейчас, с датой замера; `docs/roadmap.md` и
+            `docs/board.md` называют C-035 в работе и не расходятся с состоянием.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>grace lint --path . --failOnErrors</Command>
+        </Verification>
+      </T-004>
+    </ImplementationPlan>
+  </C-035-LIVE-NARRATIVE>
+</GraceChangePlan>

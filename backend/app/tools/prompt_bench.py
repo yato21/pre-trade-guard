@@ -19,6 +19,10 @@
 #   DECIMAL - число с точкой или запятой, чтобы не считать его концом предложения
 #   RUBLE - признак рублёвой суммы в тексте
 #   DEGENERATE - признак оговорки о вырожденных данных
+#   DOT_DECIMAL - число с точкой в дробной части: для русского текста это ошибка записи
+#   FIELD_PHRASES - служебные имена полей, которых в человеческом тексте быть не должно
+#   ACTION_START - текст начинается с действия клиента, а не с «по итогам расчёта»
+#   FORMAL_PHRASES - формальные обороты, из-за которых текст читается как выгрузка
 #   text_metrics - метрики одного текста
 #   summarize - сводка по набору метрик
 #   run_current - прогон текущей инструкцией
@@ -76,6 +80,22 @@ SENTENCE_END = re.compile(r"[.!?]+(?=\s|$)")
 DECIMAL = re.compile(r"\d+[.,]\d+")
 RUBLE = re.compile(r"(₽|руб|коп)", re.IGNORECASE)
 DEGENERATE = re.compile(r"(портфел|песочниц|не отража|вырожден)", re.IGNORECASE)
+DOT_DECIMAL = re.compile(r"\d\.\d")
+ACTION_START = re.compile(r"^\s*(Покупаете|Продаёте|Покупка|Продажа)", re.IGNORECASE)
+# Формальные обороты, из-за которых текст читается как выгрузка, а не как реплика.
+FORMAL_PHRASES = (
+    "стоимость заявки",
+    "по итогам расчёта",
+    "в результате проверки",
+    "исполнение как есть",
+)
+# Служебные имена полей, которые модель не должна произносить в человеческом тексте.
+FIELD_PHRASES = (
+    "объём покрытия",
+    "уровень достаточности",
+    "totalBps",
+    "asIs",
+)
 
 
 # START_CONTRACT: text_metrics
@@ -95,6 +115,7 @@ def text_metrics(text: str, tickers: Iterable[str] = (), degenerate: bool = Fals
     identifiers = INTERNAL_ID.findall(text)
     # Числа вида «286.00» не должны считаться концом предложения.
     sentences = [part for part in SENTENCE_END.split(DECIMAL.sub("N", text)) if part.strip()]
+    paragraphs = [part for part in text.split("\n\n") if part.strip()]
     return {
         "latinOutsideTickers": latin,
         "internalKeys": internal,
@@ -102,6 +123,11 @@ def text_metrics(text: str, tickers: Iterable[str] = (), degenerate: bool = Fals
         "hasRuble": bool(RUBLE.search(text)),
         "hasDegenerateCaveat": bool(DEGENERATE.search(text)) if degenerate else None,
         "sentences": len(sentences),
+        "paragraphs": len(paragraphs),
+        "fieldPhrases": [phrase for phrase in FIELD_PHRASES if phrase.lower() in text.lower()],
+        "formalPhrases": [phrase for phrase in FORMAL_PHRASES if phrase.lower() in text.lower()],
+        "startsWithAction": bool(ACTION_START.match(text)),
+        "dotDecimals": len(DOT_DECIMAL.findall(text)),
         "length": len(text),
         "clean": not latin and not internal and not identifiers,
     }
@@ -127,6 +153,11 @@ def summarize(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
     caveted = sum(1 for row in degenerate_rows if row["metrics"]["hasDegenerateCaveat"])
     sentences = sorted(row["metrics"]["sentences"] for row in texts)
     invented = sum(1 for row in texts if row.get("invented"))
+    single_paragraph = sum(1 for row in texts if row["metrics"].get("paragraphs", 1) == 1)
+    comma_numbers = sum(1 for row in texts if row["metrics"].get("dotDecimals", 1) == 0)
+    field_phrases = sum(1 for row in texts if row["metrics"].get("fieldPhrases"))
+    formal = sum(1 for row in texts if row["metrics"].get("formalPhrases"))
+    action = sum(1 for row in texts if row["metrics"].get("startsWithAction"))
     return {
         "texts": total,
         "usableTexts": total,
@@ -136,6 +167,12 @@ def summarize(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
         "degenerateCaveatShare": round(caveted * 100 / len(degenerate_rows)) if degenerate_rows else None,
         "inventedTexts": invented,
         "sentencesMedian": sentences[len(sentences) // 2],
+        # Записи старого артефакта этих полей не знают: считаем их отсутствие как «не измерено».
+        "singleParagraphShare": round(single_paragraph * 100 / total),
+        "commaNumbersShare": round(comma_numbers * 100 / total),
+        "fieldPhraseTexts": field_phrases,
+        "formalPhraseTexts": formal,
+        "actionStartShare": round(action * 100 / total),
     }
 
 
@@ -164,7 +201,10 @@ async def run_current(requests: int, fixtures: Path, model_client: Any) -> list[
         ]
         degenerate = any(value > 100 for value in share_values)
         allowed = numbers_in_payload(payload) | numbers_in_payload({"derived": derived_numbers(payload)})
-        invented = sorted(numbers_in_text(result.text) - allowed)
+        # Когда проверка отклонила текст модели, в артефакт идут именно её числа:
+        # иначе причина отказа теряется и доказательство не отвечает на вопрос «какие».
+        rejected = sorted(numbers_in_text(result.text) - allowed)
+        invented = sorted(result.invented_numbers) or rejected
         # Любая деградация означает шаблон, а не текст модели: в метрики языка он не идёт.
         usable = not result.degraded
         rows.append(
@@ -192,7 +232,8 @@ def metrics_from_artifact(path: Path) -> list[dict[str, Any]]:
         return []
     artifact = json.loads(path.read_text(encoding="utf-8"))
     rows: list[dict[str, Any]] = []
-    for item in artifact.get("results") or []:
+    # Прошлые артефакты писали тексты в двух формах: `results` и `current.rows`.
+    for item in artifact.get("results") or artifact.get("current", {}).get("rows") or []:
         text = item.get("text") or ""
         if not text:
             continue
