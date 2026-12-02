@@ -1,4 +1,4 @@
-<GraceChangeSpec graceVersion="4.0" status="approved">
+<GraceChangeSpec graceVersion="4.0" status="applied">
   <C-042-REPO-CLEANUP>
     <Summary>
       Гигиена репозитория к передаче: живые ссылки в доказательствах, удаление осиротевших файлов, одна

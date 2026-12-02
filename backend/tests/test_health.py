@@ -19,6 +19,20 @@ async def client() -> AsyncClient:
         yield http_client
 
 
+def test_version_matches_pyproject() -> None:
+    """Версия проекта и версия пакета не расходятся: релиз правит манифест, тест ловит расхождение."""
+    import tomllib
+    from pathlib import Path
+
+    import app
+
+    pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    with pyproject.open("rb") as handle:
+        declared = tomllib.load(handle)["project"]["version"]
+
+    assert declared == app.__version__
+
+
 async def test_health_returns_ok(client: AsyncClient) -> None:
     response = await client.get("/health")
 
