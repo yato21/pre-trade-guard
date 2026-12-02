@@ -19,7 +19,6 @@
 #   DECIMAL - число с точкой или запятой, чтобы не считать его концом предложения
 #   RUBLE - признак рублёвой суммы в тексте
 #   DEGENERATE - признак оговорки о вырожденных данных
-#   allowed_with_roundings - законные округления: замер считает выдуманные числа так же, как ворота
 #   DOT_DECIMAL - число с точкой в дробной части: для русского текста это ошибка записи
 #   FIELD_PHRASES - служебные имена полей, которых в человеческом тексте быть не должно
 #   ACTION_START - текст начинается с действия клиента, а не с «по итогам расчёта»
@@ -51,12 +50,7 @@ from typing import Any, Iterable, Sequence
 from app.api.schemas import CheckRequest
 from app.config import BACKEND_ROOT, REPO_ROOT, load_env_file
 from app.llm.client import create_llm_client, parse_timeout
-from app.llm.orchestrator import (
-    allowed_with_roundings,
-    derived_numbers,
-    numbers_in_payload,
-    numbers_in_text,
-)
+from app.llm.orchestrator import derived_numbers, numbers_in_payload, numbers_in_text
 from app.service.check_service import CheckService
 from app.tools.bench_latency import FixtureClient, fixture_cases
 
@@ -212,6 +206,8 @@ async def run_current(requests: int, fixtures: Path, model_client: Any) -> list[
         # Числа считаем так же, как ворота: законные округления разрешены, иначе метрика
         # объявляет выдумкой читаемую форму того же расчёта (ложное срабатывание замера).
         # Когда проверка отклонила текст, в артефакт идут именно её числа.
+        from app.llm.orchestrator import allowed_with_roundings
+
         allowed_rounded = allowed_with_roundings(allowed)
         rejected_by_gates = sorted(numbers_in_text(result.text) - allowed_rounded)
         invented = sorted(result.invented_numbers) or rejected_by_gates
