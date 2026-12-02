@@ -19,6 +19,7 @@
 #   DECIMAL - число с точкой или запятой, чтобы не считать его концом предложения
 #   RUBLE - признак рублёвой суммы в тексте
 #   DEGENERATE - признак оговорки о вырожденных данных
+#   allowed_with_roundings - законные округления: замер считает выдуманные числа так же, как ворота
 #   DOT_DECIMAL - число с точкой в дробной части: для русского текста это ошибка записи
 #   FIELD_PHRASES - служебные имена полей, которых в человеческом тексте быть не должно
 #   ACTION_START - текст начинается с действия клиента, а не с «по итогам расчёта»
@@ -171,7 +172,8 @@ def summarize(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
         "rubleShare": round(ruble * 100 / total),
         "degenerateCaveatShare": round(caveted * 100 / len(degenerate_rows)) if degenerate_rows else None,
         "inventedTexts": invented,
-        "rejectedByGatesTexts": sum(1 for row in texts if row.get("degraded")),
+        # Считаем по всем строкам: `texts` уже отфильтрован по пригодности, и счётчик всегда был бы нулём.
+        "rejectedByGatesTexts": sum(1 for row in rows if row.get("degraded")),
         "sentencesMedian": sentences[len(sentences) // 2],
         # Записи старого артефакта этих полей не знают: считаем их отсутствие как «не измерено».
         "singleParagraphShare": round(single_paragraph * 100 / total),
@@ -211,8 +213,8 @@ async def run_current(requests: int, fixtures: Path, model_client: Any) -> list[
         # объявляет выдумкой читаемую форму того же расчёта (ложное срабатывание замера).
         # Когда проверка отклонила текст, в артефакт идут именно её числа.
         allowed_rounded = allowed_with_roundings(allowed)
-        rejected_strict = sorted(numbers_in_text(result.text) - allowed_rounded)
-        invented = sorted(result.invented_numbers) or rejected_strict
+        rejected_by_gates = sorted(numbers_in_text(result.text) - allowed_rounded)
+        invented = sorted(result.invented_numbers) or rejected_by_gates
         # Любая деградация означает шаблон, а не текст модели: в метрики языка он не идёт.
         usable = not result.degraded
         rows.append(
@@ -223,7 +225,7 @@ async def run_current(requests: int, fixtures: Path, model_client: Any) -> list[
                 "reason": result.reason,
                 "usable": usable,
                 "invented": invented,
-                "rejectedStrict": rejected_strict,
+                "rejectedByGates": rejected_by_gates,
                 "metrics": text_metrics(result.text, [ticker], degenerate),
             }
         )

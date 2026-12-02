@@ -756,6 +756,15 @@ def test_text_formatting_keeps_identifiers_urls_and_dates() -> None:
     assert format_number("-300.15") == "-300,15"
     assert format_number("\u2212300.15") == "-300,15"
 
+    from app.llm.orchestrator import project_payload
+
+    projected = project_payload(
+        {"m": "SU26238RMFS4: цена 300.15", "id": "SU26238RMFS4", "url": "https://x/1234567"}
+    )
+    assert projected["m"] == "SU26238RMFS4: цена 300,15"
+    assert projected["id"] == "SU26238RMFS4"
+    assert projected["url"] == "https://x/1234567"
+
 
 def test_prompt_bench_measures_russian_numbers_and_paragraphs() -> None:
     """Замер видит русскую запись чисел, один абзац и служебные имена полей."""
