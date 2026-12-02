@@ -22,7 +22,6 @@ async def client() -> AsyncClient:
 def test_version_matches_pyproject() -> None:
     """Версия проекта и версия пакета не расходятся: релиз правит манифест, тест ловит расхождение."""
     import tomllib
-    from pathlib import Path
 
     import app
 

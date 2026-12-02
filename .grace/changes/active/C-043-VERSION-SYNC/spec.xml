@@ -36,7 +36,7 @@
       </Criterion>
     </AcceptanceCriteria>
     <AffectedAreas>
-      <M-APP-BOOTSTRAP />
+      <M-CHECK-API />
     </AffectedAreas>
     <VerificationIntent>
       <ExpectedCommand>cd backend &amp;&amp; python3 -m pytest -q</ExpectedCommand>

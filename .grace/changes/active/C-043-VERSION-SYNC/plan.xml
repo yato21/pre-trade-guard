@@ -14,7 +14,7 @@
     </BaselineAssertions>
     <TargetAssertions>
       <MustVerify>
-        <Module>M-APP-BOOTSTRAP</Module>
+        <Module>M-CHECK-API</Module>
       </MustVerify>
       <MustPassCommand>
         <Command budgetSeconds="600">cd backend &amp;&amp; python3 -m pytest -q</Command>
@@ -25,10 +25,10 @@
     </TargetAssertions>
     <DurableScope>
       <GraphAnchors>
-        <M-APP-BOOTSTRAP />
+        <M-CHECK-API />
       </GraphAnchors>
       <VerificationAnchors>
-        <V-M-APP-BOOTSTRAP />
+        <V-M-CHECK-API />
       </VerificationAnchors>
     </DurableScope>
     <ObservedWriteScope>
