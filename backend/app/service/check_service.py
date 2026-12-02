@@ -37,7 +37,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Awaitable, Callable, ClassVar, Mapping, Sequence
 
 from app.account.snapshot import (
@@ -749,9 +749,14 @@ def _distance_share(metrics: "MarginMetrics") -> Decimal | None:
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: _order_value_rub
 def _order_value_rub(walk: WalkResult, request: CheckRequest, lot_size: Decimal) -> Decimal:
-    """Номинал заявки: количество × лот × цена. Для лимита цена фиксирована, для рынка — средняя."""
+    """Номинал заявки: количество × лот × цена. Для лимита цена фиксирована, для рынка — средняя.
+
+    Цена берётся в той же записи, в какой её видит клиент (четыре знака — `format_money`): иначе
+    сумма заявки не сходится с ценой в ответе на длинных заявках, и живой эталон это ловит.
+    """
     price = Decimal(str(request.price)) if request.price is not None else walk.vwap
-    return order_notional(Decimal(int(request.quantity)), lot_size, price)
+    shown_price = price.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+    return order_notional(Decimal(int(request.quantity)), lot_size, shown_price)
 
 
 # START_CONTRACT: _fill_status

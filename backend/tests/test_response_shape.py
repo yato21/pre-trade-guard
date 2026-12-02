@@ -86,6 +86,45 @@ async def test_sell_order_value_is_the_notional() -> None:
     assert Decimal(execution["orderValueRub"]) == expected
 
 
+def test_order_value_is_computed_from_the_price_shown_to_the_client() -> None:
+    """Номинал считается от цены в записи клиента: иначе сумма расходится с ответом (живой прогон 02.12)."""
+    from decimal import Decimal
+
+    from app.api.schemas import CheckRequest
+    from app.execution.book import WalkResult
+    from app.service.check_service import _order_value_rub
+
+    walk = WalkResult(
+        vwap=Decimal("284.5120634448"),
+        filled_lots=Decimal(1000),
+        coverage=Decimal("0.5"),
+        slippage_bps=Decimal("1.2"),
+        worst_price=Decimal("284.60"),
+        impact_extra_bps=Decimal("0.4"),
+        impact_extra_range_bps=None,
+        estimated=False,
+    )
+    request = CheckRequest.model_validate(
+        {**request_payload(quantity=1_000_000, orderType="market", price=None)}
+    )
+
+    value = _order_value_rub(walk, request, Decimal(1))
+
+    # Цена в ответе — «284.5121» (четыре знака), и сумма обязана сойтись именно с ней.
+    assert value == Decimal(1_000_000) * Decimal("284.5121")
+
+
+async def test_order_value_matches_the_price_shown_in_the_response() -> None:
+    """Сумма заявки сходится с ценой из ответа: живой эталон ловил расхождение на длинных заявках."""
+    response = await check_with(request_payload(quantity=500, orderType="market", price=None))
+    execution = execution_of(response)
+    shown_price = Decimal(execution["asIs"]["vwap"])
+    lot_size = Decimal(str(response.instrument.lot_size))
+    expected = (Decimal(500) * lot_size * shown_price).quantize(Decimal("0.0001"))
+
+    assert Decimal(execution["orderValueRub"]) == expected
+
+
 async def test_market_order_value_is_marked_estimated() -> None:
     """У рыночной заявки цены нет — сумма честно помечается оценкой."""
     response = await check_with(request_payload(orderType="market", price=None))
