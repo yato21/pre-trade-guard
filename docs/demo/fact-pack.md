@@ -37,8 +37,9 @@
   [check.schema.json](../../backend/contract/check.schema.json); клиент T-Invest MCP.
 - **Данные из MCP (живые, песочница):** `invest_get_orderbook`, `invest_get_candles`, `invest_get_portfolio`,
   `invest_get_broker_account_margin`, `invest_get_risk_rates`, `invest_get_dividends`, `invest_get_bond_events`,
-  `invest_get_order_price`, `invest_get_trading_statuses`, `invest_create_order` и другие — полный список
-  вызовов в `backend/app/market`, `backend/app/account`, `backend/app/orders`.
+  `invest_get_order_price`, `invest_get_trading_statuses`, `invest_create_order` и другие — обёртки вызовов
+  в `backend/app/mcp/client.py`, использование по расчётам в `backend/app/market`, `backend/app/account`,
+  `backend/app/orders`.
 - **Что считает система:** проход по стакану (средняя цена, удар), издержки и проскальзывание, статус
   исполнения с остатком, доля бумаги и сектора, маржа и запас обеспечения, ближайшие события, альтернативная
   цена и ожидаемые издержки, аномалии (спред, разрыв, тонкий стакан).
@@ -58,10 +59,10 @@
 | Тесты бэкенда | 576 | `backend && python3 -m pytest -q` |
 | Тесты фронта | 187 в 19 файлах | `frontend && npx vitest run` |
 | Живой эталон формы ответа | 16 записей из 16 без отказов | `backend/artifacts/response-shape-c032.json` |
-| Проверка заявки (живая) | 0,3–1,3 с | замер 02.12 |
-| Текст модели | ≈1,8 с, 2 предложения, чисел в тексте нет | `backend/artifacts/prompt-bench-prototype-v2-prod.json` |
+| Проверка заявки (живая) | 0,3–2,1 с, из них 2,07 с — холодный старт | замер сессии 02.12 |
+| Текст модели | ≈1,8 с (замер сессии 02.12); 2 предложения, чисел в тексте нет | замер сессии; форма текста — `backend/artifacts/prompt-bench-prototype-v2-prod.json` |
 | Отправка заявки в песочницу | ≈0,7 с | замер 02.12 |
-| Контраст издержек | SBER 0,18 б.п. / RNFT 3,49 б.п. | замер 02.12 |
+| Контраст издержек | SBER 0,18 б.п. / RNFT 3,49 б.п. (7,5 ₽ на 21 525 ₽) | замер 02.12, кадры записи |
 
 ## 6. Ограничения и что раскрыть экспертам
 

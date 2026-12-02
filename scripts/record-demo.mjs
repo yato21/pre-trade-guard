@@ -1,9 +1,44 @@
 // Запись демо: CDP-скринкаст кадров с метками времени + сценарий RNFT → карточка → SBER → отправка.
-import { chromium } from "playwright-core";
+// Порядок съёмки и сборка видео описаны в docs/demo/scenario.md.
+//
+// Запуск (playwright-core не в зависимостях проекта):
+//   cd .backups && mkdir -p pw && cd pw && npm i --cache ../npm-cache playwright-core
+//   cd .. && cd .. && node scripts/record-demo.mjs          # или PLAYWRIGHT_CORE_DIR=...
 import { mkdirSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+
+async function loadPlaywright() {
+  const candidates = [];
+  if (process.env.PLAYWRIGHT_CORE_DIR) {
+    candidates.push(new URL(`playwright-core/index.js`, pathToFileURL(process.env.PLAYWRIGHT_CORE_DIR + "/")).href);
+  }
+  candidates.push(new URL("../.backups/pw/node_modules/playwright-core/index.js", import.meta.url).href);
+  const normalize = (mod) => (mod && mod.chromium ? mod : mod?.default);
+  for (const specifier of candidates) {
+    try {
+      const mod = normalize(await import(specifier));
+      if (mod?.chromium) return mod;
+    } catch (error) {
+      if (!String(error?.code ?? "").includes("ERR_MODULE_NOT_FOUND")) throw error;
+    }
+  }
+  try {
+    const mod = normalize(await import("playwright-core"));
+    if (mod?.chromium) return mod;
+  } catch {
+    console.error(
+      "Не найден playwright-core. Установите его: cd .backups/pw && npm i --cache ../npm-cache playwright-core\n" +
+      "Либо укажите PLAYWRIGHT_CORE_DIR на каталог с node_modules/playwright-core.",
+    );
+    process.exit(2);
+  }
+  throw new Error("playwright-core найден, но не экспортирует chromium");
+}
+
+const { chromium } = await loadPlaywright();
 
 const APP = process.env.APP_URL || "http://localhost:5173/";
-const OUT = process.env.FRAMES_DIR || "/home/yato/project/T-Invest/.backups/demo-run";
+const OUT = process.env.FRAMES_DIR || "demo-frames";
 mkdirSync(OUT, { recursive: true });
 const marks = [];
 
@@ -70,5 +105,6 @@ await page.waitForTimeout(2000);
 await cdp.send("Page.stopScreencast");
 writeFileSync(`${OUT}/marks.json`, JSON.stringify(marks, null, 0));
 console.log("кадров:", frame, "| длительность, с:", ((Date.now() - started) / 1000).toFixed(1));
+console.log("кадры и marks.json:", OUT, "— сборка видео описана в docs/demo/scenario.md");
 await context.close();
 await browser.close();

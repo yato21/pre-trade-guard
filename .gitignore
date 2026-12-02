@@ -30,6 +30,7 @@ backend/artifacts/orders-idempotency.json
 
 # архивы базы стакана (ADR-0013): в git не попадают
 .backups/
+demo-frames/
 
 # одноразовый макет экрана заявки (C-023): живёт локально, в git не идёт
 prototype/order-guard/

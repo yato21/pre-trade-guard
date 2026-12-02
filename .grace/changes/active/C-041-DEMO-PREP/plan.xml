@@ -1,5 +1,5 @@
 <GraceChangePlan graceVersion="4.0" status="approved">
-  <C-040-DEMO-PREP>
+  <C-041-DEMO-PREP>
     <IntentSummary>
       Собрать сценарий демо, скрипт записи с черновым видео и факт-пакет для презентации к чеку 3 декабря.
     </IntentSummary>
@@ -14,7 +14,7 @@
     </BaselineAssertions>
     <TargetAssertions>
       <MustVerify>
-        <Module>M-DOCS-DEMO</Module>
+        <Module>M-DOCS</Module>
       </MustVerify>
       <MustExist>
         <Value>docs/demo/scenario.md</Value>
@@ -31,10 +31,10 @@
     </TargetAssertions>
     <DurableScope>
       <GraphAnchors>
-        <M-DOCS-DEMO />
+        <M-DOCS />
       </GraphAnchors>
       <VerificationAnchors>
-        <V-M-DOCS-DEMO />
+        <V-M-DOCS />
       </VerificationAnchors>
     </DurableScope>
     <ObservedWriteScope>
@@ -97,5 +97,5 @@
         </Verification>
       </T-003>
     </ImplementationPlan>
-  </C-040-DEMO-PREP>
+  </C-041-DEMO-PREP>
 </GraceChangePlan>

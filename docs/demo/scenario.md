@@ -13,8 +13,11 @@
 3. **SBER, покупка 10 лотов** — контраст по издержкам (≈0,18 б.п.);
 4. **«Купить»** — заявка уходит в песочницу, приходит номер и статус «исполнена».
 
-Ожидаемые числа записи 02.12: RNFT ≈3,5 б.п. и 21 525 ₽, SBER ≈0,18 б.п. и 2 850 ₽, проверка 0,3–1,3 с,
-текст модели ≈1,8 с, отправка заявки ≈0,7 с.
+Ожидаемые числа записи 02.12 (цена меняется в момент проверки, поэтому суммы в подписи под формой и в
+карточке чуть расходятся): RNFT — издержки 7,5 ₽ (3,49 б.п.), стоимость заявки 21 525 ₽ в карточке и
+≈21 518 ₽ в подписи под формой, доля 2,2%; SBER — издержки 0,18 б.п. и ≈2 848 ₽ за 10 лотов. Тайминги
+сессии 02.12: проверка 0,3–2,1 с (2,07 с — холодный старт на первой проверке), текст модели ≈1,8 с,
+отправка заявки ≈0,7 с.
 
 ## Как снять запись
 
@@ -23,17 +26,21 @@
 ```bash
 cd backend && python3 -m uvicorn app.main:app --port 8000 &
 cd frontend && npm run dev &
-cd .backups/pw && npm i --cache ../npm-cache playwright-core   # один раз, из workspace
-node ../../scripts/record-demo.mjs                             # кадры и marks.json в /tmp/demo-run
+mkdir -p .backups/pw && cd .backups/pw && npm i --cache ../npm-cache playwright-core   # один раз
+cd ../.. && node scripts/record-demo.mjs                                               # кадры и marks.json в demo-frames/
 ```
 
+Скрипт понимает `PLAYWRIGHT_CORE_DIR` (каталог с `node_modules/playwright-core`) и `FRAMES_DIR`
+(куда складывать кадры, по умолчанию `demo-frames/` в текущем каталоге; каталог не коммитится).
+
 Скрипт `scripts/record-demo.mjs` снимает скринкаст через CDP и пишет метки времени, поэтому собранное видео
-идёт в реальном темпе. Сборка (фрагмент ниже — обычный текст, запускать в шелле):
+идёт в реальном темпе. Проверено 02.12: `node scripts/record-demo.mjs` из корня репозитория после установки
+`playwright-core` в `.backups/pw` (см. выше) — 93 кадра, ≈32 с. Сборка (фрагмент ниже — обычный текст, запускать в шелле):
 
 ```text
 python3 - <<'PY'
 import json, pathlib
-run = pathlib.Path("/tmp/demo-run"); marks = json.loads((run / "marks.json").read_text())
+run = pathlib.Path("demo-frames"); marks = json.loads((run / "marks.json").read_text())
 lines = ["ffconcat version 1.0"]
 for i, m in enumerate(marks):
     nxt = marks[i + 1]["at"] if i + 1 < len(marks) else m["at"] + 0.8
@@ -66,6 +73,7 @@ ffmpeg -f concat -safe 0 -i demo-list.txt -vsync vfr -c:v libx264 -crf 23 -pix_f
 
 ## Перед записью
 
+0. Удалить прошлые кадры (`rm -rf demo-frames`) и после сборки видео тоже — каталог не коммитится.
 1. Прогнать сценарий дважды в торговую сессию и убедиться, что позиции счёта не «прыгают» между
    проверками (в песочнице 02.12 доля SBER один раз показала 652%, потом позиции обнулились).
 2. Закрыть лишние окна и проверить, что в кадр не попадают токены и содержимое `.env`.

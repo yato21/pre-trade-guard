@@ -1,5 +1,5 @@
 <GraceChangeSpec graceVersion="4.0" status="approved">
-  <C-040-DEMO-PREP>
+  <C-041-DEMO-PREP>
     <Summary>
       Материалы обязательного чека 3 декабря: сценарий демо, воспроизводимая запись и факт-пакет для
       презентации. Продуктовое поведение не меняется.
@@ -57,7 +57,7 @@
       </Criterion>
     </AcceptanceCriteria>
     <AffectedAreas>
-      <M-DOCS-DEMO />
+      <M-DOCS />
     </AffectedAreas>
     <VerificationIntent>
       <ExpectedCommand>grace lint --path . --failOnErrors</ExpectedCommand>
@@ -69,6 +69,11 @@
       <Assumption>
         Запись снимается в торговую сессию: вне сессии рыночные числа не показательны.
       </Assumption>
+      <Assumption>
+        Ревизия C-040 → C-041: по ревью PR #75 анкоры приведены к существующим `M-DOCS`/`V-M-DOCS`, скрипт
+        записи запускается из корня репозитория, пути кадров и числа в сценарии приведены к самой записи.
+        Предыдущая версия бандла помечена заменённой.
+      </Assumption>
     </Assumptions>
-  </C-040-DEMO-PREP>
+  </C-041-DEMO-PREP>
 </GraceChangeSpec>
