@@ -23,6 +23,16 @@
 #   META_KEYS - метаполя ответа, чьи цифры не считаются числами расчёта (включая имена инструментов)
 #   MODEL_PAYLOAD_DROP - служебные поля ответа, которые модели не нужны
 #   project_payload - проекция ответа для модели без повторов источников
+#   UNFORMATTED_KEYS - поля проекции, которые нельзя переписывать в русскую запись
+#   NUMBER - число в готовой фразе: не внутри идентификатора и не часть даты
+#   DATETIME - дата-время внутри фразы
+#   URL - ссылка внутри фразы: её цифры не суммы
+#   ISO_OR_ID - значение, которое форматировать нельзя: дата, время, uuid, тикер с цифрами
+#   GROUP - разделитель разрядов
+#   format_number - десятичная запятая и разделитель разрядов у одного числа
+#   format_prose - все числа в строке по-русски, остальное без изменений
+#   format_money - сумма в рублях с копейками
+#   format_bps - величина в базисных пунктах с двумя знаками
 #   log - логгер оркестратора: отказ инструмента, отказ модели, отклонённые числа
 #   allowed_with_roundings - разрешённые числа с округлениями и усечениями
 #   numbers_in_text - нормализованные числа, которые видит клиент
@@ -74,23 +84,27 @@ MAX_TOOL_CALLS_PER_CALL = 8
 MODEL_OPTIONS: dict[str, Any] = {"reasoning": {"enabled": False}, "max_tokens": 400}
 
 SYSTEM_PROMPT = (
-    "Ты — помощник брокерского приложения. Объясняешь клиенту последствия уже посчитанной заявки.\n"
-    "Правила, которые нельзя нарушать:\n"
-    "1. Числа бери только из данных расчёта. Не считай сам ни проценты, ни рубли, ни базисные пункты,\n"
-    "   не округляй и не пересчитывай одну величину в другую.\n"
-    "2. Пиши простыми словами: сначала что произойдёт с заявкой, затем сумма в рублях, затем проценты.\n"
-    "   Денежные суммы бери только из блока derived (стоимость заявки, издержки, комиссия,\n"
-    "   проскальзывание, разница лучших цен); других сумм не называй вовсе. Если сумма помечена\n"
-    "   как оценка (маркет-заявка без цены), так и скажи. Базисные пункты — уточнение после рублей,\n"
-    "   с расшифровкой один раз (один базисный пункт — сотая доля процента).\n"
-    "3. Пиши по-русски. Латиницей — только тикеры бумаг. Не называй имена полей и внутренние\n"
-    "   идентификаторы: бумагу называй тикером, цену — «руб.» или «₽», издержки — «руб.» или «б.п.».\n"
-    "4. Если значение вырожденное (доля больше 100%, очередь в тысячи лотов при малой заявке),\n"
-    "   скажи прямо, что данные портфеля или песочницы не отражают типичную ситуацию.\n"
-    "5. Если данных для вывода не хватает, скажи, чего не хватает и что осталось не проверенным.\n"
-    "6. Три-четыре предложения, без списков, заголовков и разметки.\n"
-    "7. Никаких советов, прогнозов и оценок вероятности: только последствия заявки.\n"
-    "8. Упомяни, что это расчёт на момент проверки.\n"
+    "Ты пишешь короткую реплику к заявке в брокерском приложении: клиент уже собрал заявку, и ты\n"
+    "объясняешь её последствия так, как объяснил бы внимательный брокер — одной мыслью и без канцелярита.\n"
+    "Что нельзя нарушать:\n"
+    "1. Числа бери только из данных расчёта, включая готовые формулировки и сообщения проверок. Не считай\n"
+    "   сам, не округляй по-своему и не переводи одну величину в другую. Величину, помеченную как оценка,\n"
+    "   называй словом «примерно».\n"
+    "2. Пиши числа по-русски: десятичная запятая, разряды через пробел, сумма — с «₽»: «300 200,00 ₽».\n"
+    "   Проценты — «%», базисные пункты — «б.п.»; расшифруй их один раз, только если они есть в тексте.\n"
+    "3. Начни с того, что произойдёт с заявкой и сколько за неё заплатите в рублях. Затем — главное последствие\n"
+    "   (цена или риск), затем — что осталось непроверенным. Обороты «по итогам расчёта», «в результате\n"
+    "   проверки», «стоимость заявки» и «исполнение как есть» не используй: это язык выгрузки.\n"
+    "4. Никаких служебных имён: не «объём покрытия 0,5», а «исполнится примерно наполовину»; не\n"
+    "   «уровень достаточности 3,2», а «обеспечения хватает с запасом» — и назови порог словами.\n"
+    "5. Один абзац, три-четыре предложения. Без списков, заголовков, разметки и переносов строк.\n"
+    "6. По-русски; латиницей — только тикер бумаги. Не называй имена полей и внутренние идентификаторы.\n"
+    "   Английские слова из данных переводи: не «ставка long», а «ставка для длинной позиции».\n"
+    "7. Если чего-то не хватает, скажи прямо чего: «вероятность исполнения не рассчитана — нет минутных\n"
+    "   свечей». Если значение вырожденное, скажи, что данные портфеля или песочницы не отражают обычную\n"
+    "   ситуацию.\n"
+    "8. Никаких советов, прогнозов и оценок вероятности сверх данных: только последствия заявки.\n"
+    "9. Один раз упомяни, что это расчёт на момент проверки.\n"
     "Ответ — только текст, без разметки и без списка использованных чисел."
 )
 
@@ -101,11 +115,87 @@ TOOLS_RULE = (
 )
 
 STYLE_EXAMPLE = (
-    "\nПример стиля (не шаблон, а образец тона):\n"
-    "«Заявка на покупку 10 лотов SBER по 286,00 ₽ встанет в очередь: перед вами 40 лотов. "
-    "Разница между лучшей ценой покупки и продажи — 1 копейка, поэтому исполнение по рынку "
-    "обойдётся примерно в 1 500 ₽ (0,5% суммы заявки). Это расчёт на момент проверки.»\n"
+    "\nПример стиля (не шаблон, а образец тона и плотности):\n"
+    "«Покупаете 20 лотов SBER примерно за 60 040,00 ₽ — заявка закрывается полностью по средней цене "
+    "300,26 ₽. Издержки 75,45 ₽, это 0,13% суммы заявки, а доля бумаги после сделки 31,5% при пороге "
+    "25% — выше нормы. Обеспечения хватает с запасом: 3,2 при пороге 2,0. Вероятность исполнения не "
+    "посчитана — нет минутных свечей; всё это расчёт на момент проверки.»\n"
 )
+
+# Числа для модели пишутся по-русски: «300,15» и «300 200,00 ₽». Модель цитирует числа из
+# ответа расчёта, а там они записаны машиной; точка в дробной части читается как техническая
+# выгрузка. Форматирование не придумывает величин — меняется только запись посчитанного числа,
+# поэтому проверка чисел остаётся строгой.
+NUMBER = re.compile(r"(?<![\w.,-])([\u2212-]?\d+(?:[.,]\d+)?)(?!\w|[.,]\d)")
+# Значение целиком — идентификатор, а не фраза: дата-время ISO, uuid, тикер или uid с цифрами.
+# Форматировать такие значения нельзя, а вот числа внутри фразы («SU26238RMFS4: цена 300.15») — можно,
+# поэтому проверка применяется только к значениям без пробелов (см. `_ru_strings`).
+ISO_OR_ID = re.compile(
+    r"^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?)?"
+    r"|^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    r"|^[A-Za-z]+\d"
+    r"|^[A-Za-z]{2,}\d[A-Za-z0-9]*$"
+    r"|^\S+://",
+    re.IGNORECASE,
+)
+# Даты, время и ссылки внутри фразы: их числа не трогаем вовсе — «03:00:00» и «/1234» не деньги.
+DATETIME = re.compile(r"\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?Z?)?")
+URL = re.compile(r"\S+://\S+")
+GROUP = "\u00a0"
+
+
+def format_number(raw: str) -> str:
+    """Записать число по-русски: запятая в дробной части и неразрывный пробел между разрядами."""
+    text = raw.strip()
+    if not text or ISO_OR_ID.search(text):
+        return raw
+    if "." not in text and "," not in text and text.startswith("0") and len(text) > 1:
+        return raw
+    try:
+        value = Decimal(text.replace(",", ".").replace("\u2212", "-"))
+    except (InvalidOperation, ValueError):
+        return raw
+    sign = "-" if value < 0 else ""
+    value = abs(value)
+    whole, _, fraction = format(value, "f").partition(".")
+    # Год «2026» и другие короткие целые не группируем: «2 026» — уже не год. Разряды появляются
+    # у длинных чисел и у сумм с копейками, где «1 500,00» читается как деньги, а не как число.
+    grouped = whole
+    if len(whole) >= 4 and (fraction or len(whole) >= 6):
+        grouped = f"{int(whole):,}".replace(",", GROUP)
+    if not fraction:
+        return f"{sign}{grouped}"
+    return f"{sign}{grouped},{fraction}"
+
+
+def format_prose(text: str) -> str:
+    """Переписать все числа в готовой фразе, не трогая даты, время и ссылки."""
+    protected = [
+        (match.start(), match.end())
+        for pattern in (DATETIME, URL)
+        for match in pattern.finditer(text)
+    ]
+
+    def inside(match: re.Match[str]) -> bool:
+        return any(start <= match.start() and match.end() <= end for start, end in protected)
+
+    def replace(match: re.Match[str]) -> str:
+        if inside(match):
+            return match.group(0)
+        return format_number(match.group(1))
+
+    return NUMBER.sub(replace, text)
+
+
+def format_money(value: Decimal) -> str:
+    """Сумма в рублях с копейками: «300 200,00 ₽»."""
+    return f"{format_number(format(value.quantize(Decimal('0.01')), 'f'))} ₽"
+
+
+def format_bps(value: Decimal) -> str:
+    """Величина в базисных пунктах с двумя знаками: «1,67 б.п.»."""
+    return f"{format_number(format(value.quantize(Decimal('0.01')), 'f'))} б.п."
+
 
 # Числа в тексте и в расчёте сравниваются в нормализованном виде: «1 234,50» и «1234.5» — одно число.
 # Разделитель разрядов — пробел между группами по три цифры: «1 000» это одно число,
@@ -252,21 +342,21 @@ def template_text(payload: Mapping[str, Any]) -> str:
     alternative = payload.get("alternative") or {}
 
     ticker = instrument.get("ticker") or "бумага"
-    direction = "покупка" if order.get("direction") == "buy" else "продажа"
+    direction = "Покупка" if order.get("direction") == "buy" else "Продажа"
     quantity = order.get("quantity")
-    parts = [f"Заявка: {direction} {quantity} лотов {ticker}."]
-    if execution.get("totalBps") is not None:
-        parts.append(f"Издержки исполнения как есть: {execution.get('totalBps')} б.п.")
-    if alternative.get("price"):
+    parts = [f"{direction} {quantity} лотов {ticker}."]
+    order_value = _decimal(execution.get("orderValueRub"))
+    if order_value is not None:
+        parts.append(f"Сумма заявки — {format_money(order_value)}.")
+    total_bps = (execution.get("is") or {}).get("totalBps")
+    if total_bps is not None:
+        parts.append(f"Издержки исполнения — {format_bps(Decimal(str(total_bps)))}")
+    alt_price = _decimal(alternative.get("price"))
+    alt_cost = _decimal(alternative.get("expectedCostBps"))
+    if alt_price is not None and alt_cost is not None:
         parts.append(
-            f"Альтернативная цена {alternative.get('price')}, ожидаемая стоимость "
-            f"{alternative.get('expectedCostBps')} б.п."
+            f"Альтернатива по {format_money(alt_price)} с ожидаемой стоимостью {format_bps(alt_cost)}"
         )
-        if alternative.get("queueAheadLots") is not None:
-            parts.append(
-                f"В стакане по этой цене {alternative.get('queueAheadLots')} лотов, "
-                f"до цены рынку пройти {alternative.get('volumeToPriceLots')} лотов."
-            )
     parts.append("Это расчёт на момент проверки, без оценки будущего.")
     return " ".join(parts)
 
@@ -307,6 +397,39 @@ MODEL_PAYLOAD_DROP = frozenset({"sources", "latencyMs", "requestId", "snapshotAt
 #   OUTPUTS: { dict - копия ответа для сообщения модели }
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: project_payload
+# Поля, которые нельзя переписывать в русскую запись: идентификаторы и время.
+UNFORMATTED_KEYS = frozenset(
+    {
+        "requestId",
+        "snapshotAt",
+        "instrumentUid",
+        "ticker",
+        "classCode",
+        "contractVersion",
+        "eventId",
+        "correlationId",
+        "sessionId",
+    }
+)
+
+
+def _ru_strings(value: Any, key: str | None = None) -> Any:
+    """Переписать числа в строках проекции, не тронув идентификаторы и даты."""
+    if isinstance(value, str):
+        if key in UNFORMATTED_KEYS:
+            return value
+        # Идентификатор — значение без пробелов (тикер, uid, дата, ссылка): числа в нём не суммы.
+        # Фразу с пробелами форматируем: «SU26238RMFS4: цена 300.15» — это текст, а не идентификатор.
+        if " " not in value.strip() and ISO_OR_ID.search(value):
+            return value
+        return format_prose(value)
+    if isinstance(value, list):
+        return [_ru_strings(item, key) for item in value]
+    if isinstance(value, Mapping):
+        return {name: _ru_strings(item, name) for name, item in value.items()}
+    return value
+
+
 def project_payload(payload: Mapping[str, Any]) -> dict[str, Any]:
     # Копия, а не ссылки: проекция не должна менять исходный ответ, даже если её потом правят.
     projected = deepcopy(dict(payload))
@@ -322,7 +445,9 @@ def project_payload(payload: Mapping[str, Any]) -> dict[str, Any]:
         else:
             flags.append(flag)
     projected["flags"] = flags
-    return projected
+    # Модель цитирует числа из проекции, и в ответе расчёта они записаны машиной: «300.15».
+    # В тексте клиент ждёт «300,15» — поэтому для модели числа переписаны по-русски.
+    return _ru_strings(projected)
 
 
 def _decimal(value: Any) -> Decimal | None:
@@ -357,9 +482,9 @@ def derived_numbers(payload: Mapping[str, Any]) -> dict[str, Any]:
         spread = best_ask - best_bid
         derived["spreadRub"] = str(spread.quantize(Decimal("0.0001")).normalize())
         if spread >= 1:
-            derived["spreadRubText"] = f"{spread.quantize(Decimal('0.01'))} ₽"
+            derived["spreadRubText"] = format_money(spread)
         else:
-            derived["spreadRubText"] = f"{(spread * 100).quantize(Decimal('0.1'))} коп."
+            derived["spreadRubText"] = f"{format_number(format((spread * 100).quantize(Decimal('0.1')), 'f'))} коп."
 
     lot_size = _decimal(instrument.get("lotSize"))
     # Цена заявки; для маркет-заявки цены нет — берём цену исполнения из расчёта, затем середину.
@@ -369,7 +494,7 @@ def derived_numbers(payload: Mapping[str, Any]) -> dict[str, Any]:
     if lot_size is not None and price is not None and isinstance(quantity, int):
         order_value = order_notional(Decimal(quantity), lot_size, price).quantize(Decimal("0.01"))
         derived["orderValueRub"] = str(order_value)
-        derived["orderValueRubText"] = f"{order_value} ₽"
+        derived["orderValueRubText"] = format_money(order_value)
         if not order.get("price"):
             # У маркет-заявки цены нет: сумма — оценка по цене исполнения.
             derived["orderValueIsEstimate"] = True
@@ -377,7 +502,7 @@ def derived_numbers(payload: Mapping[str, Any]) -> dict[str, Any]:
     total_rub = _decimal(is_block.get("totalRub"))
     if total_rub is not None:
         derived["costRub"] = str(total_rub.quantize(Decimal("0.01")))
-        derived["costRubText"] = f"{total_rub.quantize(Decimal('0.01'))} ₽"
+        derived["costRubText"] = format_money(total_rub)
         if order_value and order_value > 0:
             share = total_rub / order_value * Decimal(100)
             derived["costSharePercent"] = str(share.quantize(Decimal("0.01")))
@@ -386,7 +511,7 @@ def derived_numbers(payload: Mapping[str, Any]) -> dict[str, Any]:
     if fees_bps is not None and order_value and order_value > 0:
         fees = (fees_bps / BPS * order_value).quantize(Decimal("0.01"))
         derived["feesRub"] = str(fees)
-        derived["feesRubText"] = f"{fees} ₽"
+        derived["feesRubText"] = format_money(fees)
     # Большие величины модель норовит округлить до «миллионов»: даём готовую формулировку.
     alternative = payload.get("alternative") if isinstance(payload.get("alternative"), Mapping) else {}
     for key, label in (("queueAheadLots", "queueAheadLotsText"), ("volumeToPriceLots", "volumeToPriceLotsText")):
@@ -402,7 +527,7 @@ def derived_numbers(payload: Mapping[str, Any]) -> dict[str, Any]:
     if slippage_bps is not None and order_value and order_value > 0:
         slippage = (slippage_bps / BPS * order_value).quantize(Decimal("0.01"))
         derived["slippageRub"] = str(slippage)
-        derived["slippageRubText"] = f"{slippage} ₽"
+        derived["slippageRubText"] = format_money(slippage)
     return derived
 
 

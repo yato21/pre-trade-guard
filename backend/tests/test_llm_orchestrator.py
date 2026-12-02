@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -498,14 +499,17 @@ DERIVED_PAYLOAD = {
 
 
 def test_prompt_reads_as_plain_language_without_unconditional_tool_rule() -> None:
-    """Инструкция требует простых слов и рублей, а безусловного правила про инструменты больше нет."""
+    """Инструкция требует простых слов, рублей и русской записи чисел, без правила про инструменты."""
     from app.llm.orchestrator import STYLE_EXAMPLE, SYSTEM_PROMPT, TOOLS_RULE
 
-    assert "простыми словами" in SYSTEM_PROMPT
-    assert "руб" in SYSTEM_PROMPT
+    assert "без канцелярита" in SYSTEM_PROMPT
+    assert "«₽»" in SYSTEM_PROMPT
+    assert "десятичная запятая" in SYSTEM_PROMPT
     assert "вырожденное" in SYSTEM_PROMPT
-    assert "не проверенным" in SYSTEM_PROMPT or "не проверено" in SYSTEM_PROMPT
-    assert "Латиницей — только тикеры" in SYSTEM_PROMPT
+    assert "не рассчитана" in SYSTEM_PROMPT
+    assert "латиницей — только тикер" in SYSTEM_PROMPT
+    assert "три-четыре предложения" in SYSTEM_PROMPT
+    assert "Один абзац" in SYSTEM_PROMPT
     assert "Пример стиля" in STYLE_EXAMPLE
     assert "Если нужных данных не хватает, вызови доступный инструмент" not in SYSTEM_PROMPT
     assert "инструмент" not in SYSTEM_PROMPT.lower(), "правило про инструменты живёт отдельно"
@@ -541,7 +545,7 @@ def test_derived_numbers_are_computed_by_code() -> None:
     derived = derived_numbers(DERIVED_PAYLOAD)
 
     assert derived["spreadRub"] == "0.02"
-    assert derived["spreadRubText"] == "2.0 коп."
+    assert derived["spreadRubText"] == "2,0 коп."
     assert derived["orderValueRub"] == "286000.00"
     assert derived["costRub"] == "640.00"
     assert derived["costSharePercent"] == "0.22"
@@ -661,3 +665,126 @@ def test_inject_context_arguments_rules() -> None:
 
     own_view = inject_context_arguments("invest_get_portfolio", {"responseView": ["BASE"]}, "acc-1")
     assert own_view["responseView"] == ["BASE"], "выбор модели не перекрываем"
+
+
+def test_russian_number_writing_stays_inside_the_calculation() -> None:
+    """«300 200,00 ₽» и «2,51 б.п.» — те же числа расчёта, а не выдуманные."""
+    from app.llm.orchestrator import format_bps, format_money, format_number, numbers_in_payload
+
+    payload = {
+        "order": {"price": "300.20"},
+        "execution": {"orderValueRub": "300200.00", "is": {"totalBps": 2.51}},
+    }
+    text = (
+        f"Сумма заявки — {format_money(Decimal('300200.00'))}, издержки — "
+        f"{format_bps(Decimal('2.51'))}, цена {format_number('300.20')} ₽."
+    )
+
+    assert "300\u00a0200,00 ₽" in text and "2,51 б.п." in text and "300,20 ₽" in text
+    assert numbers_in_text(text) <= numbers_in_payload(payload)
+
+
+def test_model_projection_writes_numbers_in_russian() -> None:
+    """Модель видит числа в русской записи, но идентификаторы и даты не переписаны."""
+    from app.llm.orchestrator import project_payload
+
+    payload = {
+        "instrument": {"ticker": "SU26238RMFS4", "lotSize": 1},
+        "order": {"price": "300.20", "quantity": 10},
+        "snapshotAt": "2026-12-02T03:00:00Z",
+        "flags": [
+            {
+                "id": "margin",
+                "message": "Покрытие ГО после сделки 1.18 ниже порога 1.50. До требования 120000.00 ₽.",
+            }
+        ],
+        "warnings": ["Нет минутных свечей: вероятность исполнения не построена."],
+    }
+
+    projected = project_payload(payload)
+
+    assert projected["order"]["price"] == "300,20"
+    assert projected["flags"][0]["message"] == (
+        "Покрытие ГО после сделки 1,18 ниже порога 1,50. До требования 120\u00a0000,00 ₽."
+    )
+    assert projected["instrument"]["ticker"] == "SU26238RMFS4"
+    assert payload["snapshotAt"] == "2026-12-02T03:00:00Z"
+    # Исходный ответ не переписан: русская запись живёт только в проекции для модели.
+    assert payload["order"]["price"] == "300.20"
+
+
+def test_fallback_template_writes_money_in_russian() -> None:
+    """Шаблон без модели называет сумму заявки и издержки в русской записи."""
+    payload = {
+        **PAYLOAD,
+        "execution": {**PAYLOAD["execution"], "orderValueRub": "300200.00"},
+    }
+
+    text = template_text(payload)
+
+    assert "Сумма заявки — 300\u00a0200,00 ₽" in text
+    assert "б.п." in text
+    from app.llm.orchestrator import numbers_in_payload
+
+    allowed = numbers_in_payload(payload) | numbers_in_payload({"derived": {"orderValueRub": "300200.00"}})
+    assert numbers_in_text(text) <= allowed
+
+
+def test_fallback_template_survives_incomplete_alternative() -> None:
+    """Фолбэк — последний рубеж: неполная альтернатива не должна его ронять."""
+    payload = {
+        **PAYLOAD,
+        "alternative": {"price": "300.20", "expectedCostBps": None},
+    }
+
+    text = template_text(payload)
+
+    assert "Альтернатива" not in text
+    assert "SBER" in text or "RNFT" in text
+
+
+def test_text_formatting_keeps_identifiers_urls_and_dates() -> None:
+    """Русская запись чисел не трогает идентификаторы, ссылки и время внутри фразы."""
+    from app.llm.orchestrator import format_number, format_prose
+
+    assert format_prose("https://example.test/1234567 и 300.15 ₽") == (
+        "https://example.test/1234567 и 300,15 ₽"
+    )
+    assert format_prose("SU26238RMFS4: цена 300.15") == "SU26238RMFS4: цена 300,15"
+    assert format_prose("снимок 2026-12-02T03:00:00Z") == "снимок 2026-12-02T03:00:00Z"
+    assert format_prose("тикер SU26238RMFS4") == "тикер SU26238RMFS4"
+    assert format_number("-300.15") == "-300,15"
+    assert format_number("\u2212300.15") == "-300,15"
+
+    from app.llm.orchestrator import project_payload
+
+    projected = project_payload(
+        {"m": "SU26238RMFS4: цена 300.15", "id": "SU26238RMFS4", "url": "https://x/1234567"}
+    )
+    assert projected["m"] == "SU26238RMFS4: цена 300,15"
+    assert projected["id"] == "SU26238RMFS4"
+    assert projected["url"] == "https://x/1234567"
+
+
+def test_prompt_bench_measures_russian_numbers_and_paragraphs() -> None:
+    """Замер видит русскую запись чисел, один абзац и служебные имена полей."""
+    from app.tools.prompt_bench import summarize, text_metrics
+
+    human = text_metrics(
+        "Покупаете 10 лотов SBER примерно за 3 000,00 ₽. Доля бумаги после сделки 31,5% при пороге 25%.",
+        tickers=["SBER"],
+    )
+    dry = text_metrics("Объём покрытия 1.0, уровень достаточности 3.2 на 3001.00 ₽.", tickers=["SBER"])
+
+    assert human["dotDecimals"] == 0 and human["paragraphs"] == 1
+    assert dry["dotDecimals"] >= 2 and dry["fieldPhrases"]
+
+    summary = summarize(
+        [
+            {"text": "а", "usable": True, "invented": [], "metrics": human},
+            {"text": "б", "usable": True, "invented": ["9"], "metrics": dry},
+        ]
+    )
+    assert summary["commaNumbersShare"] == 50
+    assert summary["singleParagraphShare"] == 100
+    assert summary["fieldPhraseTexts"] == 1

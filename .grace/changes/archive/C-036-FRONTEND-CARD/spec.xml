@@ -1,4 +1,4 @@
-<GraceChangeSpec graceVersion="4.0" status="approved">
+<GraceChangeSpec graceVersion="4.0" status="applied">
   <C-036-FRONTEND-CARD>
     <Summary>
       Редизайн карточки последствий принят в код: маржа одним высказыванием, статус читается без цвета и
