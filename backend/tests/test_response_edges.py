@@ -1,9 +1,9 @@
 """C-034 T-001: края формы ответа — мёртвый статус и сравнение неисполненной заявки.
 
-Эти проверки — гейт приёмки, а не описание текущего поведения: на коде C-032 они падают.
-`status = none` объявлен, но расчёт его не отдаёт (`full`/`partial`/`queued` покрывают все
-исходы), а `deltaVsAsIsBps` при `filledLots = 0` сравнивает альтернативу с неисполненной
-заявкой и врёт про «дешевле». Пока T-001 не выполнен, падение здесь ожидаемо.
+Проверки сторожат границы контракта: `status = none` в схеме и модели не объявлен и не
+принимается, а `deltaVsAsIsBps` при `filledLots = 0` не отдаётся вовсе — «альтернатива
+дешевле» для сделки, которой не было, было бы ложным сообщением. На коде C-032 эти тесты
+падали; теперь они держат снятые края.
 """
 
 from __future__ import annotations
@@ -65,3 +65,20 @@ async def test_zero_fill_does_not_compare_with_alternative() -> None:
     # Альтернатива остаётся (цена, очередь, вероятность), но сравнения с ней нет.
     assert body["alternative"] is not None
     assert body["alternative"]["deltaVsAsIsBps"] is None
+
+
+def test_market_order_without_visible_volume_is_an_error() -> None:
+    """Пустой объём на стороне сделки — ошибка расчёта, а не мёртвый статус «не исполнена».
+
+    На этом держится снятие `status = none` из контракта: значения некому отдать, потому что
+    рыночная заявка без объёма до сборки ответа не доходит.
+    """
+    from decimal import Decimal
+
+    from app.execution.book import ExecutionError, walk_the_book
+    from test_walk_the_book import make_book
+
+    book = make_book([("300.05", 10)], [("300.15", 0)])
+
+    with pytest.raises(ExecutionError, match="нулевой"):
+        walk_the_book(book, "buy", Decimal(1))

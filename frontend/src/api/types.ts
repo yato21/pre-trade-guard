@@ -55,9 +55,9 @@ export interface AsIsExecution {
   impactExtraBps: number;
   impactExtraRangeBps?: [number, number] | null;
   estimated: boolean;
-  // "none" отдаёт расчёт для рыночной заявки без исполнения; C-034 T-001 снимет значение
-  // из схемы, модели и типов одновременно, до тех пор карточка обязана его показать.
-  status: "full" | "partial" | "queued" | "none";
+  // «Не исполнена» в контракте нет: рыночная заявка без объёма завершается ошибкой расчёта,
+  // а лимит с остатком встаёт в очередь (C-034 T-001).
+  status: "full" | "partial" | "queued";
   remainingLots: number;
 }
 
@@ -81,7 +81,8 @@ export interface Alternative {
   /** Видны не все уровни: объём до цены может быть больше. */
   depthTruncated: boolean;
   expectedCostBps: number;
-  deltaVsAsIsBps: number;
+  /** При нулевом исполнении сравнение не отдаётся: null (C-034 T-001). */
+  deltaVsAsIsBps: number | null;
   horizonMinutes: number;
   gridSize: number;
   estimated: boolean;

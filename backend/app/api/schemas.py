@@ -209,8 +209,8 @@ class AsIsExecution(ContractModel):
         default=None, alias="impactExtraRangeBps", min_length=2, max_length=2
     )
     estimated: bool
-    # Судьба заявки машинно: «полностью», «частично», «в очереди», «не исполнена», плюс остаток.
-    status: Literal["full", "partial", "queued", "none"]
+    # Судьба заявки машинно: «полностью», «частично» или «в очереди», плюс остаток.
+    status: Literal["full", "partial", "queued"]
     remaining_lots: int = Field(alias="remainingLots", ge=0)
 
 
@@ -237,7 +237,8 @@ class Alternative(ContractModel):
     price: Money
     expected_fill_probability: float = Field(alias="expectedFillProbability", ge=0, le=1)
     expected_cost_bps: float = Field(alias="expectedCostBps")
-    delta_vs_as_is_bps: float = Field(alias="deltaVsAsIsBps")
+    # При нулевом исполнении сравнение не отдаётся: поле остаётся в контракте, но со значением null.
+    delta_vs_as_is_bps: float | None = Field(alias="deltaVsAsIsBps")
     horizon_minutes: int = Field(alias="horizonMinutes", ge=1, le=60)
     grid_size: int = Field(alias="gridSize", ge=0)
     estimated: bool

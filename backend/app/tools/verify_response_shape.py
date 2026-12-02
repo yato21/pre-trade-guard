@@ -156,7 +156,7 @@ def _alternative_problems(
         return problems
     filled = int(as_is["filledLots"])
     if filled == 0:
-        # Решение C-034 T-003: несостоявшуюся сделку с альтернативой не сравниваем.
+        # Правило C-034 T-001: несостоявшуюся сделку с альтернативой не сравниваем.
         if alternative.get("deltaVsAsIsBps") is not None:
             problems.append(f"дельта при нулевом исполнении: {label}")
         return problems
