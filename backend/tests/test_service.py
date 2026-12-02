@@ -159,11 +159,11 @@ async def test_limit_caps_partial_fill_and_keeps_remainder_in_order() -> None:
     assert any("исполняется частично" in warning for warning in response.warnings)
 
 async def test_concentration_uses_broker_portfolio_not_own_funds() -> None:
-    """Доля считается от стоимости портфеля по брокеру и от портфеля после сделки (C-039).
+    """Доля считается от стоимости портфеля по брокеру, а не от собственных средств (C-039).
 
-    На маржинальном счёте бумаг больше, чем своих денег: раньше деление на собственные средства
-    давало 696% вместо доли в портфеле (замер 30.11.2026). Теперь база — `totalAmountPortfolio`,
-    а знаменатель после сделки включает сумму заявки, поэтому доля заявки не уходит за 100%.
+    На маржинальном счёте бумаг больше, чем своих денег: деление на собственные средства давало
+    696% вместо доли в портфеле (замер 30.11.2026). База — `totalAmountPortfolio`; сделка меняет
+    состав портфеля, но не его стоимость, поэтому знаменатель один до и после.
     """
     handlers_map = handlers()
     # Позиция SBER — 50 бумаг по 300.1 ₽ = 15 005 ₽; портфель по брокеру — 20 000 ₽.
@@ -171,42 +171,37 @@ async def test_concentration_uses_broker_portfolio_not_own_funds() -> None:
         **handlers_map["invest_get_portfolio"],
         "totalAmountPortfolio": q("20000"),
     }
-    handlers_map["invest_get_broker_account_margin"] = {
-        **handlers_map["invest_get_broker_account_margin"],
-        "liquidPortfolio": q("1000"),
-    }
     client = FakeClient(handlers_map)
 
     response = await make_service(client).check(CheckRequest.model_validate(request_payload()))
-
     concentration = next(flag for flag in response.flags if flag.id == "concentration")
     share_after = Decimal(str(concentration.values["shareAfter"]))
     assets = Decimal("50") * Decimal("300.1")
     base = Decimal("20000")
     order_value = Decimal(response.order.quantity) * Decimal(response.instrument.lot_size) * Decimal(response.book.mid)
-    expected = (assets + order_value) / (base + order_value) * Decimal(100)
+    expected = (assets + order_value) / base * Decimal(100)
 
     assert abs(share_after - expected) < Decimal("0.01"), (
-        f"доля {share_after} не равна доле в портфеле после сделки {expected}"
+        f"доля {share_after} не равна доле в портфеле {expected}"
     )
-    # Старый знаменатель — ликвидная часть 1 000 ₽ — дал бы десятки тысяч процентов.
-    assert share_after < Decimal("10000")
+    # База и её источник видны в ответе: доля не «прыгает» между расчётами молча.
+    assert concentration.values["baseRub"] == float(base)
+    assert concentration.values["baseSourceCode"] == 1.0
 
 
-async def test_share_of_an_order_bigger_than_portfolio_stays_bounded() -> None:
-    """Заявка больше портфеля не даёт пятизначный процент: доля остаётся на уровне 100% (C-039)."""
+async def test_share_of_an_order_bigger_than_portfolio_is_named_in_words() -> None:
+    """Заявка больше портфеля: доля честно больше 100%, а текст называет, во сколько раз (C-039)."""
     response = await make_service(FakeClient(handlers())).check(
         CheckRequest.model_validate(request_payload(quantity=100_000, price="300.15"))
     )
 
     concentration = next(flag for flag in response.flags if flag.id == "concentration")
     share_after = Decimal(str(concentration.values["shareAfter"]))
-    sector_after = concentration.values.get("sectorAfter")
 
-    assert share_after <= Decimal("100")
-    assert sector_after is None or sector_after <= Decimal("100")
-    # Доля заявки не упирается в «больше портфеля»: это ветка про плечо, а не про размер заявки.
-    assert "доля бумаги после сделки 100" in concentration.message
+    assert share_after > Decimal("100")
+    assert "заявка больше портфеля" in concentration.message
+    # База — сумма позиций: поля брокера в фикстуре нет, и источник это показывает.
+    assert concentration.values["baseSourceCode"] == 2.0
 
 
 async def test_recall_requires_the_same_request_body() -> None:

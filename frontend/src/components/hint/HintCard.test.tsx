@@ -426,3 +426,20 @@ describe("HintCard: маржа без данных говорит причину
     expect(marginRow()).toHaveTextContent("нет риск-ставки по бумаге");
   });
 });
+
+describe("HintCard: доля больше портфеля читается словами", () => {
+  it("пятизначный процент не печатается: строка говорит «больше портфеля» и во сколько раз", () => {
+    const check = structuredClone(hintScenarios.normal.check);
+    const concentration = check.flags.find((flag) => flag.id === "concentration");
+    if (!concentration) throw new Error("Флаг концентрации не найден");
+    concentration.severity = "warning";
+    concentration.values = { shareAfter: 44224.7, sectorAfter: 44224.7 };
+
+    render(<HintCard check={check} />);
+
+    const risks = screen.getByRole("region", { name: "Риски после сделки" });
+    expect(risks).toHaveTextContent("больше портфеля");
+    expect(risks).not.toHaveTextContent("44224");
+    expect(risks).toHaveTextContent("в 442,2 раза");
+  });
+});

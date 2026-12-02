@@ -127,8 +127,16 @@ export default function LiveHintLine({
         {shares ? (
           <>
             <br />
-            заявка — <b className="font-bold tabular-nums text-text">{formatPercentValue(shares.share)}</b>{" "}
-            портфеля и <span className="tabular-nums">{formatPercentValue(shares.sector)}</span> сектора
+            {shares.share > 100 ? (
+              <>
+                заявка <b className="font-bold text-text">больше портфеля</b>
+              </>
+            ) : (
+              <>
+                заявка — <b className="font-bold tabular-nums text-text">{formatPercentValue(shares.share)}</b>{" "}
+                портфеля и <span className="tabular-nums">{formatPercentValue(shares.sector)}</span> сектора
+              </>
+            )}
           </>
         ) : null}
       </span>

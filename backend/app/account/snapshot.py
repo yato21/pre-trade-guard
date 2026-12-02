@@ -123,16 +123,20 @@ class Portfolio:
         """Стоимость активов портфеля: сумма позиций. Запасной знаменатель доли (C-039)."""
         return sum((position.value for position in self.positions if position.value > 0), Decimal(0))
 
-    def portfolio_value(self) -> Decimal:
-        """Стоимость портфеля для доли бумаги: поле брокера, иначе сумма позиций.
+    def portfolio_base(self) -> tuple[Decimal, str]:
+        """Стоимость портфеля для доли бумаги и источник этой стоимости.
 
-        Раньше знаменателем была только сумма позиций, и на счёте с деньгами доля маленькой
-        заявки выглядела огромной, а заявка больше портфеля давала пятизначные проценты.
-        Брокер отдаёт `totalAmountPortfolio` — это и есть «портфель» в его терминах (C-039).
+        Покупка меняет состав портфеля (деньги → бумага), но не его стоимость, поэтому знаменатель
+        один и до, и после сделки. Раньше базой была только сумма позиций: на счёте с деньгами
+        маленькая заявка давала десятки процентов, а заявка больше портфеля — пятизначные.
+        Брокер отдаёт `totalAmountPortfolio` — «портфель» в его терминах (C-039); если поля нет,
+        база — сумма позиций, и это видно по источнику.
         """
         if self.total_value is not None and self.total_value > ZERO:
-            return self.total_value
-        return self.assets_value
+            return self.total_value, "broker"
+        if self.assets_value > ZERO:
+            return self.assets_value, "assets"
+        return ZERO, "none"
 
 
 # START_CONTRACT: parse_portfolio
