@@ -1,521 +1,447 @@
-import { checkFixture, checkWithAnomaly, checkWithDividend } from "@/test/fixtures/check";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { type CheckResponse } from "@/api/types";
 import { BLOCKED_TEXT } from "@/domain/hint";
+import { type CheckResponse } from "@/api/types";
+import { checkFixture, checkWithAnomaly, checkWithDividend } from "@/test/fixtures/check";
+import { hintScenarios, type HintScenarioName } from "@/test/fixtures/hint-scenarios";
 import HintCard, { type HintCardProps } from "./HintCard";
 
 function renderCard(overrides: Partial<HintCardProps> = {}) {
   const onApplyAlternative = vi.fn();
   const view = render(
-    <HintCard
-      check={checkFixture}
-      onApplyAlternative={onApplyAlternative}
-      {...overrides}
-    />,
+    <HintCard check={checkFixture} onApplyAlternative={onApplyAlternative} {...overrides} />,
   );
   return { ...view, onApplyAlternative };
 }
 
-describe("HintCard", () => {
-  it("шапка: тикер, параметры заявки, локальное время снимка и бейдж оценки", () => {
-    const { container } = renderCard();
+function renderScenario(name: HintScenarioName, overrides: Partial<HintCardProps> = {}) {
+  const scenario = hintScenarios[name];
+  const onApplyAlternative = vi.fn();
+  const view = render(
+    <HintCard
+      check={scenario.check}
+      narrative={scenario.narrative}
+      investigation={scenario.investigation}
+      onApplyAlternative={onApplyAlternative}
+      {...overrides}
+    />,
+  );
+  return { ...view, scenario, onApplyAlternative };
+}
 
-    expect(
-      screen.getByRole("heading", { level: 2, name: "Последствия заявки" }),
-    ).toBeInTheDocument();
-    expect(screen.getByText("RNFT")).toBeInTheDocument();
-    expect(screen.getByText("TQBR")).toBeInTheDocument();
-    expect(screen.getByText("Покупка")).toBeInTheDocument();
-    expect(screen.getByText("500 лотов")).toBeInTheDocument();
-    expect(screen.getByText("Лимитная")).toBeInTheDocument();
-    expect(screen.getByText("Предел")).toBeInTheDocument();
-    expect(screen.getByText("88 ₽")).toBeInTheDocument();
+function marginRow(): HTMLElement {
+  const row = screen.getByText("Маржа").closest(".check-card__risk-row");
+  if (!row) throw new Error("Строка маржи не найдена");
+  return row as HTMLElement;
+}
 
-    const snapshot = container.querySelector("time");
-    expect(snapshot).not.toBeNull();
-    expect(snapshot).toHaveAttribute("datetime", checkFixture.snapshotAt);
-    expect(snapshot?.textContent ?? "").toMatch(/\d{2}\.\d{2}\.\d{4}/);
-    expect(screen.getByText(/Снимок:/)).toBeInTheDocument();
+describe("HintCard: четыре ответа и шапка", () => {
+  it("сохраняет порядок вопросов и эхо заявки", () => {
+    const { container } = renderScenario("normal");
 
-    const header = container.querySelector(".check-card__header");
-    expect(header).not.toBeNull();
-    expect(within(header as HTMLElement).getByText("оценка")).toBeInTheDocument();
-  });
-
-  it("показывает исполнение из ответа /check", () => {
-    renderCard();
-
-    const region = screen.getByRole("region", { name: "Исполнение" });
-    expect(
-      within(region)
-        .getAllByRole("term")
-        .map((term) => term.textContent),
-    ).toEqual([
-      "VWAP",
-      "Проскальзывание",
-      "Худшая цена",
-      "Покрытие стакана",
-      "Заполнено, лотов",
+    expect(screen.getByRole("heading", { level: 2, name: "Последствия заявки" })).toBeInTheDocument();
+    expect(container.querySelector(".check-card__header")).toHaveTextContent(
+      "SBER · Покупка · 100 лотов · лимит 300,20 ₽",
+    );
+    expect(container.querySelector("time")).toHaveAttribute("datetime", hintScenarios.normal.check.snapshotAt);
+    expect(screen.getAllByRole("heading", { level: 3 }).slice(0, 4).map((heading) => heading.textContent)).toEqual([
+      "Полные издержки",
+      "Исполнение сейчас",
+      "Риски после сделки",
+      "Другой вариант · лимит",
     ]);
-    expect(within(region).getByText("87.9")).toBeInTheDocument();
-    expect(within(region).getByText("31.39")).toBeInTheDocument();
-    expect(within(region).getByText("88")).toBeInTheDocument();
-    expect(within(region).getByText("100.0%")).toBeInTheDocument();
-    expect(within(region).getByText("500")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Полные издержки" })).getByText("75,45 ₽")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Полные издержки" })).toHaveTextContent("Стоимость заявки 300 200 ₽");
+    expect(within(screen.getByRole("region", { name: "Исполнение сейчас" })).getByText("100 лотов из 100 лотов")).toBeInTheDocument();
   });
 
-  it("показывает разложение IS и итог в рублях", () => {
-    renderCard();
-
-    const region = screen.getByRole("region", { name: "Разложение IS" });
-    expect(
-      within(region)
-        .getAllByRole("term")
-        .map((term) => term.textContent),
-    ).toEqual([
-      "Задержка",
-      "Влияние",
-      "Неисполненная часть",
-      "Комиссии",
-      "Итог",
-    ]);
-    expect(within(region).getByText("2.85")).toBeInTheDocument();
-    expect(within(region).getByText("28.53")).toBeInTheDocument();
-    expect(within(region).getByText("0")).toBeInTheDocument();
-    expect(within(region).getByText("2.82")).toBeInTheDocument();
-    expect(within(region).getByText("34.2")).toBeInTheDocument();
-    expect(within(region).getByText("1498.65")).toBeInTheDocument();
-  });
-
-  it("не выдаёт нулевое исполнение за VWAP и худшую цену", () => {
+  it("не выдаёт нулевое исполнение за среднюю и крайнюю цену", () => {
     renderCard({
       check: {
         ...checkFixture,
         execution: {
           ...checkFixture.execution,
-          asIs: {
-            ...checkFixture.execution.asIs,
-            vwap: "88",
-            worstPrice: "88",
-            filledLots: 0,
-            coverage: 0,
-            slippageBps: 0,
-          },
+          asIs: { ...checkFixture.execution.asIs, filledLots: 0, coverage: 0, vwap: "88", worstPrice: "88", status: "queued", remainingLots: 500 },
         },
       },
     });
 
-    const region = screen.getByRole("region", { name: "Исполнение" });
-    expect(within(region).getByText(/Сейчас не исполнится/)).toBeInTheDocument();
-    expect(within(region).queryByText("VWAP")).not.toBeInTheDocument();
-    expect(within(region).queryByText("Худшая цена")).not.toBeInTheDocument();
-    expect(within(region).getByText("0.0%")).toBeInTheDocument();
+    const region = screen.getByRole("region", { name: "Исполнение сейчас" });
+    expect(region).toHaveTextContent("в очередь");
+    expect(region).toHaveTextContent("Заявка останется в очереди");
+    expect(region).toHaveTextContent("Лимит");
+    expect(region).not.toHaveTextContent("Средняя цена");
+    expect(region).not.toHaveTextContent("Крайняя цена");
+  });
+});
+
+describe("HintCard: одна мысль о марже", () => {
+  it("обычное: с запасом и расстояние в рублях, без конкурирующих шкал", () => {
+    renderScenario("normal");
+
+    expect(marginRow()).toHaveTextContent("с запасом");
+    expect(marginRow()).toHaveTextContent("До требования 240 000 ₽");
+    expect(marginRow()).toHaveTextContent("оценка");
+    expect(screen.queryByText("Покрытие ГО")).not.toBeInTheDocument();
+    expect(screen.queryByText("Уровень достаточности")).not.toBeInTheDocument();
+    expect(screen.queryByText("До требования", { exact: true })).not.toBeInTheDocument();
+    expect(screen.queryByText(/3[,.]20/)).not.toBeInTheDocument();
+    expect(screen.queryByText("5,00")).not.toBeInTheDocument();
   });
 
-  it("рисует флаги в порядке спеки: severity, message, values и метку оценки", () => {
-    const { rerender, onApplyAlternative } = renderCard({
-      check: {
-        ...checkFixture,
-        flags: [...checkFixture.flags].reverse(),
-      },
-    });
+  it("порог: близко к порогу, сумма остаётся, info не имеет восклицательного знака", () => {
+    const { container } = renderScenario("threshold");
 
-    const region = screen.getByRole("region", { name: "Проверки" });
-    expect(
-      within(region)
-        .getAllByRole("heading", { level: 4 })
-        .map((heading) => heading.textContent),
-    ).toEqual([
-      "Проскальзывание",
-      "Концентрация",
-      "Запас под ГО",
-      "Затраты и события",
-      "Право на сделку",
-    ]);
-
-    const flags = within(region).getAllByRole("article");
-    expect(flags).toHaveLength(5);
-    expect(within(flags[0]).getByText("внимание")).toBeInTheDocument();
-    expect(within(flags[0]).getByText("!")).toBeInTheDocument();
-    expect(within(flags[1]).getByText("к сведению")).toBeInTheDocument();
-    expect(within(flags[1]).getByText("i")).toBeInTheDocument();
-    expect(within(flags[2]).getByText("ок")).toBeInTheDocument();
-    expect(within(flags[2]).getByText("✓")).toBeInTheDocument();
-    expect(within(flags[3]).getByText("ок")).toBeInTheDocument();
-    expect(within(flags[4]).getByText("к сведению")).toBeInTheDocument();
-
-    expect(within(region).getAllByText("внимание")).toHaveLength(1);
-    expect(within(region).getAllByText("к сведению")).toHaveLength(2);
-    expect(within(region).getAllByText("ок")).toHaveLength(2);
-
-    // message, values и метка оценки каждого флага; коэффициент достаточности — «×», не «%».
-    const slippage = within(region)
-      .getByRole("heading", { name: "Проскальзывание" })
-      .closest("article");
-    expect(slippage).not.toBeNull();
-    expect(
-      within(slippage as HTMLElement).getByText(
-        /Проскальзывание 31\.39 б\.п\./,
-      ),
-    ).toBeInTheDocument();
-    expect(
-      within(slippage as HTMLElement).getByText("Проскальзывание, б.п."),
-    ).toBeInTheDocument();
-    expect(within(slippage as HTMLElement).getByText("31.39")).toBeInTheDocument();
-
-    const concentration = within(region)
-      .getByRole("heading", { name: "Концентрация" })
-      .closest("article");
-    expect(concentration).not.toBeNull();
-    expect(within(concentration as HTMLElement).getByText("оценка")).toBeInTheDocument();
-
-    expect(screen.getByText("Достаточность, ×")).toBeInTheDocument();
-    expect(screen.queryByText("Достаточность, %")).not.toBeInTheDocument();
-
-    // Внешний клиент строит свою формулировку: без message карточка рисует флаг без текста.
-    rerender(
-      <HintCard
-        check={{
-          ...checkFixture,
-          flags: checkFixture.flags.map((flag) => ({ ...flag, message: null })),
-        }}
-        onApplyAlternative={onApplyAlternative}
-      />,
-    );
-    expect(screen.getByRole("region", { name: "Проверки" })).toBeInTheDocument();
-    expect(screen.queryByText(/Проскальзывание 31\.39 б\.п\./)).not.toBeInTheDocument();
+    expect(marginRow()).toHaveTextContent("близко к порогу");
+    expect(marginRow()).toHaveTextContent("До требования 42 000 ₽");
+    const info = [...container.querySelectorAll(".check-card__status--info")];
+    expect(info.length).toBeGreaterThan(0);
+    for (const status of info) {
+      expect(status).toHaveTextContent("i");
+      expect(status).not.toHaveTextContent("!");
+      expect(status.querySelector(".check-card__status-sign")).toHaveTextContent("i");
+    }
   });
 
-  it("без флагов держит порядок блоков и показывает сообщение вместо пустого блока", () => {
-    renderCard({
-      check: {
-        ...checkFixture,
-        flags: [],
-      },
-    });
+  it("критическое: требование и сумма к внесению важнее спокойного backend severity", () => {
+    const { scenario } = renderScenario("critical");
 
-    const region = screen.getByRole("region", { name: "Проверки" });
-    expect(within(region).getByText("Проверки не вернулись")).toBeInTheDocument();
-    expect(within(region).queryAllByRole("article")).toHaveLength(0);
-
-    expect(
-      screen
-        .getAllByRole("heading", { level: 3 })
-        .map((heading) => heading.textContent),
-    ).toEqual([
-      "Исполнение",
-      "Разложение IS",
-      "Проверки",
-      "Альтернатива",
-      "Предупреждения",
-    ]);
+    expect(marginRow()).toHaveTextContent("требование о внесении");
+    expect(marginRow()).toHaveTextContent("Требуется внести 18 000 ₽");
+    expect(screen.getByRole("region", { name: "Риски после сделки" })).toHaveTextContent("критично");
+    expect(screen.getByRole("region", { name: "Исполнение сейчас" })).toHaveTextContent("60 лотов из 100 лотов");
+    expect(screen.getByRole("region", { name: "Исполнение сейчас" })).toHaveTextContent("40 лотов останется в заявке");
+    expect(screen.getByRole("region", { name: "Риски после сделки" })).toHaveTextContent("Движение цены");
+    expect(scenario.check.flags.find((flag) => flag.id === "margin")?.severity).toBe("warning");
   });
 
-  it("показывает альтернативу и вызывает onApplyAlternative с её ценой", async () => {
+  it("требование повышает общий статус даже при ok у флага, а нулевое расстояние не считается запасом", () => {
+    const check = structuredClone(hintScenarios.normal.check);
+    check.flags = check.flags.map((flag) => flag.id === "margin"
+      ? { ...flag, severity: "ok" as const, values: { sufficiency: 3, distanceToCallRub: 0, missingFundsRub: 0 } }
+      : flag);
+    renderCard({ check });
+
+    expect(marginRow()).toHaveTextContent("требование о внесении");
+    expect(marginRow()).toHaveTextContent("До требования 0 ₽");
+    expect(screen.getByRole("region", { name: "Риски после сделки" })).toHaveTextContent("критично");
+  });
+
+  it("конфликт полей: требование главнее, а незаданный порог остаётся в пояснении", () => {
+    const check = structuredClone(hintScenarios.normal.check);
+    check.flags = check.flags.map((flag) => flag.id === "margin"
+      ? { ...flag, values: { sufficiency: 3, thresholdNotSet: 1, missingFundsRub: 5000, distanceToCallRub: -5000 } }
+      : flag);
+    renderCard({ check });
+
+    expect(marginRow()).toHaveTextContent("требование о внесении");
+    expect(marginRow()).toHaveTextContent("Требуется внести 5 000 ₽");
+    expect(marginRow()).toHaveTextContent("порог не задан");
+    expect(screen.getByRole("region", { name: "Риски после сделки" })).toHaveTextContent("критично");
+  });
+
+  it("счёт без порога: порог не задан, ГО и причина видны, ложной нормы нет", () => {
+    renderScenario("sandbox");
+
+    expect(marginRow()).toHaveTextContent("порог не задан");
+    expect(marginRow()).toHaveTextContent("ГО по заявке 60 020 ₽");
+    expect(marginRow()).toHaveTextContent("начальная маржа счёта нулевая");
+    expect(screen.queryByText(/не требуется/)).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Риски после сделки" })).toHaveTextContent("внимание");
+    expect(screen.getByRole("region", { name: "Риски после сделки" })).not.toHaveTextContent("✓ норма");
+  });
+
+  it("без риск-ставки сохраняет известное расстояние и причину отсутствия покрытия", () => {
+    const check = structuredClone(hintScenarios.normal.check);
+    check.flags = check.flags.map((flag) => flag.id === "margin"
+      ? {
+          ...flag,
+          severity: "info" as const,
+          estimated: true,
+          values: { noRate: 1, distanceToCallRub: 90000, distanceToCallShare: 0.9 },
+        }
+      : flag);
+    renderCard({ check });
+
+    expect(marginRow()).toHaveTextContent("близко к порогу");
+    expect(marginRow()).toHaveTextContent("нет риск-ставки по бумаге");
+    expect(marginRow()).toHaveTextContent("До требования 90 000 ₽");
+  });
+
+  it("отсутствующий флаг и пустой список проверок не превращаются в норму", () => {
+    renderCard({ check: { ...checkFixture, flags: [] } });
+
+    const region = screen.getByRole("region", { name: "Риски после сделки" });
+    expect(region).toHaveTextContent("Проверки рисков");
+    expect(region).toHaveTextContent("не получено");
+    expect(marginRow()).toHaveTextContent("не проверено");
+    expect(region).not.toHaveTextContent("✓ норма");
+  });
+});
+
+describe("HintCard: альтернатива и события", () => {
+  it("сохраняет применение альтернативы, но не показывает некаллиброванную вероятность", async () => {
     const user = userEvent.setup();
     const { onApplyAlternative } = renderCard();
+    const region = screen.getByRole("region", { name: "Другой вариант · лимит" });
 
-    const region = screen.getByRole("region", { name: "Альтернатива" });
-    expect(
-      within(region)
-        .getAllByRole("term")
-        .map((term) => term.textContent),
-    ).toEqual([
-      "Цена",
-      "Ожидаемая стоимость",
-      "Разница с текущим исполнением",
-      "Перед тобой в очереди",
-      "До цены рынку пройти",
-    ]);
-    // ADR-0005: вероятность не выводится числом, пока не откалибрована (C-007)
-    expect(within(region).queryByText(/Вероятность/)).not.toBeInTheDocument();
-    expect(within(region).queryByText("62%")).not.toBeInTheDocument();
-    expect(within(region).getByText("87.6")).toBeInTheDocument();
-    expect(within(region).getByText("12.4")).toBeInTheDocument();
-    expect(within(region).getByText("-18.98")).toBeInTheDocument();
-    // C-013: факты стакана — снимок, а не оценка исполнения
-    expect(within(region).getByText("40 лотов")).toBeInTheDocument();
-    expect(within(region).getByText("180 лотов")).toBeInTheDocument();
-    expect(within(region).getByText(/это снимок, а не обещание исполнения/)).toBeInTheDocument();
-    expect(within(region).queryByText(/Видны не все уровни/)).not.toBeInTheDocument();
-
-    await user.click(
-      within(region).getByRole("button", { name: "Применить" }),
-    );
-
-    expect(onApplyAlternative).toHaveBeenCalledTimes(1);
+    expect(region).toHaveTextContent("87,60 ₽");
+    expect(region).toHaveTextContent("40 лотов");
+    expect(region).toHaveTextContent("до цены 180 лотов");
+    expect(region).not.toHaveTextContent("Вероятность");
+    expect(region).not.toHaveTextContent("Ожидаемая стоимость");
+    expect(region).not.toHaveTextContent("Разница с текущим исполнением");
+    await user.click(within(region).getByRole("button", { name: "Применить" }));
     expect(onApplyAlternative).toHaveBeenCalledWith("87.6");
   });
 
-  it("без альтернативы показывает сообщение, не рисует кнопку и не выводит нули", () => {
-    renderCard({
-      check: {
-        ...checkFixture,
-        alternative: null,
-      },
-    });
-
-    const region = screen.getByRole("region", { name: "Альтернатива" });
-    expect(
-      within(region).getByText("Альтернатива не построена"),
-    ).toBeInTheDocument();
-    expect(
-      within(region).queryByRole("button", { name: "Применить" }),
-    ).not.toBeInTheDocument();
-    expect(region).not.toHaveTextContent(/\d/);
-  });
-
-  it("показывает предупреждения списком", () => {
-    renderCard();
-
-    const region = screen.getByRole("region", { name: "Предупреждения" });
-    const items = within(region).getAllByRole("listitem");
-    expect(items).toHaveLength(checkFixture.warnings.length);
-    checkFixture.warnings.forEach((warning, index) => {
-      expect(items[index]).toHaveTextContent(warning);
-    });
-  });
-
-  it("блокирует кнопку «Применить», пока идёт применение", () => {
-    renderCard({ applying: true });
-
+  it("блокирует применение и честно показывает отсутствие альтернативы", () => {
+    const { rerender, onApplyAlternative } = renderCard({ applying: true });
     expect(screen.getByRole("button", { name: "Применить" })).toBeDisabled();
+
+    rerender(<HintCard check={{ ...checkFixture, alternative: null }} onApplyAlternative={onApplyAlternative} />);
+    const region = screen.getByRole("region", { name: "Другой вариант · лимит" });
+    expect(region).toHaveTextContent("Альтернативная цена не рассчитана");
+    expect(region).not.toHaveTextContent(/\d/);
+    expect(within(region).queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("предупреждает, что видны не все уровни, когда стакан усечён", () => {
-    // Фикстура типизирована как CheckResponse, поэтому альтернативу проверяем явно:
-    // спред по nullable-полю сделал бы все её поля необязательными.
+  it("показывает усечение глубины и дивиденд строкой риска без отдельной секции", () => {
     const alternative = checkFixture.alternative;
-    if (!alternative) {
-      throw new Error("фикстура должна содержать альтернативу");
-    }
-    const truncated: CheckResponse = {
-      ...checkFixture,
-      alternative: { ...alternative, depthTruncated: true },
-    };
+    if (!alternative) throw new Error("Нужна альтернатива");
+    const { rerender, onApplyAlternative } = renderCard({
+      check: { ...checkWithDividend, alternative: { ...alternative, depthTruncated: true } },
+    });
 
-    renderCard({ check: truncated });
+    expect(screen.getByText(/видна не вся глубина/)).toBeInTheDocument();
+    expect(screen.getByText("Дивиденд на акцию").closest(".check-card__risk-row")).toHaveTextContent("535 ₽");
+    expect(screen.queryByRole("region", { name: "Дивиденды" })).not.toBeInTheDocument();
 
-    const region = screen.getByRole("region", { name: "Альтернатива" });
-    expect(
-      within(region).getByText(/Видны не все уровни: объём на пути может быть больше/),
-    ).toBeInTheDocument();
+    rerender(<HintCard check={{ ...checkFixture, dividends: { checked: false, nearest: null } }} onApplyAlternative={onApplyAlternative} />);
+    expect(screen.getByText("Дивиденды").closest(".check-card__risk-row")).toHaveTextContent("не проверено");
   });
 
-  describe("текст карточки", () => {
-    const narrative = {
-      contractVersion: 1,
-      requestId: "n-1",
-      text: "Издержки исполнения как есть: 22.4 б.п.",
-      degraded: false,
-      sources: [],
-    };
+  it("не повторяет служебные warnings, а ошибку журнала оставляет видимой", () => {
+    renderCard({ journalError: "Шаг не записан" });
 
-    it("показывает ожидание, пока текст готовится", () => {
-      renderCard({ narrative: null, narrativeLoading: true });
+    expect(screen.queryByText(checkFixture.warnings[0])).not.toBeInTheDocument();
+    expect(screen.getByText("Шаг не записан")).toBeInTheDocument();
+  });
+});
 
-      const region = screen.getByRole("region", { name: "Что это значит" });
-      expect(within(region).getByText(/Текст готовится/)).toBeInTheDocument();
-    });
+describe("HintCard: тексты модели", () => {
+  it("основной текст есть всегда, включая ожидание и его отсутствие", () => {
+    const { rerender, onApplyAlternative } = renderCard({ narrative: null, narrativeLoading: true });
+    expect(screen.getByRole("region", { name: "Что это значит" })).toHaveTextContent("Текст готовится");
 
-    it("показывает текст модели без пометки о деградации", () => {
-      renderCard({ narrative, narrativeLoading: false });
+    rerender(<HintCard check={checkFixture} narrative={null} narrativeLoading={false} onApplyAlternative={onApplyAlternative} />);
+    expect(screen.getByRole("region", { name: "Что это значит" })).toHaveTextContent("Пояснение ещё не получено");
 
-      const region = screen.getByRole("region", { name: "Что это значит" });
-      expect(within(region).getByText(narrative.text)).toBeInTheDocument();
-      expect(within(region).queryByText(/собран без модели/)).not.toBeInTheDocument();
-    });
-
-    it("помечает текст, собранный без модели", () => {
-      renderCard({ narrative: { ...narrative, degraded: true }, narrativeLoading: false });
-
-      const region = screen.getByRole("region", { name: "Что это значит" });
-      expect(within(region).getByText(/собран без модели/)).toBeInTheDocument();
-    });
-
-    it("не рисует блок текста, если текста нет", () => {
-      renderCard({ narrative: null, narrativeLoading: false });
-
-      expect(screen.queryByRole("region", { name: "Что это значит" })).not.toBeInTheDocument();
-    });
+    const partial = { contractVersion: 1, requestId: "n-1", text: "Часть ответа", degraded: false, sources: [] };
+    rerender(<HintCard check={checkFixture} narrative={partial} narrativeLoading onApplyAlternative={onApplyAlternative} />);
+    expect(screen.getByText("Часть ответа")).toBeInTheDocument();
+    expect(screen.queryByText("Текст готовится...")).not.toBeInTheDocument();
   });
 
-  describe("расследование аномалий", () => {
-    const anomaly = {
-      kind: "near_event" as const,
-      severity: "warning" as const,
-      message: "Событие по бумаге через 2 дн.",
-      actual: 2,
-      threshold: 7,
-      window: "7 календарных дней",
-    };
+  it("деградация показывает оба запасных текста и причины", () => {
+    const { scenario } = renderScenario("degraded");
+
+    expect(screen.getByText(scenario.narrative.text)).toBeInTheDocument();
+    expect(screen.getByText(scenario.investigation?.text ?? "")).toBeInTheDocument();
+    expect(screen.getByText(/модель не ответила/)).toBeInTheDocument();
+    expect(screen.getByText(/в ответе модели были числа/)).toBeInTheDocument();
+  });
+
+  it("причинный текст существует только при аномалии и переводит источники на русский", () => {
     const answer = {
       contractVersion: 1,
       requestId: "i-1",
-      anomalies: [anomaly],
-      facts: [{ tool: "invest_get_share_dividends", at: "2026-11-17T12:50:00Z", arguments: {}, summary: "invest_get_share_dividends: записей 1" }],
+      anomalies: checkWithAnomaly.anomalies,
+      facts: [{ tool: "invest_get_share_dividends", at: "2026-11-17T12:50:00Z", arguments: {}, summary: "raw summary" }],
       text: "Дивидендная отсечка через два дня.",
       degraded: false,
+      sources: [{ tool: "invest_get_share_dividends", at: "2026-11-17T12:50:00Z", cached: false, error: false }],
+    };
+    const { rerender, onApplyAlternative } = renderCard({ investigationLoading: true });
+    expect(screen.queryByRole("region", { name: "Что могло повлиять" })).not.toBeInTheDocument();
+
+    rerender(<HintCard check={checkWithAnomaly} investigation={null} investigationLoading onApplyAlternative={onApplyAlternative} />);
+    expect(screen.getByRole("region", { name: "Что могло повлиять" })).toHaveTextContent("Расследование идёт");
+
+    rerender(<HintCard check={checkWithAnomaly} investigation={answer} investigationLoading={false} onApplyAlternative={onApplyAlternative} />);
+    const region = screen.getByRole("region", { name: "Что могло повлиять" });
+    expect(region).toHaveTextContent("Дивидендная отсечка через два дня");
+    expect(region).toHaveTextContent("Проверено: дивиденды");
+    expect(region).not.toHaveTextContent("invest_get_share_dividends");
+    expect(region).not.toHaveTextContent("raw summary");
+  });
+
+  it("пустое расследование не выдумывает причину", () => {
+    const empty = {
+      contractVersion: 1,
+      requestId: "i-2",
+      anomalies: [],
+      facts: [],
+      text: "",
+      degraded: true,
+      reason: "timeout",
       sources: [],
     };
+    renderCard({ check: checkWithAnomaly, investigation: empty });
 
-    it("не рисует раздел на спокойной заявке", () => {
-      renderCard();
+    expect(screen.getByRole("region", { name: "Что могло повлиять" })).toHaveTextContent("Расследование не завершено");
+  });
+});
 
-      expect(screen.queryByRole("region", { name: "Что могло повлиять" })).not.toBeInTheDocument();
-    });
-
-    it("показывает аномалию и ожидание расследования, затем факты и объяснение", () => {
-      const { rerender, onApplyAlternative } = renderCard({
-        check: checkWithAnomaly,
-        investigation: null,
-        investigationLoading: true,
-      });
-
-      const region = screen.getByRole("region", { name: "Что могло повлиять" });
-      expect(within(region).getByText(/Событие по бумаге через 2 дн\./)).toBeInTheDocument();
-      expect(within(region).getByText(/Расследование идёт/)).toBeInTheDocument();
-
-      rerender(
-        <HintCard
-          check={checkWithAnomaly}
-          onApplyAlternative={onApplyAlternative}
-          investigation={answer}
-          investigationLoading={false}
-        />,
-      );
-
-      const loaded = screen.getByRole("region", { name: "Что могло повлиять" });
-      expect(within(loaded).getByText("Дивидендная отсечка через два дня.")).toBeInTheDocument();
-      expect(within(loaded).getByText(/invest_get_share_dividends: записей 1/)).toBeInTheDocument();
-    });
-
-    it("незавершённость объясняется причиной, а не общей плашкой", () => {
-      // Факты есть, текста нет: объяснение собрано кодом — говорим причину, а не «не завершено».
-      const { rerender, onApplyAlternative } = renderCard({
-        check: checkWithAnomaly,
-        investigation: { ...answer, text: "", degraded: true, reason: "no_evidence" },
-        investigationLoading: false,
-      });
-
-      const region = screen.getByRole("region", { name: "Что могло повлиять" });
-      expect(within(region).getByText(/не дали данных для рассуждения/)).toBeInTheDocument();
-      expect(within(region).queryByText(/Расследование не завершено/)).not.toBeInTheDocument();
-
-      // Шаблон с перечнем проверенного: причина не установлена, но пометка остаётся.
-      rerender(
-        <HintCard
-          check={checkWithAnomaly}
-          onApplyAlternative={onApplyAlternative}
-          investigation={{
-            contractVersion: 1,
-            requestId: "i-2",
-            anomalies: [],
-            facts: [{ tool: "invest_get_news", at: "2026-11-17T12:50:00Z", arguments: {}, summary: "invest_get_news: записей 2" }],
-            text: "Проверено: invest_get_news: записей 2. Причина не установлена.",
-            degraded: true,
-            reason: "numbers",
-            sources: [],
-          }}
-          investigationLoading={false}
-        />,
-      );
-
-      const withTemplate = screen.getByRole("region", { name: "Что могло повлиять" });
-      expect(within(withTemplate).getByText(/Причина не установлена/)).toBeInTheDocument();
-      expect(within(withTemplate).getByText(/числа, которых нет в расчёте/)).toBeInTheDocument();
-
-      // Ни текста, ни фактов — вот тогда «не завершено».
-      rerender(
-        <HintCard
-          check={checkWithAnomaly}
-          onApplyAlternative={onApplyAlternative}
-          investigation={{
-            contractVersion: 1,
-            requestId: "i-3",
-            anomalies: [],
-            facts: [],
-            text: "",
-            degraded: true,
-            reason: "timeout",
-            sources: [],
-          }}
-          investigationLoading={false}
-        />,
-      );
-
-      const empty = screen.getByRole("region", { name: "Что могло повлиять" });
-      expect(within(empty).getByText(/Расследование не завершено/)).toBeInTheDocument();
-    });
+describe("HintCard: отказ проверки", () => {
+  const blocked = (message: string, onRetry = vi.fn()) => ({
+    title: "Проверка не выполнена",
+    message,
+    actionLabel: "Повторить проверку",
+    onRetry,
   });
 
-  describe("дивиденды", () => {
-    it("не рисует раздел, когда дивидендов нет", () => {
-      renderCard();
+  it("показывает причину без чисел и одно действие", async () => {
+    const onRetry = vi.fn();
+    render(<HintCard check={null} blocked={blocked(BLOCKED_TEXT.profile, onRetry)} />);
 
-      expect(screen.queryByRole("region", { name: "Дивиденды" })).not.toBeInTheDocument();
-    });
-
-    it("показывает даты, сумму и доходность ближайшего дивиденда", () => {
-      renderCard({ check: checkWithDividend });
-
-      const region = screen.getByRole("region", { name: "Дивиденды" });
-      expect(within(region).getByText(/Последний день покупки с дивидендом: 08\.12\.2026/)).toBeInTheDocument();
-      expect(within(region).getByText(/через 10 дней/)).toBeInTheDocument();
-      expect(within(region).getByText(/Отсечка реестра: 09\.12\.2026/)).toBeInTheDocument();
-      expect(within(region).getByText(/535\.00 ₽ на акцию, доходность 5\.12%/)).toBeInTheDocument();
-    });
-
-    it("честно говорит, когда дивиденды не проверены", () => {
-      renderCard({
-        check: { ...checkFixture, dividends: { checked: false, nearest: null } },
-      });
-
-      const region = screen.getByRole("region", { name: "Дивиденды" });
-      expect(within(region).getByText(/Дивиденды не проверены/)).toBeInTheDocument();
-    });
+    expect(screen.queryByText(/%/)).toBeNull();
+    expect(screen.queryByText(/₽/)).toBeNull();
+    const buttons = screen.getAllByRole("button");
+    expect(buttons).toHaveLength(1);
+    await userEvent.click(buttons[0]);
+    expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
-  describe("отказ проверки", () => {
-    const blocked = (message: string, onRetry = vi.fn()) => ({
-      title: "Проверка не выполнена",
-      message,
-      actionLabel: "Повторить проверку",
-      onRetry,
-    });
+  it("различает квалификацию и не рисует пустую карточку без данных", () => {
+    const { container } = render(<HintCard check={null} />);
+    expect(container).toBeEmptyDOMElement();
 
-    it("профиль и квалификация объясняются разными текстами и без чисел", () => {
-      const { rerender } = render(<HintCard check={null} blocked={blocked(BLOCKED_TEXT.profile)} />);
+    render(<HintCard check={null} blocked={blocked(BLOCKED_TEXT.qualification)} />);
+    expect(screen.getByText(/требует подтверждённой квалификации/)).toBeInTheDocument();
+    expect(screen.queryByText(/Профиль счёта не ответил/)).toBeNull();
+  });
+});
 
-      expect(screen.getByRole("heading", { name: "Проверка не выполнена" })).toBeInTheDocument();
-      expect(screen.getByText(/Профиль счёта не ответил/)).toBeInTheDocument();
-      expect(screen.queryByText(/%/)).toBeNull();
-      expect(screen.queryByText(/₽/)).toBeNull();
+describe("HintCard: факты не теряются и не пересчитываются интерфейсом", () => {
+  function checkWithEventAndCosts(): CheckResponse {
+    const check = structuredClone(hintScenarios.normal.check);
+    const costs = check.flags.find((flag) => flag.id === "costs");
+    if (!costs) throw new Error("Флаг издержек не найден");
+    costs.severity = "warning";
+    costs.values = { ...costs.values, totalBps: 40, eventDays: 3 };
+    return check;
+  }
 
-      rerender(<HintCard check={null} blocked={blocked(BLOCKED_TEXT.qualification)} />);
+  it("близкое событие не отменяет статус издержек и остаётся отдельной строкой риска", () => {
+    render(<HintCard check={checkWithEventAndCosts()} />);
 
-      expect(screen.getByText(/требует подтверждённой квалификации/)).toBeInTheDocument();
-      expect(screen.queryByText(/Профиль счёта не ответил/)).toBeNull();
-      expect(screen.queryByText(/%/)).toBeNull();
-    });
+    const costs = screen.getByRole("region", { name: "Полные издержки" });
+    expect(costs).toHaveTextContent("высокие");
+    expect(screen.getByRole("region", { name: "Риски после сделки" })).toHaveTextContent("Событие");
+    expect(screen.getByRole("region", { name: "Риски после сделки" })).toHaveTextContent("через 3 дня");
+  });
 
-    it("у отказа одно действие, и оно повторяет проверку", async () => {
-      const onRetry = vi.fn();
-      render(<HintCard check={null} blocked={blocked(BLOCKED_TEXT.profile, onRetry)} />);
+  it("судьбу заявки определяет ответ проверки, даже если она расходится с числом лотов", () => {
+    const check = structuredClone(hintScenarios.normal.check);
+    check.execution.asIs = { ...check.execution.asIs, filledLots: 100, status: "queued", remainingLots: 0 };
 
-      const buttons = screen.getAllByRole("button");
-      expect(buttons).toHaveLength(1);
+    render(<HintCard check={check} />);
 
-      await userEvent.click(buttons[0]);
-      expect(onRetry).toHaveBeenCalledTimes(1);
-    });
+    const execution = screen.getByRole("region", { name: "Исполнение сейчас" });
+    expect(execution).toHaveTextContent("в очередь");
+    expect(execution).not.toHaveTextContent("полностью");
+  });
 
-    it("без ответа и без отказа карточка не рисует ничего", () => {
-      const { container } = render(<HintCard check={null} />);
-      expect(container).toBeEmptyDOMElement();
-    });
+  it("предупреждение по марже остаётся предупреждением, а не критическим требованием", () => {
+    const check = structuredClone(hintScenarios.normal.check);
+    const margin = check.flags.find((flag) => flag.id === "margin");
+    if (!margin) throw new Error("Флаг маржи не найден");
+    margin.severity = "warning";
+    margin.values = { ...margin.values, levelAfter: 1.2, distanceToCallRub: 30000 };
+
+    const { container } = render(<HintCard check={check} />);
+
+    expect(marginRow()).toHaveTextContent("близко к порогу");
+    expect(marginRow().querySelector(".check-card__risk-detail--critical")).toBeNull();
+    expect(marginRow().querySelector(".check-card__risk-detail--warning")).not.toBeNull();
+    expect(container.querySelector(".check-card__status--critical")).toBeNull();
+  });
+
+  it("внимание по марже остаётся вниманием и читается словом", () => {
+    renderScenario("threshold");
+
+    expect(marginRow()).toHaveTextContent("внимание");
+    expect(marginRow().querySelector(".check-card__risk-detail--info")).not.toBeNull();
+    expect(marginRow().querySelector(".check-card__risk-detail--critical")).toBeNull();
+  });
+
+  it("критическое требование по марже читается словом, а не только цветом", () => {
+    renderScenario("critical");
+
+    expect(marginRow()).toHaveTextContent("критично");
+    expect(marginRow()).toHaveTextContent("требование о внесении");
+  });
+});
+
+describe("HintCard: статус исполнения берётся из ответа как есть", () => {
+  it("рыночная заявка без исполнения показывается как «не исполнена», а не как очередь", () => {
+    const check = structuredClone(hintScenarios.normal.check);
+    check.order = { ...check.order, orderType: "market", price: null };
+    check.execution.asIs = {
+      ...check.execution.asIs,
+      filledLots: 0,
+      coverage: 0,
+      remainingLots: 100,
+      status: "none",
+    };
+
+    render(<HintCard check={check} />);
+
+    const execution = screen.getByRole("region", { name: "Исполнение сейчас" });
+    expect(execution).toHaveTextContent("не исполнена");
+    expect(execution).not.toHaveTextContent("в очередь");
+    expect(execution).toHaveTextContent("в видимом стакане нет объёма");
+  });
+
+  it("пропавший статус читается как «не получено» и не превращается в исполнение", () => {
+    const check = structuredClone(hintScenarios.normal.check);
+    // Контракт требует status, но старый ответ мог прийти без него: интерфейс не достраивает судьбу.
+    delete (check.execution.asIs as unknown as { status?: string }).status;
+
+    render(<HintCard check={check} />);
+
+    const execution = screen.getByRole("region", { name: "Исполнение сейчас" });
+    expect(execution).toHaveTextContent("не получено");
+    expect(execution).toHaveTextContent("Судьба заявки не пришла в ответе: показываем только пришедшие числа");
+    expect(execution).not.toHaveTextContent("полностью");
+    expect(execution).not.toHaveTextContent("в очередь");
+  });
+});
+
+describe("HintCard: маржа без данных говорит причину", () => {
+  it("нет достаточности и уровня — «не рассчитана» с нулевой начальной маржой", () => {
+    const check = structuredClone(hintScenarios.normal.check);
+    const margin = check.flags.find((flag) => flag.id === "margin");
+    if (!margin) throw new Error("Флаг маржи не найден");
+    margin.values = { marginRub: 60020 };
+    render(<HintCard check={check} />);
+
+    expect(marginRow()).toHaveTextContent("не рассчитана");
+    expect(marginRow()).toHaveTextContent("начальная маржа счёта нулевая");
+  });
+
+  it("нет риск-ставки — причина называется по ставке", () => {
+    const check = structuredClone(hintScenarios.normal.check);
+    const margin = check.flags.find((flag) => flag.id === "margin");
+    if (!margin) throw new Error("Флаг маржи не найден");
+    margin.values = { noRate: 1 };
+
+    render(<HintCard check={check} />);
+
+    expect(marginRow()).toHaveTextContent("не рассчитана");
+    expect(marginRow()).toHaveTextContent("нет риск-ставки по бумаге");
   });
 });

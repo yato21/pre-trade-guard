@@ -55,6 +55,8 @@ export interface AsIsExecution {
   impactExtraBps: number;
   impactExtraRangeBps?: [number, number] | null;
   estimated: boolean;
+  // "none" отдаёт расчёт для рыночной заявки без исполнения; C-034 T-001 снимет значение
+  // из схемы, модели и типов одновременно, до тех пор карточка обязана его показать.
   status: "full" | "partial" | "queued" | "none";
   remainingLots: number;
 }

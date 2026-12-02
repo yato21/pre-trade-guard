@@ -1,27 +1,26 @@
 import { type ReactElement, type ReactNode, useId } from "react";
 
+import { type StatusView } from "../hint-view";
+import StatusBadge from "./StatusBadge";
+
 interface SectionProps {
-  /** Заголовок секции: он же имя региона для диктора. */
   title: string;
   children: ReactNode;
-  /** Свой id заголовка: нужен секции, которая связывает с ним ещё разметку. */
-  id?: string;
+  status?: StatusView;
+  meta?: ReactNode;
 }
 
-/**
- * Общая рамка секции карточки: `section` с заголовком третьего уровня.
- * Разметка одна на все секции, поэтому `aria-labelledby` и `id` живут здесь:
- * тесты и диктор находят регион по имени заголовка.
- */
-export default function Section({ title, children, id }: SectionProps): ReactElement {
-  const generated = useId();
-  const titleId = id ?? generated;
-
+export default function Section({ title, children, status, meta }: SectionProps): ReactElement {
+  const titleId = useId();
   return (
     <section className="check-card__section" aria-labelledby={titleId}>
-      <h3 className="check-card__section-title" id={titleId}>
-        {title}
-      </h3>
+      <div className="check-card__section-head">
+        <h3 className="check-card__section-title" id={titleId}>{title}</h3>
+        <div className="check-card__section-flags">
+          {meta ? <span className="check-card__section-meta">{meta}</span> : null}
+          {status ? <StatusBadge tone={status.tone} label={status.label} /> : null}
+        </div>
+      </div>
       {children}
     </section>
   );

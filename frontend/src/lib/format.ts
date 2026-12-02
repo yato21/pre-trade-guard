@@ -18,15 +18,15 @@ const SNAPSHOT_FORMATTER = new Intl.DateTimeFormat("ru-RU", {
   year: "numeric",
   hour: "2-digit",
   minute: "2-digit",
-  second: "2-digit",
 });
 
 const RUB = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
 const MONEY = new Intl.NumberFormat("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const MONEY_COMPACT = new Intl.NumberFormat("ru-RU", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const BPS = new Intl.NumberFormat("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const PERCENT_INT = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
 
-/** Дата и время снимка рынка: «29.11.2026, 14:03:11». */
+/** Дата и время снимка рынка: «29.11.2026, 14:03» — без одинокого переноса секунд. */
 export function formatSnapshot(snapshotAt: string): string {
   const date = new Date(snapshotAt);
   if (Number.isNaN(date.getTime())) {
@@ -40,14 +40,6 @@ export function formatSnapshot(snapshotAt: string): string {
  * `Date`: часовой пояс не должен сдвигать день. Нет значения — прочерк,
  * неполная дата остаётся как пришла.
  */
-export function formatDate(value?: string | null): string {
-  if (!value) {
-    return "—";
-  }
-  const [year, month, day] = value.split("-");
-  return year && month && day ? `${day}.${month}.${year}` : value;
-}
-
 /** Время факта расследования: «12:50»; неразбираемая дата — пустая строка. */
 export function formatTime(at: string): string {
   const date = new Date(at);
@@ -79,17 +71,6 @@ export function formatLots(quantity: number): string {
   return `${quantity} ${pluralRu(quantity, ["лот", "лота", "лотов"])}`;
 }
 
-/** Сколько дней до события словами: « (через 2 дня)», « (сегодня)», пусто если даты нет. */
-export function formatDaysUntil(days: number | null | undefined): string {
-  if (days === null || days === undefined) {
-    return "";
-  }
-  if (days === 0) {
-    return " (сегодня)";
-  }
-  return ` (через ${days} ${pluralRu(days, ["день", "дня", "дней"])})`;
-}
-
 /** Рубли без копеек: издержки в карточке и строке. */
 export function rub(value: number | string): string {
   const parsed = typeof value === "number" ? value : Number(value);
@@ -100,6 +81,26 @@ export function rub(value: number | string): string {
 export function price(value: number | string): string {
   const parsed = typeof value === "number" ? value : Number(value);
   return Number.isFinite(parsed) ? MONEY.format(parsed) : String(value);
+}
+
+/** Денежная сумма из ответа: до двух знаков без обязательных нулей, с готовой единицей валюты. */
+export function money(value: number | string, unit = "₽"): string {
+  const parsed = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(parsed) ? `${MONEY_COMPACT.format(parsed)} ${unit}` : String(value);
+}
+
+/** Цена из ответа: два знака и единица валюты, без пересчёта значения. */
+export function priceWithCurrency(value: number | string, unit = "₽"): string {
+  return `${price(value)} ${unit}`;
+}
+
+/** Календарная дата без года для компактной строки риска: «08.12». */
+export function formatShortDate(value?: string | null): string {
+  if (!value) {
+    return "—";
+  }
+  const [, month, day] = value.split("-");
+  return month && day ? `${day}.${month}` : value;
 }
 
 /** Базисные пункты: «5,20 б.п.» — два знака, как в их карточке. */
@@ -122,22 +123,12 @@ export function currencySign(currency: string): string {
   return currency.toLowerCase() === "rub" ? "\u20bd" : currency.toUpperCase();
 }
 
-/** Покрытие стакана в карточке: «100.0%» — точка, разметка C-023. */
-export function formatCoverage(coverage: number): string {
-  return `${(coverage * 100).toFixed(1)}%`;
-}
-
 /**
  * Проценты исполнения для живой строки: целые и округление вниз — лучше
  * показать меньше, чем пообещать полноту, которой нет.
  */
 export function formatCoverageShort(coverage: number): string {
   return `${PERCENT_INT.format(Math.floor(coverage * 100))} %`;
-}
-
-/** Отклонение цены от середины: «+0.42%» — знак плюса у неотрицательного числа. */
-export function formatSignedPercent(value: number): string {
-  return `${value >= 0 ? "+" : ""}${value.toFixed(2)}%`;
 }
 
 /** Проценты, которые уже пришли в процентах: 18.4 → «18,4 %». */
@@ -148,24 +139,3 @@ export function formatPercentValue(value: number): string {
   }).format(value)} %`;
 }
 
-export function formatNumber(value: number): string {
-  return String(value);
-}
-
-/** Значения флагов: булевы — «да»/«нет», числа — с двумя или четырьмя знаками. */
-export function formatFlagValue(name: string, value: unknown): string {
-  if (typeof value === "number" && (name.endsWith("Available") || name === "statusNormal")) {
-    return value ? "да" : "нет";
-  }
-  if (typeof value !== "number" || !Number.isFinite(value)) {
-    return String(value);
-  }
-  const magnitude = Math.abs(value);
-  if (magnitude === 0) {
-    return "0";
-  }
-  if (magnitude >= 1000) {
-    return new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(value);
-  }
-  return magnitude >= 1 ? value.toFixed(2) : value.toFixed(4);
-}
