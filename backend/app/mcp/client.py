@@ -313,7 +313,7 @@ class MCPClient:
             {
                 "protocolVersion": PROTOCOL_VERSION,
                 "capabilities": {},
-                "clientInfo": {"name": "pre-trade-guard", "version": "0.1.0"},
+                "clientInfo": {"name": "pre-trade-guard", "version": "0.2.0"},
             },
             tool="initialize",
         )
