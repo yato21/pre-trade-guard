@@ -9,8 +9,11 @@ import { pathToFileURL } from "node:url";
 
 async function loadPlaywright() {
   const candidates = [];
-  if (process.env.PLAYWRIGHT_CORE_DIR) {
-    candidates.push(new URL(`playwright-core/index.js`, pathToFileURL(process.env.PLAYWRIGHT_CORE_DIR + "/")).href);
+  const configured = process.env.PLAYWRIGHT_CORE_DIR?.replace(/\/+$/, "");
+  if (configured) {
+    const base = pathToFileURL(`${configured}/`).href;
+    candidates.push(new URL("playwright-core/index.js", base).href);
+    candidates.push(new URL("index.js", base).href);
   }
   candidates.push(new URL("../.backups/pw/node_modules/playwright-core/index.js", import.meta.url).href);
   const normalize = (mod) => (mod && mod.chromium ? mod : mod?.default);
@@ -28,7 +31,7 @@ async function loadPlaywright() {
   } catch {
     console.error(
       "Не найден playwright-core. Установите его: cd .backups/pw && npm i --cache ../npm-cache playwright-core\n" +
-      "Либо укажите PLAYWRIGHT_CORE_DIR на каталог с node_modules/playwright-core.",
+      "Либо укажите PLAYWRIGHT_CORE_DIR: каталог с node_modules (например, .backups/pw) или сам каталог пакета.",
     );
     process.exit(2);
   }

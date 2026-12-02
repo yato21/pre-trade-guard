@@ -42,6 +42,7 @@
       <File>docs/demo/fact-pack.md</File>
       <File>docs/demo/demo-chernovik.mp4</File>
       <File>scripts/record-demo.mjs</File>
+      <File>.gitignore</File>
       <File>docs/roadmap.md</File>
       <File>docs/board.md</File>
     </ObservedWriteScope>
