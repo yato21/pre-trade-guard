@@ -63,6 +63,22 @@ describe("живая строка: состояния", () => {
     expect(screen.getByText(/32,1 %/)).toBeInTheDocument();
   });
 
+  it("сектор больше портфеля называется словами, без сырого процента", () => {
+    const sectorHeavy = {
+      ...checkFixture,
+      flags: checkFixture.flags.map((flag) =>
+        flag.id === "concentration"
+          ? { ...flag, values: { shareAfter: 40.5, sectorAfter: 420.7 } }
+          : flag,
+      ),
+    };
+
+    renderLine({ kind: "ready", level: "warn", check: sectorHeavy });
+
+    expect(screen.getByText(/сектор больше портфеля/)).toBeInTheDocument();
+    expect(screen.queryByText(/420/)).toBeNull();
+  });
+
   it("отказ объясняет причину без чисел и одним действием", () => {
     renderLine({ kind: "blocked", reason: "profile", message: BLOCKED_LINE_TEXT.profile });
     expect(screen.getByText(/Профиль счёта не получен/)).toBeInTheDocument();

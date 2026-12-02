@@ -1,8 +1,8 @@
 <GraceChangePlan graceVersion="4.0" status="approved">
   <C-039-PORTFOLIO-BASE>
     <IntentSummary>
-      Считать долю от стоимости портфеля по брокеру и от портфеля после сделки; проверить на живых данных
-      и записать влияние на пороги.
+      Считать долю от стоимости портфеля по брокеру (одна база до и после сделки), хранить источник базы
+      в ответе, показывать долю больше 100% словами; проверить на живых данных и записать влияние на пороги.
     </IntentSummary>
     <BaselineAssertions>
       <MustExist>
@@ -17,6 +17,8 @@
       <MustVerify>
         <Module>M-ACCOUNT-SNAPSHOT</Module>
         <Module>M-CHECK-SERVICE</Module>
+        <Module>M-PRETRADE-CHECKS</Module>
+        <Module>M-HINT-SHEET</Module>
       </MustVerify>
       <MustExist>
         <Value>docs/evidence/C-039.md</Value>
@@ -32,10 +34,14 @@
       <GraphAnchors>
         <M-ACCOUNT-SNAPSHOT />
         <M-CHECK-SERVICE />
+        <M-PRETRADE-CHECKS />
+        <M-HINT-SHEET />
       </GraphAnchors>
       <VerificationAnchors>
         <V-M-ACCOUNT-SNAPSHOT />
         <V-M-CHECK-SERVICE />
+        <V-M-PRETRADE-CHECKS />
+        <V-M-HINT-SHEET />
       </VerificationAnchors>
     </DurableScope>
     <ObservedWriteScope>
@@ -62,8 +68,8 @@
         <DependsOn></DependsOn>
         <AcceptanceCriteria>
           <Criterion>
-            `parse_portfolio` читает `totalAmountPortfolio`, `Portfolio.portfolio_value()` возвращает его,
-            а при отсутствии — сумму позиций.
+            `parse_portfolio` читает `totalAmountPortfolio`, `Portfolio.portfolio_base()` возвращает стоимость и
+            источник (`broker`, `assets`, `none`), а при отсутствии — сумму позиций.
           </Criterion>
         </AcceptanceCriteria>
         <Verification>
@@ -73,7 +79,7 @@
 
       <T-002>
         <Title>
-          Доля от портфеля после сделки
+          Доля от портфеля брокера и показ больше 100% словами
         </Title>
         <DependsOn>
           <Task>T-001</Task>
