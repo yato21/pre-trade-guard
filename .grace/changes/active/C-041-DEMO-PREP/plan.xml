@@ -1,0 +1,102 @@
+<GraceChangePlan graceVersion="4.0" status="approved">
+  <C-041-DEMO-PREP>
+    <IntentSummary>
+      Собрать сценарий демо, скрипт записи с черновым видео и факт-пакет для презентации к чеку 3 декабря.
+    </IntentSummary>
+    <BaselineAssertions>
+      <MustExist>
+        <Value>scripts</Value>
+        <Value>docs/roadmap.md</Value>
+      </MustExist>
+      <MustPassCommand>
+        <Command budgetSeconds="300">grace lint --path . --failOnErrors</Command>
+      </MustPassCommand>
+    </BaselineAssertions>
+    <TargetAssertions>
+      <MustVerify>
+        <Module>M-DOCS</Module>
+      </MustVerify>
+      <MustExist>
+        <Value>docs/demo/scenario.md</Value>
+        <Value>docs/demo/fact-pack.md</Value>
+        <Value>docs/demo/demo-chernovik.mp4</Value>
+        <Value>scripts/record-demo.mjs</Value>
+      </MustExist>
+      <MustPassCommand>
+        <Command budgetSeconds="900">cd backend &amp;&amp; python3 -m pytest -q</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="300">grace lint --path . --failOnErrors</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+    <DurableScope>
+      <GraphAnchors>
+        <M-DOCS />
+      </GraphAnchors>
+      <VerificationAnchors>
+        <V-M-DOCS />
+      </VerificationAnchors>
+    </DurableScope>
+    <ObservedWriteScope>
+      <File>docs/demo/scenario.md</File>
+      <File>docs/demo/fact-pack.md</File>
+      <File>docs/demo/demo-chernovik.mp4</File>
+      <File>scripts/record-demo.mjs</File>
+      <File>.gitignore</File>
+      <File>docs/roadmap.md</File>
+      <File>docs/board.md</File>
+    </ObservedWriteScope>
+    <ImplementationPlan>
+      <T-001>
+        <Title>
+          Сценарий демо и скрипт записи
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Скрипт на живом приложении снимает путь от формы до статуса «исполнена» и пишет метки времени;
+            сценарий описывает шаги, реплики, ожидаемые числа и порядок съёмки.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>node scripts/record-demo.mjs</Command>
+        </Verification>
+      </T-001>
+
+      <T-002>
+        <Title>
+          Факт-пакет для презентации
+        </Title>
+        <DependsOn>
+          <Task>T-001</Task>
+        </DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Пользователь и задача, ценность, сценарий, реализация, числа, ограничения, остаток и передача
+            прав — со ссылками на файлы.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>grace lint --path . --failOnErrors</Command>
+        </Verification>
+      </T-002>
+
+      <T-003>
+        <Title>
+          Статус подготовки в roadmap и на доске
+        </Title>
+        <DependsOn>
+          <Task>T-002</Task>
+        </DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Roadmap и доска отмечают сценарий, запись и факт-пакет; лимиты активных документов соблюдены.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>wc -l docs/state.md docs/demo/*.md</Command>
+        </Verification>
+      </T-003>
+    </ImplementationPlan>
+  </C-041-DEMO-PREP>
+</GraceChangePlan>

@@ -1,4 +1,4 @@
-<GraceChangePlan graceVersion="4.0" status="approved">
+<GraceChangePlan graceVersion="4.0" status="applied">
   <C-039-PORTFOLIO-BASE>
     <IntentSummary>
       Считать долю от стоимости портфеля по брокеру (одна база до и после сделки), хранить источник базы

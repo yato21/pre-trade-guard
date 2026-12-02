@@ -1,4 +1,4 @@
-<GraceChangeSpec graceVersion="4.0" status="approved">
+<GraceChangeSpec graceVersion="4.0" status="applied">
   <C-039-PORTFOLIO-BASE>
     <Summary>
       Доля бумаги и сектора считается от стоимости портфеля по брокеру; база и её источник видны в ответе,
