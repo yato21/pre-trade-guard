@@ -92,7 +92,7 @@ async def test_static_kind_follows_the_tool_not_the_default() -> None:
 
 
 def test_parse_instrument_keeps_explicit_kind() -> None:
-    parsed = parse_instrument({"ticker": "TMOS@", "classCode": "SPBRU"}, kind="INSTRUMENT_TYPE_ETF")
+    parsed = parse_instrument({"ticker": "TMOS@", "classCode": "SPBRU", "lot": 1}, kind="INSTRUMENT_TYPE_ETF")
 
     assert parsed.instrument_kind == "INSTRUMENT_TYPE_ETF"
 

@@ -370,7 +370,12 @@ def parse_instrument(payload: Mapping[str, Any], kind: str | None = None) -> Ins
     currency = str(payload.get("currency") or payload.get("priceCurrency") or "rub").lower()
     if currency == "pt":
         raise UnsupportedInstrumentClass("Инструмент торгуется в пунктах: класс вне границ C-001")
-    lot_size = int(payload.get("lot") or payload.get("lotSize") or 1)
+    # Размер лота решает, во сколько раз отличается сумма заявки: без него брокерский ответ
+    # неполон, и подставлять единицу — значит молча занизить деньги (проверка живого эталона 02.12).
+    lot_raw = payload.get("lot") or payload.get("lotSize")
+    if lot_raw is None:
+        raise MarketError("Брокер не вернул размер лота: без него сумма заявки неверна")
+    lot_size = int(lot_raw)
     tick_raw = payload.get("minPriceIncrement") or payload.get("tickSize")
     tick_size = parse_quotation(tick_raw) if tick_raw is not None else Decimal("0.01")
     if lot_size < 1:

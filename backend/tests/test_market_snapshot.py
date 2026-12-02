@@ -178,6 +178,15 @@ def test_daily_stats_match_manual_calculation() -> None:
     assert stats.bars == 3
 
 
+def test_parse_instrument_refuses_instrument_without_lot() -> None:
+    """Без размера лота сумма заявки занижается в разы — это отказ, а не догадка «лот 1»."""
+    payload = share_payload()
+    payload.pop("lot")
+
+    with pytest.raises(MarketError, match="размер лота"):
+        parse_instrument(payload)
+
+
 def test_parse_instrument_reads_lot_and_tick() -> None:
     instrument = parse_instrument(share_payload())
 
