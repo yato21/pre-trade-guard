@@ -499,17 +499,15 @@ DERIVED_PAYLOAD = {
 
 
 def test_prompt_reads_as_plain_language_without_unconditional_tool_rule() -> None:
-    """Инструкция требует простых слов, рублей и русской записи чисел, без правила про инструменты."""
+    """Инструкция требует двух фраз без чисел, без прогнозов и служебных имён."""
     from app.llm.orchestrator import STYLE_EXAMPLE, SYSTEM_PROMPT, TOOLS_RULE
 
     assert "без канцелярита" in SYSTEM_PROMPT
-    assert "«₽»" in SYSTEM_PROMPT
-    assert "десятичная запятая" in SYSTEM_PROMPT
-    assert "вырожденное" in SYSTEM_PROMPT
-    assert "не рассчитана" in SYSTEM_PROMPT
+    assert "Ровно два предложения" in SYSTEM_PROMPT
+    assert "Никаких чисел" in SYSTEM_PROMPT
+    assert "не «доля превысит порог», а «доля превышает" in SYSTEM_PROMPT
+    assert "покрытие обеспечения" in SYSTEM_PROMPT
     assert "латиницей — только тикер" in SYSTEM_PROMPT
-    assert "три-четыре предложения" in SYSTEM_PROMPT
-    assert "Один абзац" in SYSTEM_PROMPT
     assert "Пример стиля" in STYLE_EXAMPLE
     assert "Если нужных данных не хватает, вызови доступный инструмент" not in SYSTEM_PROMPT
     assert "инструмент" not in SYSTEM_PROMPT.lower(), "правило про инструменты живёт отдельно"
