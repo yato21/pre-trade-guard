@@ -48,6 +48,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
@@ -107,6 +108,9 @@ class Position:
 class Portfolio:
     account_id: str
     positions: tuple[Position, ...]
+    # Стоимость портфеля по брокеру (`totalAmountPortfolio`): база доли бумаги и сектора.
+    # Если поле не пришло, база считается как стоимость активов (C-039).
+    total_value: Decimal | None = None
 
     def position_for(self, instrument_uid: str) -> Position | None:
         for position in self.positions:
@@ -116,14 +120,19 @@ class Portfolio:
 
     @property
     def assets_value(self) -> Decimal:
-        """Стоимость активов портфеля: знаменатель доли бумаги и сектора.
-
-        Именно стоимость активов, а не собственные средства: на маржинальном счёте бумаг
-        может быть больше, чем своих денег (в песочнице 16.2 млн активов против 0.95 млн
-        собственных), и доля от собственных средств давала 700% и больше вместо доли
-        в портфеле (живой замер 30.11: SBER 6.65 млн из 16.19 млн — это 41%, а не 696%).
-        """
+        """Стоимость активов портфеля: сумма позиций. Запасной знаменатель доли (C-039)."""
         return sum((position.value for position in self.positions if position.value > 0), Decimal(0))
+
+    def portfolio_value(self) -> Decimal:
+        """Стоимость портфеля для доли бумаги: поле брокера, иначе сумма позиций.
+
+        Раньше знаменателем была только сумма позиций, и на счёте с деньгами доля маленькой
+        заявки выглядела огромной, а заявка больше портфеля давала пятизначные проценты.
+        Брокер отдаёт `totalAmountPortfolio` — это и есть «портфель» в его терминах (C-039).
+        """
+        if self.total_value is not None and self.total_value > ZERO:
+            return self.total_value
+        return self.assets_value
 
 
 # START_CONTRACT: parse_portfolio
@@ -169,9 +178,12 @@ def parse_portfolio(payload: Mapping[str, Any], account_id: str | None = None) -
     resolved_account = str(payload.get("accountId") or account_id or "")
     if not resolved_account:
         raise AccountError("В ответе портфеля и в запросе нет accountId")
+    total_raw = payload.get("totalAmountPortfolio")
+    total_value = parse_quotation(total_raw) if isinstance(total_raw, Mapping) else None
     return Portfolio(
         account_id=resolved_account,
         positions=tuple(positions),
+        total_value=total_value,
     )
 
 

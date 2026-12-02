@@ -674,9 +674,10 @@ def to_response(
 def _concentration(
     quantity: Decimal, market: MarketSnapshot, account: AccountSnapshot, side: str
 ) -> tuple[Decimal | None, Decimal | None, Decimal | None]:
-    # Доля бумаги и сектора — доля в портфеле, поэтому знаменатель — стоимость активов.
-    # Ликвидная часть остаётся для достаточности и запаса: там она и нужна.
-    base = account.portfolio.assets_value
+    # База — стоимость портфеля по брокеру (`totalAmountPortfolio`), а не сумма позиций: иначе
+    # доля маленькой заявки на счёте с деньгами выглядела огромной, а заявка больше портфеля
+    # давала пятизначные проценты (C-039).
+    base = account.portfolio.portfolio_value()
     if base <= 0:
         base = account.margin.liquid_portfolio
     if base <= 0:
@@ -690,8 +691,12 @@ def _concentration(
     # Направление важно: покупка увеличивает позицию, продажа уменьшает; ниже нуля не уходим.
     delta = _signed_trade_value(trade_value, side)
     share_before = max(existing, Decimal(0)) / base * Decimal(100)
-    share_after = max(existing + delta, Decimal(0)) / base * Decimal(100)
-    return share_before, share_after, _sector_share(market, account, trade_value, base, side)
+    # Портфель после сделки: покупка добавляет бумагу на сумму заявки, продажа оставляет
+    # стоимость портфеля прежней (бумага превращается в деньги). Поэтому доля заявки всегда
+    # ограничена 100%, а больше 100% остаётся только честным сигналом плеча.
+    base_after = base + trade_value if side == "buy" else base
+    share_after = max(existing + delta, Decimal(0)) / base_after * Decimal(100)
+    return share_before, share_after, _sector_share(market, account, trade_value, base_after, side)
 
 
 # START_CONTRACT: _signed_trade_value
