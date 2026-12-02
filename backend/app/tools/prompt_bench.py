@@ -54,6 +54,8 @@ from app.llm.orchestrator import derived_numbers, numbers_in_payload, numbers_in
 from app.service.check_service import CheckService
 from app.tools.bench_latency import FixtureClient, fixture_cases
 
+# Артефакт по умолчанию — исторический замер C-015. Эксперименты и новые прогоны обязаны указывать
+# `--output`: иначе команда из доказательства перезапишет чужой артефакт.
 DEFAULT_OUTPUT = BACKEND_ROOT / "artifacts" / "prompt-bench-c015.json"
 DEFAULT_FIXTURES = BACKEND_ROOT / "tests" / "fixtures"
 DEFAULT_BASELINE = BACKEND_ROOT / "artifacts" / "narrative-c012-nemotron.json"
@@ -287,7 +289,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     from app.llm import orchestrator
     from app.llm.prompt_variants import get_variant
 
-    variant = get_variant(args.variant)
+    try:
+        variant = get_variant(args.variant)
+    except KeyError as error:
+        print(str(error).strip("'"), file=sys.stderr)
+        return 2
     orchestrator.SYSTEM_PROMPT = variant.prompt
     orchestrator.STYLE_EXAMPLE = variant.style
 
