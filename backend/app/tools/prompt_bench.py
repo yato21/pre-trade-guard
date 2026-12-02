@@ -22,6 +22,7 @@
 #   DOT_DECIMAL - число с точкой в дробной части: для русского текста это ошибка записи
 #   FIELD_PHRASES - служебные имена полей, которых в человеческом тексте быть не должно
 #   ACTION_START - текст начинается с действия клиента, а не с «по итогам расчёта»
+#   _order_value_written - названа ли в тексте итоговая сумма заявки из расчёта
 #   FORMAL_PHRASES - формальные обороты, из-за которых текст читается как выгрузка
 #   text_metrics - метрики одного текста
 #   summarize - сводка по набору метрик
@@ -180,7 +181,18 @@ def summarize(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
         "formalPhraseTexts": formal,
         "actionStartShare": round(action * 100 / total),
         "numbersMedian": sorted(row["metrics"].get("numbersUsed", 0) for row in texts)[total // 2],
+        "orderValueShare": round(
+            sum(1 for row in texts if row["metrics"].get("orderValueWritten")) * 100 / total
+        ),
     }
+
+
+def _order_value_written(payload: Mapping[str, Any], text: str) -> bool:
+    """Названа ли в тексте итоговая сумма заявки: сравниваем нормализованные числа расчёта и текста."""
+    value = derived_numbers(payload).get("orderValueRub")
+    if value is None:
+        return False
+    return bool(numbers_in_text(str(value)) & numbers_in_text(text))
 
 
 # START_CONTRACT: run_current
@@ -227,7 +239,10 @@ async def run_current(requests: int, fixtures: Path, model_client: Any) -> list[
                 "usable": usable,
                 "invented": invented,
                 "rejectedByGates": rejected_by_gates,
-                "metrics": text_metrics(result.text, [ticker], degenerate),
+                "metrics": {
+                    **text_metrics(result.text, [ticker], degenerate),
+                    "orderValueWritten": _order_value_written(payload, result.text),
+                },
             }
         )
     return rows
@@ -283,7 +298,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--variant",
         default="current",
-        help="вариант инструкции для эксперимента с длиной: current | brief | prototype",
+        help="вариант инструкции: current | brief | prototype | prototype-money",
     )
     args = parser.parse_args(argv)
 
