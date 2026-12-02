@@ -372,7 +372,11 @@ def parse_instrument(payload: Mapping[str, Any], kind: str | None = None) -> Ins
         raise UnsupportedInstrumentClass("Инструмент торгуется в пунктах: класс вне границ C-001")
     # Размер лота решает, во сколько раз отличается сумма заявки: без него брокерский ответ
     # неполон, и подставлять единицу — значит молча занизить деньги (проверка живого эталона 02.12).
-    lot_raw = payload.get("lot") or payload.get("lotSize")
+    # Отсутствие поля и явный ноль — разные случаи: ноль должен попасть в проверку ниже,
+    # иначе он превращается в «брокер не вернул лот» и маскирует дефект данных.
+    lot_raw = payload.get("lot")
+    if lot_raw is None:
+        lot_raw = payload.get("lotSize")
     if lot_raw is None:
         raise MarketError("Брокер не вернул размер лота: без него сумма заявки неверна")
     lot_size = int(lot_raw)
