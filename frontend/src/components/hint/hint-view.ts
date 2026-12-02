@@ -356,20 +356,16 @@ function buildExecution(check: CheckResponse, priceUnit: string): HintView["exec
     ? HINT_TEXT.executionUnknownNote
     : machineStatus === "full"
       ? undefined
-      : machineStatus === "none"
-        ? HINT_TEXT.executionNoneNote
-        : machineStatus === "queued"
-          ? HINT_TEXT.executionQueuedNote
-          : isLimit && remainingLots !== null
-            ? `${formatLots(remainingLots)} останется в заявке`
-            : impactKnown ? HINT_TEXT.executionEstimatedRemainder : HINT_TEXT.executionUnknownRemainder;
+      : machineStatus === "queued"
+        ? HINT_TEXT.executionQueuedNote
+        : isLimit && remainingLots !== null
+          ? `${formatLots(remainingLots)} останется в заявке`
+          : impactKnown ? HINT_TEXT.executionEstimatedRemainder : HINT_TEXT.executionUnknownRemainder;
   const status: StatusView = machineStatus === null
     ? { tone: "info", label: HINT_TEXT.executionUnknown }
     : machineStatus === "full"
       ? { tone: "ok", label: HINT_TEXT.executionFull }
-      : machineStatus === "none"
-        ? { tone: "warning", label: HINT_TEXT.executionNone }
-        : machineStatus === "partial"
+      : machineStatus === "partial"
           ? isLimit
             ? { tone: "info", label: HINT_TEXT.executionPartial }
             : { tone: "info", label: impactKnown ? HINT_TEXT.estimated : HINT_TEXT.executionNoEstimate }

@@ -479,6 +479,7 @@ def to_response(
         horizon_minutes=request.horizon_minutes,
         as_is_total_bps=breakdown.total_bps,
         fees_bps=breakdown.fees_bps,
+        as_is_filled_lots=walk.filled_lots,
     )
 
     all_warnings = list(warnings)
@@ -761,16 +762,17 @@ def _order_value_rub(walk: WalkResult, request: CheckRequest, lot_size: Decimal)
 #   SIDE_EFFECTS: [none]
 # END_CONTRACT: _fill_status
 def _fill_status(walk: WalkResult, order_type: str, remaining_lots: int) -> str:
-    """Судьба заявки: полное исполнение, остаток в очереди, частичное, не исполнена.
+    """Судьба заявки: полное исполнение, остаток в очереди или частичное исполнение.
 
-    У лимитной заявки любой остаток встаёт в очередь — даже если исполнения не было вовсе:
-    «не исполнена» относится к рыночной заявке, которая не нашла объёма (нашло ревью C-032).
+    Значения «не исполнена» нет: рыночная заявка, не нашедшая объёма, завершается ошибкой
+    расчёта ещё в проходе по стакану (`ExecutionError`), а лимит с остатком встаёт в очередь.
+    Мёртвое значение снято из контракта вместе с моделью и типами (T-001 бандла C-034).
     """
     if remaining_lots <= 0:
         return "full"
     if order_type == "limit":
         return "queued"
-    return "partial" if walk.filled_lots > 0 else "none"
+    return "partial"
 
 
 # START_CONTRACT: MarginAssessment
@@ -854,7 +856,11 @@ def _alternative_model(alternative: Alternative | None) -> AlternativeModel | No
         price=format_money(alternative.price),
         expectedFillProbability=float(round(alternative.expected_fill_probability, 4)),
         expectedCostBps=format_bps(alternative.expected_cost_bps),
-        deltaVsAsIsBps=format_bps(alternative.delta_vs_as_is_bps),
+        deltaVsAsIsBps=(
+            format_bps(alternative.delta_vs_as_is_bps)
+            if alternative.delta_vs_as_is_bps is not None
+            else None
+        ),
         horizonMinutes=alternative.horizon_minutes,
         gridSize=alternative.grid_size,
         estimated=alternative.estimated,

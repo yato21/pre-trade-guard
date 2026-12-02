@@ -71,7 +71,7 @@ class Alternative:
     price: Decimal
     expected_fill_probability: Decimal
     expected_cost_bps: Decimal
-    delta_vs_as_is_bps: Decimal
+    delta_vs_as_is_bps: Decimal | None
     horizon_minutes: int
     grid_size: int
     estimated: bool
@@ -221,6 +221,7 @@ def build_alternative(
     horizon_minutes: int,
     as_is_total_bps: Decimal,
     fees_bps: Decimal = ZERO,
+    as_is_filled_lots: Decimal,
 ) -> Alternative | None:
     if not candles or horizon_minutes < 1:
         return None
@@ -251,7 +252,11 @@ def build_alternative(
         price=best_price,
         expected_fill_probability=best_probability,
         expected_cost_bps=best_cost,
-        delta_vs_as_is_bps=best_cost + fees_bps - as_is_total_bps,
+        # Неисполненную заявку с альтернативой не сравниваем: «дешевле» для сделки,
+        # которой не было, — ложное сообщение (T-001 бандла C-034).
+        delta_vs_as_is_bps=(
+            best_cost + fees_bps - as_is_total_bps if as_is_filled_lots > ZERO else None
+        ),
         horizon_minutes=horizon_minutes,
         grid_size=len(prices),
         estimated=True,

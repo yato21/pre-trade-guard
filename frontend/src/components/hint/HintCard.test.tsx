@@ -387,25 +387,6 @@ describe("HintCard: факты не теряются и не пересчиты�
 });
 
 describe("HintCard: статус исполнения берётся из ответа как есть", () => {
-  it("рыночная заявка без исполнения показывается как «не исполнена», а не как очередь", () => {
-    const check = structuredClone(hintScenarios.normal.check);
-    check.order = { ...check.order, orderType: "market", price: null };
-    check.execution.asIs = {
-      ...check.execution.asIs,
-      filledLots: 0,
-      coverage: 0,
-      remainingLots: 100,
-      status: "none",
-    };
-
-    render(<HintCard check={check} />);
-
-    const execution = screen.getByRole("region", { name: "Исполнение сейчас" });
-    expect(execution).toHaveTextContent("не исполнена");
-    expect(execution).not.toHaveTextContent("в очередь");
-    expect(execution).toHaveTextContent("в видимом стакане нет объёма");
-  });
-
   it("пропавший статус читается как «не получено» и не превращается в исполнение", () => {
     const check = structuredClone(hintScenarios.normal.check);
     // Контракт требует status, но старый ответ мог прийти без него: интерфейс не достраивает судьбу.
