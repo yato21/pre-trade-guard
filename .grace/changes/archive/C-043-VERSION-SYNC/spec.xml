@@ -1,4 +1,4 @@
-<GraceChangeSpec graceVersion="4.0" status="approved">
+<GraceChangeSpec graceVersion="4.0" status="applied">
   <C-043-VERSION-SYNC>
     <Summary>
       Тест сверяет версию пакета в манифесте с `app.__version__`, чтобы патч-релиз не расходился в двух местах.
