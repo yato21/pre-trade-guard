@@ -115,7 +115,12 @@ def test_order_value_is_computed_from_the_price_shown_to_the_client() -> None:
 
 
 async def test_order_value_matches_the_price_shown_in_the_response() -> None:
-    """Сумма заявки сходится с ценой из ответа: живой эталон ловил расхождение на длинных заявках."""
+    """Сквозная сверка суммы с ценой ответа.
+
+    Само правило округления цены держит синтетический
+    `test_order_value_is_computed_from_the_price_shown_to_the_client`: у фикстуры средняя цена
+    четырёхзначная, поэтому здесь округление — no-op и этот тест дефект не поймал бы.
+    """
     response = await check_with(request_payload(quantity=500, orderType="market", price=None))
     execution = execution_of(response)
     shown_price = Decimal(execution["asIs"]["vwap"])
