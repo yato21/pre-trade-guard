@@ -30,6 +30,7 @@ cd frontend && npm run dev                  # Vite проксирует /check, 
 - [ops.md](docs/ops.md) — окружение, сервер, сборщик, типовые сбои.
 - [decisions/](docs/decisions/) — почему сделано так.
 - [evidence/](docs/evidence/) — доказательства по изменениям.
+- [demo/](docs/demo/) — сценарий демонстрации, черновая запись и факт-пакет для презентации.
 - [AGENTS.md](AGENTS.md) — протокол GRACE 4 и карта навигации; [CONTRIBUTING.md](CONTRIBUTING.md) — ветки и проверки.
 
 ## Структура

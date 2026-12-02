@@ -1,0 +1,100 @@
+<GraceChangePlan graceVersion="4.0" status="approved">
+  <C-042-REPO-CLEANUP>
+    <IntentSummary>
+      Убрать висячие ссылки и осиротевшие файлы, свести версию в одно место, закрыть завершённые бандлы.
+    </IntentSummary>
+    <BaselineAssertions>
+      <MustExist>
+        <Value>docs/evidence/C-039.md</Value>
+        <Value>backend/app/mcp/client.py</Value>
+      </MustExist>
+      <MustPassCommand>
+        <Command budgetSeconds="300">grace lint --path . --failOnErrors</Command>
+      </MustPassCommand>
+    </BaselineAssertions>
+    <TargetAssertions>
+      <MustVerify>
+        <Module>M-DOCS</Module>
+      </MustVerify>
+      <MustPassCommand>
+        <Command budgetSeconds="900">cd backend &amp;&amp; python3 -m pytest -q</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="300">grace lint --path . --failOnErrors</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+    <DurableScope>
+      <GraphAnchors>
+        <M-DOCS />
+      </GraphAnchors>
+      <VerificationAnchors>
+        <V-M-DOCS />
+      </VerificationAnchors>
+    </DurableScope>
+    <ObservedWriteScope>
+      <File>docs/evidence/C-035.md</File>
+      <File>docs/evidence/C-037.md</File>
+      <File>docs/evidence/C-038.md</File>
+      <File>docs/evidence/C-039.md</File>
+      <File>docs/evidence/c023-error-980.png</File>
+      <File>docs/evidence/c023-sell-390.png</File>
+      <File>docs/board.md</File>
+      <File>README.md</File>
+      <File>.gitignore</File>
+      <File>backend/app/mcp/client.py</File>
+    </ObservedWriteScope>
+    <ImplementationPlan>
+      <T-001>
+        <Title>
+          Живые ссылки и удаление осиротевших файлов
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Ссылки в C-035/C-037/C-038/C-039 ведут в архив; осиротевшие скриншоты C-023 удалены;
+            проверка ссылок — 0 битых.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>python3 - &lt;&lt;'PY' (проверка относительных ссылок)</Command>
+        </Verification>
+      </T-001>
+
+      <T-002>
+        <Title>
+          Одна версия и README с материалами демо
+        </Title>
+        <DependsOn>
+          <Task>T-001</Task>
+        </DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            `clientInfo` берёт версию из `app.__version__`; README ссылается на `docs/demo/`;
+            `.gitignore` покрывает каталоги ревью.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; python3 -m pytest -q</Command>
+        </Verification>
+      </T-002>
+
+      <T-003>
+        <Title>
+          Закрытые бандлы и запись релиза
+        </Title>
+        <DependsOn>
+          <Task>T-002</Task>
+        </DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            C-041 в архиве со `status="applied"`; в доске записан релиз v0.2.1; `grace status` — без
+            активных изменений и без необъяснённого дрейфа.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>grace status --path .</Command>
+        </Verification>
+      </T-003>
+    </ImplementationPlan>
+  </C-042-REPO-CLEANUP>
+</GraceChangePlan>
