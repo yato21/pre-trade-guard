@@ -1,4 +1,4 @@
-<GraceChangeSpec graceVersion="4.0" status="approved">
+<GraceChangeSpec graceVersion="4.0" status="applied">
   <C-035-LIVE-NARRATIVE>
     <Summary>
       Текст карточки читается как живая реплика брокера: сначала действие клиента и деньги, затем
