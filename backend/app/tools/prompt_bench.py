@@ -127,6 +127,7 @@ def text_metrics(text: str, tickers: Iterable[str] = (), degenerate: bool = Fals
         "fieldPhrases": [phrase for phrase in FIELD_PHRASES if phrase.lower() in text.lower()],
         "formalPhrases": [phrase for phrase in FORMAL_PHRASES if phrase.lower() in text.lower()],
         "startsWithAction": bool(ACTION_START.match(text)),
+        "numbersUsed": len(numbers_in_text(text)),
         "dotDecimals": len(DOT_DECIMAL.findall(text)),
         "length": len(text),
         "clean": not latin and not internal and not identifiers,
@@ -175,6 +176,7 @@ def summarize(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
         "fieldPhraseTexts": field_phrases,
         "formalPhraseTexts": formal,
         "actionStartShare": round(action * 100 / total),
+        "numbersMedian": sorted(row["metrics"].get("numbersUsed", 0) for row in texts)[total // 2],
     }
 
 
@@ -275,7 +277,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--fixtures", type=Path, default=DEFAULT_FIXTURES)
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--baseline", type=Path, default=DEFAULT_BASELINE)
+    parser.add_argument(
+        "--variant",
+        default="current",
+        help="вариант инструкции для эксперимента с длиной: current | brief | prototype",
+    )
     args = parser.parse_args(argv)
+
+    from app.llm import orchestrator
+    from app.llm.prompt_variants import get_variant
+
+    variant = get_variant(args.variant)
+    orchestrator.SYSTEM_PROMPT = variant.prompt
+    orchestrator.STYLE_EXAMPLE = variant.style
 
     env = dict(load_env_file(REPO_ROOT / ".env"))
     env.update(os.environ)
@@ -297,7 +311,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     artifact = {
         "date": FIXTURE_DATE.isoformat(),
         "model": getattr(model, "model", None),
-        "prompt": "plain-language",
+        "prompt": f"plain-language/{variant.name}",
+        "variant": variant.name,
+        "variantIdea": variant.idea,
         "status": "ok" if summary.get("usableTexts", 0) > 0 else "no-usable-texts",
         "reasons": reasons,
         "current": {"rows": rows, "summary": summary},
