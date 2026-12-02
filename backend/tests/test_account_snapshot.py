@@ -125,6 +125,30 @@ def test_parse_portfolio_converts_to_decimal_and_skips_cash() -> None:
     assert position.value == Decimal("3001.0")
 
 
+def test_parse_portfolio_reads_broker_portfolio_value() -> None:
+    """База доли — `totalAmountPortfolio` брокера; без поля — сумма позиций (C-039)."""
+    payload = portfolio_payload()
+    payload["totalAmountPortfolio"] = q("20000")
+
+    portfolio = parse_portfolio(payload)
+    assert portfolio.total_value == Decimal("20000")
+    assert portfolio.portfolio_base() == (Decimal("20000"), "broker")
+
+    without_total = parse_portfolio(portfolio_payload())
+    assert without_total.total_value is None
+    assert without_total.portfolio_base() == (Decimal("3001.0"), "assets")
+
+
+def test_portfolio_base_ignores_zero_total_and_falls_back() -> None:
+    """Нулевой итог — не «портфель», а сигнал считать от активов: источник виден в базе."""
+    payload = portfolio_payload()
+    payload["totalAmountPortfolio"] = q("0")
+
+    portfolio = parse_portfolio(payload)
+    assert portfolio.total_value == Decimal("0")
+    assert portfolio.portfolio_base() == (Decimal("3001.0"), "assets")
+
+
 def test_parse_portfolio_requires_account() -> None:
     with pytest.raises(AccountError):
         parse_portfolio({})

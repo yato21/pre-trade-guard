@@ -1,4 +1,4 @@
-<GraceChangePlan graceVersion="4.0" status="approved">
+<GraceChangePlan graceVersion="4.0" status="applied">
   <C-038-LACONIC-TEXT>
     <IntentSummary>
       Переключить продовую инструкцию на лаконичный вариант, обновить тесты, измерить и записать доказательство.

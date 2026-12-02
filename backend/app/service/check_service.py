@@ -507,7 +507,9 @@ def to_response(
         all_warnings.append("Альтернатива не построена: нет свечей или торги закрыты.")
     else:
         all_warnings.append(WARNING_UPPER_BOUND)
-    share_before, share_after, sector_after = _concentration(quantity, market, account, side)
+    share_before, share_after, sector_after, base_rub, base_source = _concentration(
+        quantity, market, account, side
+    )
     # Отдельного предупреждения здесь нет: о неполных секторах уже сказал снимок счёта
     # («Секторы части позиций не получены»), а два текста про одно и то же сбивают с толку.
     margin = _margin(quantity, market, account, side)
@@ -542,6 +544,8 @@ def to_response(
                 # ИЛИ не получен сектор самой бумаги (тогда доля сектора не посчитана вовсе).
                 # Норматив C-001-R2: «при отсутствии сектора флаг помечается estimated=true».
                 estimated=not account.sectors_complete or sector_after is None,
+                base_rub=base_rub if base_rub > 0 else None,
+                base_source=base_source,
             ),
             margin_flag(
                 margin.coverage,
@@ -673,14 +677,15 @@ def to_response(
 # END_CONTRACT: _concentration
 def _concentration(
     quantity: Decimal, market: MarketSnapshot, account: AccountSnapshot, side: str
-) -> tuple[Decimal | None, Decimal | None, Decimal | None]:
-    # Доля бумаги и сектора — доля в портфеле, поэтому знаменатель — стоимость активов.
-    # Ликвидная часть остаётся для достаточности и запаса: там она и нужна.
-    base = account.portfolio.assets_value
+) -> tuple[Decimal | None, Decimal | None, Decimal | None, Decimal, str]:
+    # База — стоимость портфеля по брокеру (`totalAmountPortfolio`), а не сумма позиций: иначе
+    # доля маленькой заявки на счёте с деньгами выглядела огромной, а заявка больше портфеля
+    # давала пятизначные проценты (C-039).
+    base, base_source = account.portfolio.portfolio_base()
     if base <= 0:
-        base = account.margin.liquid_portfolio
+        base, base_source = account.margin.liquid_portfolio, "liquid"
     if base <= 0:
-        return None, None, None
+        return None, None, None, ZERO, "none"
     position = account.portfolio.position_for(market.instrument.instrument_uid)
     if position is None:
         fallback = f"{market.instrument.ticker}_{market.instrument.class_code}"
@@ -690,8 +695,12 @@ def _concentration(
     # Направление важно: покупка увеличивает позицию, продажа уменьшает; ниже нуля не уходим.
     delta = _signed_trade_value(trade_value, side)
     share_before = max(existing, Decimal(0)) / base * Decimal(100)
+    # Сделка меняет состав портфеля, но не его стоимость: покупка превращает деньги в бумагу,
+    # продажа — наоборот. Поэтому знаменатель один, а доля может быть больше 100%: это честный
+    # сигнал «заявка/позиция больше портфеля», и показывать надо это словами, а не менять базу.
     share_after = max(existing + delta, Decimal(0)) / base * Decimal(100)
-    return share_before, share_after, _sector_share(market, account, trade_value, base, side)
+    sector_after = _sector_share(market, account, trade_value, base, side)
+    return share_before, share_after, sector_after, base, base_source
 
 
 # START_CONTRACT: _signed_trade_value

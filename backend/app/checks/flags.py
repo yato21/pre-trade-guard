@@ -134,12 +134,20 @@ def concentration_flag(
     sources: Sequence[Mapping[str, Any]],
     thresholds: Thresholds,
     estimated: bool = False,
+    *,
+    base_rub: Decimal | None = None,
+    base_source: str = "broker",
 ) -> FlagData:
     values: dict[str, float] = {}
     if share_after is not None:
         values["shareAfter"] = float(share_after)
     if sector_after is not None:
         values["sectorAfter"] = float(sector_after)
+    if base_rub is not None:
+        values["baseRub"] = float(base_rub)
+        # Источник базы: 1 — портфель брокера, 2 — сумма позиций, 3 — ликвидная часть.
+        # Клиент и тесты видят, от чего считана доля: иначе доля «прыгает» между ответами (C-039).
+        values["baseSourceCode"] = {"broker": 1.0, "assets": 2.0, "liquid": 3.0}.get(base_source, 0.0)
 
     if share_after is None and sector_after is None:
         return FlagData(
@@ -164,11 +172,12 @@ def concentration_flag(
     parts = []
     if share_after is not None:
         if share_after > 100:
-            # Доля считается от стоимости активов портфеля: когда заявка больше портфеля, процент
-            # перестаёт читаться, поэтому называем, во сколько раз заявка больше.
+            # Знаменатель — портфель после сделки, поэтому заявка сама за 100% не выходит. Больше
+            # 100% возможно, когда и без заявки позиция больше портфеля (плечо): тогда называем,
+            # во сколько раз, — пятизначный процент не читается (C-039).
             multiple = share_after / Decimal(100)
             parts.append(
-                f"заявка больше портфеля в {_fmt(multiple)} раза, "
+                f"позиция после сделки больше портфеля в {_fmt(multiple)} раза, "
                 f"поэтому доля бумаги превысит 100 процентов (порог {_fmt(thresholds.share_warning)})"
             )
         else:
@@ -178,10 +187,18 @@ def concentration_flag(
                 f"{percent_word(thresholds.share_warning)}"
             )
     if sector_after is not None:
-        parts.append(
-            f"доля сектора {_fmt(sector_after)} {percent_word(sector_after)} при пороге "
-            f"{_fmt(thresholds.sector_warning)} {percent_word(thresholds.sector_warning)}"
-        )
+        if sector_after > 100:
+            # Сектор больше портфеля — та же история, что с бумагой: процент не читается.
+            sector_multiple = sector_after / Decimal(100)
+            parts.append(
+                f"сектор больше портфеля в {_fmt(sector_multiple)} раза "
+                f"(порог {_fmt(thresholds.sector_warning)})"
+            )
+        else:
+            parts.append(
+                f"доля сектора {_fmt(sector_after)} {percent_word(sector_after)} при пороге "
+                f"{_fmt(thresholds.sector_warning)} {percent_word(thresholds.sector_warning)}"
+            )
     message = "Концентрация: " + "; ".join(parts) + "."
 
     return FlagData(

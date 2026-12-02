@@ -223,10 +223,16 @@ function buildRisks(check: CheckResponse, priceUnit: string): HintView["risks"] 
     rows.push({
       id: "share",
       label: `Доля ${check.instrument.ticker}`,
-      value: share === null ? HINT_TEXT.notChecked : formatPercentValue(share),
+      value:
+        share === null
+          ? HINT_TEXT.notChecked
+          : share > 100
+            ? HINT_TEXT.shareOverPortfolio
+            : formatPercentValue(share),
       detail: share === null
         ? HINT_TEXT.noData
         : [
+            share > 105 ? HINT_TEXT.shareTimes(share / 100) : share > 100 ? HINT_TEXT.shareOverHundred : "",
             shareThreshold !== null && shareThreshold !== undefined ? `порог ${formatPercentValue(shareThreshold)}` : "",
             concentration.estimated ? HINT_TEXT.estimated : "",
           ].filter(Boolean).join(" · "),
@@ -238,8 +244,9 @@ function buildRisks(check: CheckResponse, priceUnit: string): HintView["risks"] 
       rows.push({
         id: "sector",
         label: HINT_TEXT.sectorShare,
-        value: formatPercentValue(sector),
+        value: sector > 100 ? HINT_TEXT.shareOverPortfolio : formatPercentValue(sector),
         detail: [
+          sector > 105 ? HINT_TEXT.shareTimes(sector / 100) : sector > 100 ? HINT_TEXT.shareOverHundred : "",
           sectorThreshold !== null && sectorThreshold !== undefined ? `порог ${formatPercentValue(sectorThreshold)}` : "",
           concentration.estimated ? HINT_TEXT.estimated : "",
         ].filter(Boolean).join(" · ") || undefined,
