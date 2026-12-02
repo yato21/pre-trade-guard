@@ -125,17 +125,21 @@ STYLE_EXAMPLE = (
 # ответа расчёта, а там они записаны машиной; точка в дробной части читается как техническая
 # выгрузка. Форматирование не придумывает величин — меняется только запись посчитанного числа,
 # поэтому проверка чисел остаётся строгой.
-NUMBER = re.compile(r"(?<![\w.,-])(\d+(?:[.,]\d+)?)(?!\w|[.,]\d)")
-# Значение, которое форматировать нельзя: дата-время ISO, uuid, тикер с цифрами.
+NUMBER = re.compile(r"(?<![\w.,-])([\u2212-]?\d+(?:[.,]\d+)?)(?!\w|[.,]\d)")
+# Значение целиком — идентификатор, а не фраза: дата-время ISO, uuid, тикер или uid с цифрами.
+# Форматировать такие значения нельзя, а вот числа внутри фразы («SU26238RMFS4: цена 300.15») — можно,
+# поэтому проверка применяется только к значениям без пробелов (см. `_ru_strings`).
 ISO_OR_ID = re.compile(
     r"^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?)?"
     r"|^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
     r"|^[A-Za-z]+\d"
-    r"|^[A-Za-z]{2,}\d[A-Za-z0-9]*$",
+    r"|^[A-Za-z]{2,}\d[A-Za-z0-9]*$"
+    r"|^\S+://",
     re.IGNORECASE,
 )
-# Даты и время внутри фразы: их числа не трогаем вовсе — «03:00:00» не деньги.
+# Даты, время и ссылки внутри фразы: их числа не трогаем вовсе — «03:00:00» и «/1234» не деньги.
 DATETIME = re.compile(r"\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?Z?)?")
+URL = re.compile(r"\S+://\S+")
 GROUP = "\u00a0"
 
 
@@ -147,7 +151,7 @@ def format_number(raw: str) -> str:
     if "." not in text and "," not in text and text.startswith("0") and len(text) > 1:
         return raw
     try:
-        value = Decimal(text.replace(",", "."))
+        value = Decimal(text.replace(",", ".").replace("\u2212", "-"))
     except (InvalidOperation, ValueError):
         return raw
     sign = "-" if value < 0 else ""
@@ -164,8 +168,12 @@ def format_number(raw: str) -> str:
 
 
 def format_prose(text: str) -> str:
-    """Переписать все числа в готовой фразе, не трогая идентификаторы и даты."""
-    protected = [(match.start(), match.end()) for match in DATETIME.finditer(text)]
+    """Переписать все числа в готовой фразе, не трогая даты, время и ссылки."""
+    protected = [
+        (match.start(), match.end())
+        for pattern in (DATETIME, URL)
+        for match in pattern.finditer(text)
+    ]
 
     def inside(match: re.Match[str]) -> bool:
         return any(start <= match.start() and match.end() <= end for start, end in protected)
@@ -342,10 +350,11 @@ def template_text(payload: Mapping[str, Any]) -> str:
     total_bps = (execution.get("is") or {}).get("totalBps")
     if total_bps is not None:
         parts.append(f"Издержки исполнения — {format_bps(Decimal(str(total_bps)))}")
-    if alternative.get("price"):
+    alt_price = _decimal(alternative.get("price"))
+    alt_cost = _decimal(alternative.get("expectedCostBps"))
+    if alt_price is not None and alt_cost is not None:
         parts.append(
-            f"Альтернатива по {format_money(Decimal(str(alternative['price'])))} с ожидаемой стоимостью "
-            f"{format_bps(Decimal(str(alternative['expectedCostBps'])))}"
+            f"Альтернатива по {format_money(alt_price)} с ожидаемой стоимостью {format_bps(alt_cost)}"
         )
     parts.append("Это расчёт на момент проверки, без оценки будущего.")
     return " ".join(parts)
@@ -406,7 +415,11 @@ UNFORMATTED_KEYS = frozenset(
 def _ru_strings(value: Any, key: str | None = None) -> Any:
     """Переписать числа в строках проекции, не тронув идентификаторы и даты."""
     if isinstance(value, str):
-        if key in UNFORMATTED_KEYS or ISO_OR_ID.search(value):
+        if key in UNFORMATTED_KEYS:
+            return value
+        # Идентификатор — значение без пробелов (тикер, uid, дата, ссылка): числа в нём не суммы.
+        # Фразу с пробелами форматируем: «SU26238RMFS4: цена 300.15» — это текст, а не идентификатор.
+        if " " not in value.strip() and ISO_OR_ID.search(value):
             return value
         return format_prose(value)
     if isinstance(value, list):

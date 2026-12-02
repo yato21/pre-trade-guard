@@ -50,7 +50,12 @@ from typing import Any, Iterable, Sequence
 from app.api.schemas import CheckRequest
 from app.config import BACKEND_ROOT, REPO_ROOT, load_env_file
 from app.llm.client import create_llm_client, parse_timeout
-from app.llm.orchestrator import derived_numbers, numbers_in_payload, numbers_in_text
+from app.llm.orchestrator import (
+    allowed_with_roundings,
+    derived_numbers,
+    numbers_in_payload,
+    numbers_in_text,
+)
 from app.service.check_service import CheckService
 from app.tools.bench_latency import FixtureClient, fixture_cases
 
@@ -166,6 +171,7 @@ def summarize(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
         "rubleShare": round(ruble * 100 / total),
         "degenerateCaveatShare": round(caveted * 100 / len(degenerate_rows)) if degenerate_rows else None,
         "inventedTexts": invented,
+        "rejectedByGatesTexts": sum(1 for row in texts if row.get("degraded")),
         "sentencesMedian": sentences[len(sentences) // 2],
         # Записи старого артефакта этих полей не знают: считаем их отсутствие как «не измерено».
         "singleParagraphShare": round(single_paragraph * 100 / total),
@@ -201,10 +207,12 @@ async def run_current(requests: int, fixtures: Path, model_client: Any) -> list[
         ]
         degenerate = any(value > 100 for value in share_values)
         allowed = numbers_in_payload(payload) | numbers_in_payload({"derived": derived_numbers(payload)})
-        # Когда проверка отклонила текст модели, в артефакт идут именно её числа:
-        # иначе причина отказа теряется и доказательство не отвечает на вопрос «какие».
-        rejected = sorted(numbers_in_text(result.text) - allowed)
-        invented = sorted(result.invented_numbers) or rejected
+        # Числа считаем так же, как ворота: законные округления разрешены, иначе метрика
+        # объявляет выдумкой читаемую форму того же расчёта (ложное срабатывание замера).
+        # Когда проверка отклонила текст, в артефакт идут именно её числа.
+        allowed_rounded = allowed_with_roundings(allowed)
+        rejected_strict = sorted(numbers_in_text(result.text) - allowed_rounded)
+        invented = sorted(result.invented_numbers) or rejected_strict
         # Любая деградация означает шаблон, а не текст модели: в метрики языка он не идёт.
         usable = not result.degraded
         rows.append(
@@ -215,6 +223,7 @@ async def run_current(requests: int, fixtures: Path, model_client: Any) -> list[
                 "reason": result.reason,
                 "usable": usable,
                 "invented": invented,
+                "rejectedStrict": rejected_strict,
                 "metrics": text_metrics(result.text, [ticker], degenerate),
             }
         )
@@ -245,7 +254,12 @@ def metrics_from_artifact(path: Path) -> list[dict[str, Any]]:
                 "reason": item.get("reason"),
                 # Текст, заменённый шаблоном, не считаем текстом модели и в метрики не берём.
                 "usable": not item.get("degraded"),
-                "metrics": text_metrics(text, [str(item.get("instrument") or "")]),
+                "invented": item.get("invented") or [],
+                "metrics": text_metrics(
+                    text,
+                    [str(item.get("case") or item.get("instrument") or "")],
+                    bool(item.get("degenerate")),
+                ),
             }
         )
     return rows

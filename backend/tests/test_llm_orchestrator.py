@@ -715,11 +715,46 @@ def test_model_projection_writes_numbers_in_russian() -> None:
 
 def test_fallback_template_writes_money_in_russian() -> None:
     """Шаблон без модели называет сумму заявки и издержки в русской записи."""
-    text = template_text(PAYLOAD)
+    payload = {
+        **PAYLOAD,
+        "execution": {**PAYLOAD["execution"], "orderValueRub": "300200.00"},
+    }
 
-    assert "₽" in text
+    text = template_text(payload)
+
+    assert "Сумма заявки — 300\u00a0200,00 ₽" in text
     assert "б.п." in text
-    assert numbers_in_text(text) <= numbers_in_payload_numbers()
+    from app.llm.orchestrator import numbers_in_payload
+
+    allowed = numbers_in_payload(payload) | numbers_in_payload({"derived": {"orderValueRub": "300200.00"}})
+    assert numbers_in_text(text) <= allowed
+
+
+def test_fallback_template_survives_incomplete_alternative() -> None:
+    """Фолбэк — последний рубеж: неполная альтернатива не должна его ронять."""
+    payload = {
+        **PAYLOAD,
+        "alternative": {"price": "300.20", "expectedCostBps": None},
+    }
+
+    text = template_text(payload)
+
+    assert "Альтернатива" not in text
+    assert "SBER" in text or "RNFT" in text
+
+
+def test_text_formatting_keeps_identifiers_urls_and_dates() -> None:
+    """Русская запись чисел не трогает идентификаторы, ссылки и время внутри фразы."""
+    from app.llm.orchestrator import format_number, format_prose
+
+    assert format_prose("https://example.test/1234567 и 300.15 ₽") == (
+        "https://example.test/1234567 и 300,15 ₽"
+    )
+    assert format_prose("SU26238RMFS4: цена 300.15") == "SU26238RMFS4: цена 300,15"
+    assert format_prose("снимок 2026-12-02T03:00:00Z") == "снимок 2026-12-02T03:00:00Z"
+    assert format_prose("тикер SU26238RMFS4") == "тикер SU26238RMFS4"
+    assert format_number("-300.15") == "-300,15"
+    assert format_number("\u2212300.15") == "-300,15"
 
 
 def test_prompt_bench_measures_russian_numbers_and_paragraphs() -> None:
