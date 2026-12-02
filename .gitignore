@@ -47,6 +47,8 @@ backend/artifacts/journal.jsonl.*
 
 # Рабочие копии и черновики проверок, которые создают агенты: в репозиторий не попадают.
 .verify-*/
+.review-*/
+.review*/
 .cleanup_tmp/
 .audit_tmp/
 

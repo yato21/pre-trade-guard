@@ -44,6 +44,7 @@ import httpx
 
 from app.clock import utc_now_iso
 from app.config import Settings
+from app import __version__
 from app.mcp.budget import CHECK, InstrumentsBudget
 
 PROTOCOL_VERSION = "2024-11-05"
@@ -313,7 +314,7 @@ class MCPClient:
             {
                 "protocolVersion": PROTOCOL_VERSION,
                 "capabilities": {},
-                "clientInfo": {"name": "pre-trade-guard", "version": "0.2.1"},
+                "clientInfo": {"name": "pre-trade-guard", "version": __version__},
             },
             tool="initialize",
         )

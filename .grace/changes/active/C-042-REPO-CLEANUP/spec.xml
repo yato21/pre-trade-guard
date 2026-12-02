@@ -1,0 +1,69 @@
+<GraceChangeSpec graceVersion="4.0" status="approved">
+  <C-042-REPO-CLEANUP>
+    <Summary>
+      Гигиена репозитория к передаче: живые ссылки в доказательствах, удаление осиротевших файлов, одна
+      версия в одном месте, закрытые бандлы в архиве, README ведёт к материалам демо.
+    </Summary>
+    <Problem>
+      Перед передачей нужен репозиторий без мусора и висячих ссылок. Аудит 03.12 нашёл: четыре
+      доказательства ссылаются на спеки в `.grace/changes/active`, которые уже переехали в архив; два
+      скриншота C-023 никем не упоминаются; версия MCP-клиента захардкожена вторым местом рядом с
+      `__version__`; в списке документации README нет материалов демо; бандл C-041 влит, но лежит активным.
+    </Problem>
+    <Goals>
+      <Goal>
+        Все относительные ссылки в документации живые; проверка ссылок — 0 битых.
+      </Goal>
+      <Goal>
+        Ни одного отслеживаемого файла, который никем не используется и не является доказательством.
+      </Goal>
+      <Goal>
+        Версия проекта живёт в одном месте; README ведёт к сценарию демо, записи и факт-пакету.
+      </Goal>
+      <Goal>
+        Активных бандлов нет: завершённые изменения в архиве со статусом applied.
+      </Goal>
+    </Goals>
+    <Constraints>
+      <Constraint>
+        Доказательства не переписываются: в `docs/evidence/` исправляются только пути ссылок, числа и
+        формулировки не меняются.
+      </Constraint>
+      <Constraint>
+        Продуктовое поведение не меняется: правка `clientInfo` не меняет протокол, только источник версии.
+      </Constraint>
+    </Constraints>
+    <NonGoals>
+      <NonGoal>Переписывание истории git и удаление старых артефактов доказательств.</NonGoal>
+      <NonGoal>Чистка локальных, не отслеживаемых каталогов (prototype, certs, .backups).</NonGoal>
+    </NonGoals>
+    <AcceptanceCriteria>
+      <Criterion>
+        Проверка относительных ссылок по репозиторию — 0 битых; удалены только неиспользуемые файлы,
+        перечисленные в Problem.
+      </Criterion>
+      <Criterion>
+        `clientInfo` берёт версию из `app.__version__`, тест на версию `/health` остаётся зелёным.
+      </Criterion>
+      <Criterion>
+        README ссылается на `docs/demo/`; `grace lint --failOnErrors` — 0 ошибок и 0 `map-mismatch`;
+        `grace status` — активных изменений 0, необъяснённого дрейфа 0.
+      </Criterion>
+    </AcceptanceCriteria>
+    <AffectedAreas>
+      <M-DOCS />
+      <M-MCP-CLIENT />
+    </AffectedAreas>
+    <VerificationIntent>
+      <ExpectedCommand>cd backend &amp;&amp; python3 -m pytest -q</ExpectedCommand>
+      <ExpectedEvidence>
+        Отчёт проверки ссылок, `grace status`, прогон тестов и ворот в PR.
+      </ExpectedEvidence>
+    </VerificationIntent>
+    <Assumptions>
+      <Assumption>
+        Осиротевшие скриншоты C-023 не нужны: они не упоминаются ни в доказательствах, ни в графе.
+      </Assumption>
+    </Assumptions>
+  </C-042-REPO-CLEANUP>
+</GraceChangeSpec>
