@@ -415,7 +415,7 @@ describe("HintCard: статус исполнения берётся из отв
 
     const execution = screen.getByRole("region", { name: "Исполнение сейчас" });
     expect(execution).toHaveTextContent("не получено");
-    expect(execution).toHaveTextContent("Судьба заявки не пришла в ответе");
+    expect(execution).toHaveTextContent("Судьба заявки не пришла в ответе: показываем только пришедшие числа");
     expect(execution).not.toHaveTextContent("полностью");
     expect(execution).not.toHaveTextContent("в очередь");
   });

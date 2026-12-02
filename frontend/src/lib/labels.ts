@@ -200,7 +200,7 @@ export const HINT_TEXT = {
   executionNoEstimate: "нет оценки",
   executionQueuedNote: "Заявка останется в очереди",
   executionNoneNote: "Рыночная заявка не исполнена: в видимом стакане нет объёма",
-  executionUnknownNote: "Судьба заявки не пришла в ответе: ни одного числа не выводим сами",
+  executionUnknownNote: "Судьба заявки не пришла в ответе: показываем только пришедшие числа",
   executionEstimatedRemainder: "Остаток за видимым стаканом — оценка",
   executionUnknownRemainder: "Остаток за видимым стаканом не оценён",
   averagePrice: "Средняя цена",

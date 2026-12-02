@@ -27,7 +27,7 @@
         <Value>docs/evidence/C-036.md</Value>
       </MustExist>
       <MustPassCommand>
-        <Command budgetSeconds="300">bash -c 'cd frontend &amp;&amp; npx tsc -p tsconfig.json 2&gt;&amp;1 | grep "error TS" | grep -v types.typecheck.ts | grep -q . &amp;&amp; exit 1 || exit 0'</Command>
+        <Command budgetSeconds="300">bash -c 'cd frontend &amp;&amp; out=$(npx tsc -p tsconfig.json 2&gt;&amp;1); errors=$(printf "%s" "$out" | grep -c "error TS"); test "$errors" = "1" &amp;&amp; printf "%s" "$out" | grep -q types.typecheck.ts'</Command>
       </MustPassCommand>
       <MustPassCommand>
         <Command budgetSeconds="900">cd frontend &amp;&amp; npx vitest run</Command>
