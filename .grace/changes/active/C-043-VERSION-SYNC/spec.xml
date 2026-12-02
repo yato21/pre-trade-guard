@@ -1,0 +1,53 @@
+<GraceChangeSpec graceVersion="4.0" status="approved">
+  <C-043-VERSION-SYNC>
+    <Summary>
+      Тест сверяет версию пакета в манифесте с `app.__version__`, чтобы патч-релиз не расходился в двух местах.
+    </Summary>
+    <Problem>
+      Версия проекта живёт в `backend/pyproject.toml` и в `backend/app/__init__.py`; релиз правит оба места
+      вручную, и расхождение не ловится ни одним тестом. В v0.2.1 это заметило ревью — оно же предложило
+      защиту.
+    </Problem>
+    <Goals>
+      <Goal>
+        Расхождение версий манифеста и пакета падает тестом, а не выясняется на релизе.
+      </Goal>
+      <Goal>
+        Гигиена завершена: бандл C-042 в архиве, активных изменений нет.
+      </Goal>
+    </Goals>
+    <Constraints>
+      <Constraint>
+        Продуктовое поведение не меняется: добавлен один тест и запись в книге изменений.
+      </Constraint>
+    </Constraints>
+    <NonGoals>
+      <NonGoal>Автоматический бамп версии в релизе.</NonGoal>
+      <NonGoal>Индекс ADR и другие улучшения документации.</NonGoal>
+    </NonGoals>
+    <AcceptanceCriteria>
+      <Criterion>
+        `backend/tests/test_health.py` содержит тест сверки `pyproject.toml` и `app.__version__`; при
+        расхождении он падает.
+      </Criterion>
+      <Criterion>
+        C-042 в архиве со `status="applied"`; `grace status` — активных изменений 0, дрейфа 0; все ворота
+        зелёные.
+      </Criterion>
+    </AcceptanceCriteria>
+    <AffectedAreas>
+      <M-CHECK-API />
+    </AffectedAreas>
+    <VerificationIntent>
+      <ExpectedCommand>cd backend &amp;&amp; python3 -m pytest -q</ExpectedCommand>
+      <ExpectedEvidence>
+        Прогон тестов 577 зелёных и чистый `grace status` в PR.
+      </ExpectedEvidence>
+    </VerificationIntent>
+    <Assumptions>
+      <Assumption>
+        Достаточно сверки манифеста и пакета: версия фронта живёт в своём манифесте и в CI не сверяется.
+      </Assumption>
+    </Assumptions>
+  </C-043-VERSION-SYNC>
+</GraceChangeSpec>

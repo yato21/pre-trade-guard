@@ -1,4 +1,4 @@
-<GraceChangePlan graceVersion="4.0" status="approved">
+<GraceChangePlan graceVersion="4.0" status="applied">
   <C-042-REPO-CLEANUP>
     <IntentSummary>
       Убрать висячие ссылки и осиротевшие файлы, свести версию в одно место, закрыть завершённые бандлы.
