@@ -43,7 +43,8 @@ import json
 import os
 import re
 import sys
-from datetime import date
+import hashlib
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Iterable, Sequence
 
@@ -316,6 +317,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     reasons = sorted({str(row.get("reason")) for row in rows if row.get("reason")})
     artifact = {
         "date": FIXTURE_DATE.isoformat(),
+        "runAt": datetime.now(UTC).isoformat(),
+        "promptHash": hashlib.sha256(variant.prompt.encode("utf-8")).hexdigest()[:16],
         "model": getattr(model, "model", None),
         "prompt": f"plain-language/{variant.name}",
         "variant": variant.name,
