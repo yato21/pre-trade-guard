@@ -1,0 +1,97 @@
+<GraceChangePlan graceVersion="4.0" status="approved">
+  <C-046-FINAL-DEMO>
+    <IntentSummary>
+      Закрепить версию 0.3.0, обновить сценарий демо шагом расследования и материалы после живой проверки.
+    </IntentSummary>
+    <BaselineAssertions>
+      <MustExist>
+        <Value>docs/demo/scenario.md</Value>
+        <Value>docs/evidence/C-044.md</Value>
+      </MustExist>
+      <MustPassCommand>
+        <Command budgetSeconds="600">cd backend &amp;&amp; python3 -m pytest -q tests/test_health.py</Command>
+      </MustPassCommand>
+    </BaselineAssertions>
+    <TargetAssertions>
+      <MustVerify>
+        <Module>M-DOCS</Module>
+      </MustVerify>
+      <MustPassCommand>
+        <Command budgetSeconds="900">cd backend &amp;&amp; python3 -m pytest -q</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="300">grace lint --path . --failOnErrors</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+    <DurableScope>
+      <GraphAnchors>
+        <M-DOCS />
+      </GraphAnchors>
+      <VerificationAnchors>
+        <V-M-DOCS />
+      </VerificationAnchors>
+    </DurableScope>
+    <ObservedWriteScope>
+      <File>backend/pyproject.toml</File>
+      <File>backend/app/__init__.py</File>
+      <File>backend/tests/test_health.py</File>
+      <File>frontend/package.json</File>
+      <File>frontend/package-lock.json</File>
+      <File>docs/demo/scenario.md</File>
+      <File>docs/evidence/C-044.md</File>
+      <File>docs/board.md</File>
+      <File>docs/state.md</File>
+    </ObservedWriteScope>
+    <ImplementationPlan>
+      <T-001>
+        <Title>
+          Версия 0.3.0
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Версии согласованы в манифестах и константах, тест сверки и `/health` дают 0.3.0.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; python3 -m pytest -q tests/test_health.py</Command>
+        </Verification>
+      </T-001>
+
+      <T-002>
+        <Title>
+          Сценарий демо и уточнение про аномалию
+        </Title>
+        <DependsOn>
+          <Task>T-001</Task>
+        </DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            В сценарии есть шаг с крупной заявкой RNFT и живым текстом расследования; доказательство C-044
+            содержит датированное уточнение про переход через порог; доска согласована.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>grace lint --path . --failOnErrors</Command>
+        </Verification>
+      </T-002>
+
+      <T-003>
+        <Title>
+          Тег и релиз
+        </Title>
+        <DependsOn>
+          <Task>T-002</Task>
+        </DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            После мержа на коммит релиза поставлен тег `v0.3.0` и опубликовано описание с замерами и границами.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>git tag --points-at HEAD</Command>
+        </Verification>
+      </T-003>
+    </ImplementationPlan>
+  </C-046-FINAL-DEMO>
+</GraceChangePlan>
