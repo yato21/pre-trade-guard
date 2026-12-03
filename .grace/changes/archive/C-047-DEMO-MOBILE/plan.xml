@@ -1,0 +1,83 @@
+<GraceChangePlan graceVersion="4.0" status="applied">
+  <C-047-DEMO-MOBILE>
+    <IntentSummary>
+      Переснять демо под мобильный экран и обновить документы демо в одном изменении.
+    </IntentSummary>
+    <BaselineAssertions>
+      <MustExist>
+        <Value>docs/demo/scenario.md</Value>
+        <Value>scripts/record-demo.mjs</Value>
+      </MustExist>
+    </BaselineAssertions>
+    <TargetAssertions>
+      <MustVerify>
+        <Module>M-DOCS</Module>
+      </MustVerify>
+      <MustPassCommand>
+        <Command budgetSeconds="300">grace lint --path . --failOnErrors</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+    <DurableScope>
+      <GraphAnchors>
+        <M-DOCS />
+      </GraphAnchors>
+      <VerificationAnchors>
+        <V-M-DOCS />
+      </VerificationAnchors>
+    </DurableScope>
+    <ObservedWriteScope>
+      <File>scripts/record-demo.mjs</File>
+      <File>docs/demo/scenario.md</File>
+      <File>docs/demo/fact-pack.md</File>
+      <File>docs/demo/demo-mobile.mp4</File>
+      <File>docs/demo/demo-chernovik.mp4</File>
+      <File>docs/board.md</File>
+      <File>docs/roadmap.md</File>
+    </ObservedWriteScope>
+    <ImplementationPlan>
+      <T-001>
+        <Title>
+          Скрипт записи: мобильный экран, надёжное открытие карточки, прокрутка
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Запись идёт в 440×956 при 2×, карточка открывается одиночным событием click и проверкой видимости,
+            прокрутка идёт через скролл-контейнер листа.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>node --check scripts/record-demo.mjs</Command>
+        </Verification>
+      </T-001>
+      <T-002>
+        <Title>
+          Запись и сборка видео
+        </Title>
+        <DependsOn>T-001</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Видео 880×1912 длиннее 2 минут; в кадре RNFT, SBER, LKOH с дивидендом, оба текста модели, статус заявки.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>ffprobe -v error -show_entries stream=width,height -show_entries format=duration -of csv=p=0 docs/demo/demo-mobile.mp4</Command>
+        </Verification>
+      </T-002>
+      <T-003>
+        <Title>
+          Документы демо и ссылки
+        </Title>
+        <DependsOn>T-002</DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Сценарий описывает фактическую запись; ссылки на видео обновлены; черновик удалён.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>python3 scripts/check_no_advice.py</Command>
+        </Verification>
+      </T-003>
+    </ImplementationPlan>
+  </C-047-DEMO-MOBILE>
+</GraceChangePlan>
