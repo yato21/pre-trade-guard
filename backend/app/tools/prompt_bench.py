@@ -15,7 +15,8 @@
 #   INTERNAL_KEYS - имена полей ответа, которые не должны попадать в текст
 #   LATIN_WORD - латинское слово в тексте
 #   INTERNAL_ID - внутренний идентификатор вида RNFT_TQBR
-#   SENTENCE_END - конец предложения без чисел с точкой
+#   SENTENCE_END - конец предложения без чисел с точкой и сокращений
+#   COMMA_DECIMAL - десятичная запись с запятой: доказательство русской записи чисел
 #   DECIMAL - число с точкой или запятой, чтобы не считать его концом предложения
 #   RUBLE - признак рублёвой суммы в тексте
 #   DEGENERATE - признак оговорки о вырожденных данных
@@ -79,11 +80,23 @@ INTERNAL_KEYS: tuple[str, ...] = (
 )
 LATIN_WORD = re.compile(r"[A-Za-z][A-Za-z0-9_]{2,}")
 INTERNAL_ID = re.compile(r"\b[A-Z]{3,}_[A-Z]{2,}\b")
-SENTENCE_END = re.compile(r"[.!?]+(?=\s|$)")
+# Конец предложения — точка, вопросительный или восклицательный знак, после которого начинается
+# новая фраза: заглавная буква, кавычка или цифра. Точка в сокращении («б.п.», «т.е.») перед строчной
+# буквой концом фразы не считается — иначе длина текста завышается (нашло ревью C-044).
+SENTENCE_END = re.compile('[.!?]+(?=\\s+[А-ЯЁA-Z«"(\\d]|\\s*$)')
+
+
+def split_sentences(text: str) -> list[str]:
+    """Разбить текст на предложения, не считая сокращения и десятичные дроби концом фразы."""
+    protected = DECIMAL.sub("N", text)
+    return [part for part in SENTENCE_END.split(protected) if part.strip()]
+
+
 DECIMAL = re.compile(r"\d+[.,]\d+")
 RUBLE = re.compile(r"(₽|руб|коп)", re.IGNORECASE)
 DEGENERATE = re.compile(r"(портфел|песочниц|не отража|вырожден)", re.IGNORECASE)
 DOT_DECIMAL = re.compile(r"\d\.\d")
+COMMA_DECIMAL = re.compile(r"\d,\d")
 ACTION_START = re.compile(r"^\s*(Покупаете|Продаёте|Покупка|Продажа)", re.IGNORECASE)
 # Формальные обороты, из-за которых текст читается как выгрузка, а не как реплика.
 FORMAL_PHRASES = (
@@ -117,7 +130,7 @@ def text_metrics(text: str, tickers: Iterable[str] = (), degenerate: bool = Fals
     internal = [key for key in INTERNAL_KEYS if key.lower() in text.lower()]
     identifiers = INTERNAL_ID.findall(text)
     # Числа вида «286.00» не должны считаться концом предложения.
-    sentences = [part for part in SENTENCE_END.split(DECIMAL.sub("N", text)) if part.strip()]
+    sentences = split_sentences(text)
     paragraphs = [part for part in text.split("\n\n") if part.strip()]
     return {
         "latinOutsideTickers": latin,
@@ -132,6 +145,7 @@ def text_metrics(text: str, tickers: Iterable[str] = (), degenerate: bool = Fals
         "startsWithAction": bool(ACTION_START.match(text)),
         "numbersUsed": len(numbers_in_text(text)),
         "dotDecimals": len(DOT_DECIMAL.findall(text)),
+        "commaDecimals": len(COMMA_DECIMAL.findall(text)),
         "length": len(text),
         "clean": not latin and not internal and not identifiers,
     }
@@ -172,7 +186,7 @@ def summarize(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
         "inventedTexts": invented,
         # Считаем по всем строкам: `texts` уже отфильтрован по пригодности, и счётчик всегда был бы нулём.
         "rejectedByGatesTexts": sum(1 for row in rows if row.get("degraded")),
-        "sentencesMedian": sentences[len(sentences) // 2],
+        "sentencesMedian": sentences[len(sentences) // 2],  # верхняя медиана: замер исторический, не меняем
         # Записи старого артефакта этих полей не знают: считаем их отсутствие как «не измерено».
         "singleParagraphShare": round(single_paragraph * 100 / total),
         "commaNumbersShare": round(comma_numbers * 100 / total),

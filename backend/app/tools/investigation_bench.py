@@ -30,6 +30,7 @@ import asyncio
 import hashlib
 import json
 import os
+import statistics
 import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -76,12 +77,17 @@ def _summary(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
     lengths = sorted(len(text) for text in texts)
     base.update(
         {
-            "sentencesMedian": sentences[total // 2],
+            "sentencesMedian": statistics.median(sentences),
             "sentencesMax": sentences[-1],
-            "lengthMedian": lengths[total // 2],
+            "lengthMedian": statistics.median(lengths),
             "lengthMax": lengths[-1],
+            # Русская запись чисел — это отсутствие точек в дробях И хотя бы одна запятая там,
+            # где дроби вообще есть: одна только проверка точек ничего не доказывает (ревью C-044).
             "russianNumbersShare": round(
                 sum(1 for row in usable if row["metrics"]["dotDecimals"] == 0) * 100 / total
+            ),
+            "commaDecimalsShare": round(
+                sum(1 for row in usable if row["metrics"]["commaDecimals"] > 0) * 100 / total
             ),
             "fieldPhraseTexts": sum(1 for row in usable if row["metrics"]["fieldPhrases"]),
             "formalPhraseTexts": sum(1 for row in usable if row["metrics"]["formalPhrases"]),
@@ -150,7 +156,8 @@ async def run_acceptance(
     for index, (body, payloads) in enumerate(fixture_cases(fixtures), start=1):
         ticker = str(body.get("instrument", {}).get("ticker") or "")
         name = f"{ticker}-{body.get('quantity')}"
-        if selected and ticker not in selected and name not in selected:
+        label = f"{index}-{name}"
+        if selected and ticker not in selected and name not in selected and label not in selected:
             continue
         for _ in range(requests):
             row = await _run_case(index, name, body, payloads, llm, anomaly_kind)
@@ -234,6 +241,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"деградаций {summary['degradedTexts']}, выдуманных {summary['inventedTexts']}"
     )
     print(f"артефакт: {args.output}")
+    # Полная деградация модели — это провал прогона, а не успех: ворота должны это видеть.
+    if summary["usableTexts"] * 5 < len(artifact["rows"]) * 4:
+        print("Слишком много деградаций: проверьте доступ к модели.", file=sys.stderr)
+        return 1
     return 0
 
 
