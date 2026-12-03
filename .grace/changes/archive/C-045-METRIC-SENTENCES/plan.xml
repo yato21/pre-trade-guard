@@ -1,4 +1,4 @@
-<GraceChangePlan graceVersion="4.0" status="approved">
+<GraceChangePlan graceVersion="4.0" status="applied">
   <C-045-METRIC-SENTENCES>
     <IntentSummary>
       Починить счётчик предложений и метрику русских чисел в замерщике, закрепить тестом, пересчитать артефакт.
