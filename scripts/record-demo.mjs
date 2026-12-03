@@ -92,8 +92,14 @@ async function checkpoint(label) {
   await page.screenshot({ path: `${SHOTS}/${String(shot).padStart(2, "0")}-${label}.png` }).catch(() => {});
 }
 
-/** Лист «Последствия заявки» считается открытым только если он виден на экране. */
-const sheetVisible = () => page.getByText("Последствия заявки").first().isVisible().catch(() => false);
+/** Лист считается открытым, когда внутри диалога виден контентный блок карточки. */
+const sheetVisible = () =>
+  page
+    .locator('[role="dialog"]')
+    .getByText("Полные издержки")
+    .first()
+    .isVisible()
+    .catch(() => false);
 
 async function pick(ticker) {
   await page.keyboard.press("Escape").catch(() => {});
@@ -113,19 +119,37 @@ async function quantity(value) {
   await pause(5);
 }
 
-/** Открыть карточку: одно синтетическое событие click по подсказке, затем проверка видимости листа. */
+/** Дождаться расчёта: подсказка становится кнопкой и показывает издержки. */
+async function waitHintReady(timeoutMs = 20_000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const state = await page
+      .evaluate(() => {
+        const node = document.querySelector('[data-testid="live-hint"]');
+        if (!node) return { tag: "", text: "" };
+        return { tag: node.tagName, text: (node.textContent || "").trim() };
+      })
+      .catch(() => ({ tag: "", text: "" }));
+    if (state.tag === "BUTTON" && /издержки/.test(state.text)) return true;
+    await pause(0.5);
+  }
+  return false;
+}
+
+/** Открыть карточку: ждём готовности подсказки, кликаем один раз, проверяем контент внутри диалога. */
 async function openCard() {
   for (let attempt = 1; attempt <= 4; attempt += 1) {
     if (await sheetVisible()) return true;
+    await waitHintReady();
     const opened = await page
       .evaluate(() => {
         const button = document.querySelector('[data-testid="live-hint"]');
-        if (!button) return false;
+        if (!button || button.tagName !== "BUTTON") return false;
         button.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
         return true;
       })
       .catch(() => false);
-    await pause(2.5);
+    await pause(2);
     const visible = await sheetVisible();
     console.log(`  попытка ${attempt}: событие ${opened}, лист ${visible ? "виден" : "не виден"}`);
     if (visible) return true;
@@ -139,15 +163,16 @@ async function closeCard() {
   await pause(1.5);
 }
 
-/** Прокрутить лист карточки через его собственный скролл-контейнер. */
+/** Прокрутить лист карточки: скролл-контейнер ищем только внутри диалога. */
 async function scrollSheet(steps, hold = 1.7, delta = 230) {
   for (let index = 0; index < steps; index += 1) {
     await page.evaluate((step) => {
-      const container = [...document.querySelectorAll("div")].find(
+      const dialog = document.querySelector('[role="dialog"]');
+      const scope = dialog ?? document;
+      const container = [...scope.querySelectorAll("div")].find(
         (node) =>
           node.scrollHeight > node.clientHeight + 20 &&
-          /auto|scroll/.test(getComputedStyle(node).overflowY) &&
-          node.clientHeight > 300,
+          /auto|scroll/.test(getComputedStyle(node).overflowY),
       );
       if (container) container.scrollTop = Math.min(container.scrollTop + step, container.scrollHeight);
     }, delta);
@@ -155,14 +180,18 @@ async function scrollSheet(steps, hold = 1.7, delta = 230) {
   }
 }
 
+/** Отправить заявку один раз и дождаться смены подписи (повторный клик отправил бы вторую заявку). */
 async function send() {
-  for (let attempt = 1; attempt <= 3; attempt += 1) {
-    await page.getByTestId("order-cta").click({ timeout: 10_000 }).catch(() => {});
-    await pause(4);
-    const cta = (await page.getByTestId("order-cta").innerText()).trim();
+  await page.getByTestId("order-cta").click({ timeout: 10_000 }).catch(() => {});
+  const deadline = Date.now() + 25_000;
+  let cta = "";
+  while (Date.now() < deadline) {
+    cta = (await page.getByTestId("order-cta").innerText().catch(() => "")).trim();
     if (cta.includes("отправлена")) return cta;
+    await pause(1);
   }
-  return (await page.getByTestId("order-cta").innerText()).trim();
+  console.error("подпись кнопки не сменилась на «Заявка отправлена»");
+  return cta;
 }
 
 await page.goto(APP, { waitUntil: "domcontentloaded" });
