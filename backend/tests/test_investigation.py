@@ -321,6 +321,17 @@ def test_prompts_forbid_arithmetic_and_stale_windows() -> None:
     assert "прошлые месяцы и годы" in INVESTIGATION_PROMPT
 
 
+def test_writer_prompt_is_laconic_and_writes_numbers_in_russian() -> None:
+    """Текст причины — две-три фразы, числа по-русски: запятая и разряды (C-044)."""
+    from app.llm.investigation import WRITER_PROMPT
+
+    assert "Ровно два—три предложения" in WRITER_PROMPT
+    assert "без списков и заголовков" in WRITER_PROMPT
+    assert "десятичная запятая" in WRITER_PROMPT
+    assert "21,13 б.п." in WRITER_PROMPT, "пример показывает русскую запись числа"
+    assert "Даты и время не называй" in WRITER_PROMPT, "часы и даты в тексте не нужны"
+
+
 def test_writer_prompt_forbids_internal_names() -> None:
     """Писатель не называет виды аномалий, имена полей и инструменты."""
     from app.llm.investigation import WRITER_PROMPT
