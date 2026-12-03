@@ -1,4 +1,4 @@
-<GraceChangeSpec graceVersion="4.0" status="approved">
+<GraceChangeSpec graceVersion="4.0" status="applied">
   <C-045-METRIC-SENTENCES>
     <Summary>
       Замерщик текста считает предложения честно: точка в сокращении («б.п.») больше не заканчивает фразу,

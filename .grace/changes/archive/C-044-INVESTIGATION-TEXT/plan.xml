@@ -1,4 +1,4 @@
-<GraceChangePlan graceVersion="4.0" status="approved">
+<GraceChangePlan graceVersion="4.0" status="applied">
   <C-044-INVESTIGATION-TEXT>
     <IntentSummary>
       Сделать текст расследования лаконичным и русским по числам, добавить приёмочный прогон и доказательство.
