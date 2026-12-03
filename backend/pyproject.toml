@@ -1,6 +1,6 @@
 [project]
 name = "pretrade-guard-backend"
-version = "0.2.1"
+version = "0.3.0"
 description = "Ядро pre-trade guard: /check, walk-the-book, IS, пять флагов"
 requires-python = ">=3.13,<3.16"
 dependencies = [
