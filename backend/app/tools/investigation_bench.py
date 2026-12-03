@@ -77,9 +77,9 @@ def _summary(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
     lengths = sorted(len(text) for text in texts)
     base.update(
         {
-            "sentencesMedian": statistics.median(sentences),
+            "sentencesMedian": int(round(statistics.median(sentences))),
             "sentencesMax": sentences[-1],
-            "lengthMedian": statistics.median(lengths),
+            "lengthMedian": int(round(statistics.median(lengths))),
             "lengthMax": lengths[-1],
             # Русская запись чисел — это отсутствие точек в дробях И хотя бы одна запятая там,
             # где дроби вообще есть: одна только проверка точек ничего не доказывает (ревью C-044).
@@ -241,6 +241,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"деградаций {summary['degradedTexts']}, выдуманных {summary['inventedTexts']}"
     )
     print(f"артефакт: {args.output}")
+    if not artifact["rows"]:
+        print("Ни один кейс не выбран: проверьте --case.", file=sys.stderr)
+        return 1
     # Полная деградация модели — это провал прогона, а не успех: ворота должны это видеть.
     if summary["usableTexts"] * 5 < len(artifact["rows"]) * 4:
         print("Слишком много деградаций: проверьте доступ к модели.", file=sys.stderr)

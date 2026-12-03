@@ -1,0 +1,100 @@
+<GraceChangePlan graceVersion="4.0" status="approved">
+  <C-045-METRIC-SENTENCES>
+    <IntentSummary>
+      Починить счётчик предложений и метрику русских чисел в замерщике, закрепить тестом, пересчитать артефакт.
+    </IntentSummary>
+    <BaselineAssertions>
+      <MustExist>
+        <Value>backend/app/tools/prompt_bench.py</Value>
+        <Value>backend/artifacts/investigation-c044.json</Value>
+      </MustExist>
+      <MustPassCommand>
+        <Command budgetSeconds="600">cd backend &amp;&amp; python3 -m pytest -q tests/test_llm_orchestrator.py</Command>
+      </MustPassCommand>
+    </BaselineAssertions>
+    <TargetAssertions>
+      <MustVerify>
+        <Module>M-LLM-ORCHESTRATOR</Module>
+      </MustVerify>
+      <MustExist>
+        <Value>backend/tests/test_prompt_bench.py</Value>
+      </MustExist>
+      <MustPassCommand>
+        <Command budgetSeconds="900">cd backend &amp;&amp; python3 -m pytest -q</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="300">grace lint --path . --failOnErrors</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+    <DurableScope>
+      <GraphAnchors>
+        <M-LLM-ORCHESTRATOR />
+      </GraphAnchors>
+      <VerificationAnchors>
+        <V-M-LLM-ORCHESTRATOR />
+      </VerificationAnchors>
+    </DurableScope>
+    <ObservedWriteScope>
+      <File>backend/app/tools/prompt_bench.py</File>
+      <File>backend/app/tools/investigation_bench.py</File>
+      <File>backend/tests/test_prompt_bench.py</File>
+      <File>backend/artifacts/investigation-c044.json</File>
+      <File>docs/evidence/C-044.md</File>
+      <File>docs/board.md</File>
+      <File>docs/roadmap.md</File>
+    </ObservedWriteScope>
+    <ImplementationPlan>
+      <T-001>
+        <Title>
+          Честная граница предложения и метрика запятых
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            `split_sentences` не режет сокращения и дроби; `text_metrics` отдаёт `commaDecimals`;
+            `split_sentences` внесён в MODULE_MAP.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; python3 -m pytest -q tests/test_prompt_bench.py</Command>
+        </Verification>
+      </T-001>
+
+      <T-002>
+        <Title>
+          Тест счётчика
+        </Title>
+        <DependsOn>
+          <Task>T-001</Task>
+        </DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Тест проверяет «б.п.» внутри фразы, три предложения и точки в десятичных дробях; падает при
+            откате регэкспа.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; python3 -m pytest -q tests/test_prompt_bench.py</Command>
+        </Verification>
+      </T-002>
+
+      <T-003>
+        <Title>
+          Пересчёт артефакта и числа в документах
+        </Title>
+        <DependsOn>
+          <Task>T-002</Task>
+        </DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            Артефакт `investigation-c044.json` пересчитан (медиана 2, максимум 3, длина 264, запятая 100%);
+            доказательство C-044, state и доска называют те же числа.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>grace lint --path . --failOnErrors</Command>
+        </Verification>
+      </T-003>
+    </ImplementationPlan>
+  </C-045-METRIC-SENTENCES>
+</GraceChangePlan>
