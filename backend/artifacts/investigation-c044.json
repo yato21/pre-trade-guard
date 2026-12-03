@@ -1,0 +1,1224 @@
+{
+ "runAt": "2026-12-03T07:47:19.746479+00:00",
+ "promptHash": "7d60340d9f6aeb73b17800f8685abd5a8bf053daf2309c84f82b23aa1997b8fd",
+ "fixtures": "tests/fixtures",
+ "date": "2026-11-17",
+ "anomaly": "spread",
+ "rows": [
+  {
+   "case": "1-SBER-10",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "По SBER спред в стакане составляет 3,33 б.п. против обычного порога 2,00 при середине 300,1, то есть на момент проверки он шире обычного. Заявка на 10 лотов по 300,15 при таком спреде исполняется полностью, проскальзывание 1,67 б.п. и полные издержки 5,45 ₽ (0,02% от 30 015,00 ₽) остаются умеренными.",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": true,
+    "hasDegenerateCaveat": null,
+    "sentences": 2,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 9,
+    "dotDecimals": 0,
+    "commaDecimals": 8,
+    "length": 301,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "1-SBER-10",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "По SBER в стакане спред 3,33 б.п. при середине 300,1 — шире обычного хода, хотя в обе стороны выставлено по одной заявке. Заявка на 10 лотов исполняется целиком по 300,15 при проскальзывании 1,67 б.п. и полных издержках 1,82 б.п. (5,45 ₽), то есть расширенный спред на итог сделки не повлиял.",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": true,
+    "hasDegenerateCaveat": null,
+    "sentences": 3,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 7,
+    "dotDecimals": 0,
+    "commaDecimals": 6,
+    "length": 292,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "2-SBER-5",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "По SBER в стакане спред 3,33 б.п. при середине 300,1 — шире обычного, хотя в каждой стороне видно лишь по одному уровню котировок. Плотность стакана тонкая, поэтому исполнение лимитной заявки на 5 лотов может зависеть от одной встречной котировки, а не от конкуренции продавцов.",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": false,
+    "hasDegenerateCaveat": null,
+    "sentences": 2,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 3,
+    "dotDecimals": 0,
+    "commaDecimals": 2,
+    "length": 278,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "2-SBER-5",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "По SBER спред в стакане на момент проверки составил 3,33 б.п. против порога внимания 2,0, при середине 300,1, а в стакане всего по одному уровню с каждой стороны. Из-за этого заявка на 15 007,50 ₽ исполнится по цене аска 300,15 с проскальзыванием 1,67 б.п. и полными издержками 2,95 ₽ (1,97 б.п.), что для лимитной заявки означает исполнение по худшей границе текущего спреда.",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": true,
+    "hasDegenerateCaveat": null,
+    "sentences": 2,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 8,
+    "dotDecimals": 0,
+    "commaDecimals": 8,
+    "length": 376,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "3-SBER-10",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "Спред по SBER на момент проверки составил 3,33 б.п. при обычном пороге 2,0 б.п., хотя в стакане видны только лучшая заявка на покупку 300,05 и на продажу 300,15 при середине 300,1. Из-за этого исполнение лимитной заявки на продажу 10 лотов прошло полностью по 300,05 с проскальзыванием 1,67 б.п. и полными издержками 1,82 б.п. (5,45 ₽).",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": true,
+    "hasDegenerateCaveat": null,
+    "sentences": 3,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 9,
+    "dotDecimals": 0,
+    "commaDecimals": 9,
+    "length": 336,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "3-SBER-10",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "Спред по SBER в стакане составляет 3,33 б.п. при середине 300,1 — это шире обычного хода 2,0 б.п., хотя в стакане всего по одной заявке на покупку и продажу. Заявка на продажу 10 лотов по 300,05 всё же исполняется полностью по этой цене, а проскальзывание 1,67 б.п. и полные издержки 1,82 б.п. остаются ниже порогов внимания.",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": false,
+    "hasDegenerateCaveat": null,
+    "sentences": 2,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 7,
+    "dotDecimals": 0,
+    "commaDecimals": 6,
+    "length": 325,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "4-SBER-4",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "Спред в стакане SBER составил 3,33 б.п. при обычном ходе 2,0, то есть цена продажи отстоит от середины 300,1 дальше обычного. Заявка на продажу всё равно исполнилась полностью по 300,05 при проскальзывании 1,67 б.п., полные издержки 2,45 ₽ (0,02% от 12 002,00 ₽) — расширенный спред на итог сделки не повлиял.",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": true,
+    "hasDegenerateCaveat": null,
+    "sentences": 2,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 8,
+    "dotDecimals": 0,
+    "commaDecimals": 8,
+    "length": 309,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "4-SBER-4",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "По снимку стакана спред по SBER составил 3,33 б.п. при середине 300,1 — это шире обычного уровня 2,0 б.п., то есть между лучшими ценами стояла заметная разница. При этом заявка на продажу 4 лотов исполнилась бы полностью по 300,05 с проскальзыванием 1,67 б.п. и полными издержками 2,45 ₽ (0,02% от 12 002,00 ₽), так что на итог исполнения расширенный спред не повлиял.",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": true,
+    "hasDegenerateCaveat": null,
+    "sentences": 2,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 9,
+    "dotDecimals": 0,
+    "commaDecimals": 8,
+    "length": 368,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "5-SBER-50",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "Спред по SBER составляет 3,33 б.п. при середине 300,1, что шире обычного и отражено в проверке стакана. Из-за этого лимитная заявка на покупку 50 лотов исполняется по цене 300,15 с проскальзыванием 1,67 б.п. и полными издержками 25,45 ₽.",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": true,
+    "hasDegenerateCaveat": null,
+    "sentences": 2,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 6,
+    "dotDecimals": 0,
+    "commaDecimals": 5,
+    "length": 237,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "5-SBER-50",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "Спред в стакане SBER составил 3,33 б.п. при середине 300,1 — шире обычного, хотя разница цен между лучшими заявками всего 10,0 коп. Заявка на покупку 50 лотов по 300,15 укладывается в текущее предложение и исполняется полностью, поэтому расширенный спред на итог сделки не влияет: проскальзывание 1,67 б.п., полные издержки 1,70 б.п.",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": true,
+    "hasDegenerateCaveat": null,
+    "sentences": 2,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 7,
+    "dotDecimals": 0,
+    "commaDecimals": 6,
+    "length": 333,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "6-SBER-100",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "По SBER спред в стакане составляет 3,33 б.п. при середине 300,1, что шире обычного и приводит к проскальзыванию 50,13 ₽. Лимитная заявка исполнена частично — 50 из 100 лотов, остаток останется в заявке.",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": true,
+    "hasDegenerateCaveat": null,
+    "sentences": 2,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 5,
+    "dotDecimals": 0,
+    "commaDecimals": 3,
+    "length": 202,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "6-SBER-100",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "По стакану SBER спред на момент проверки составил 3,33 б.п. при середине 300,1, что шире обычного уровня 2,0 б.п. Из-за этого лимитная заявка на покупку 100 лотов исполнилась лишь частично — 50 лотов, остаток остаётся в заявке.",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": false,
+    "hasDegenerateCaveat": null,
+    "sentences": 2,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 5,
+    "dotDecimals": 0,
+    "commaDecimals": 3,
+    "length": 227,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "7-SBER-100",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "Спред по SBER составляет 3,33 б.п. при середине 300,1 — это шире обычного хода, из-за чего встречаются цена продажи 300,05 и ближайшая покупка 300,15. Такой разрыв означает, что часть объёма в 100 лотов исполняется по 300,05, а остаток 50 лотов остаётся в заявке.",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": false,
+    "hasDegenerateCaveat": null,
+    "sentences": 2,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 6,
+    "dotDecimals": 0,
+    "commaDecimals": 5,
+    "length": 263,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "7-SBER-100",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "Спред в стакане SBER составил 3,33 б.п. при обычном пороге 2,0 б.п., то есть рынок сейчас шире обычного. Из-за этого лимитная заявка на продажу 50 лотов исполнилась лишь частично (50 из 100), остаток останется в заявке; проскальзывание по исполненной части 1,67 б.п.",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": false,
+    "hasDegenerateCaveat": null,
+    "sentences": 2,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 5,
+    "dotDecimals": 0,
+    "commaDecimals": 3,
+    "length": 266,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "8-SBER-75",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "Спред по SBER в стакане составляет 3,33 б.п. при середине 300,1, что шире обычного и ограничивает встречные заявки в обе стороны. Из-за этого лимитная продажа исполнилась лишь частично — 50 из 75 лотов, остаток останется в заявке.",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": false,
+    "hasDegenerateCaveat": null,
+    "sentences": 2,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 4,
+    "dotDecimals": 0,
+    "commaDecimals": 2,
+    "length": 230,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "8-SBER-75",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "Спред по SBER составил 3,33 б.п. при середине 300,1, что шире обычного и указывает на разреженный стакан. Из-за этого лимитная заявка на продажу 75 лотов исполнилась лишь частично — 50 лотов, остаток 25 лотов останется в заявке.",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": false,
+    "hasDegenerateCaveat": null,
+    "sentences": 2,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 5,
+    "dotDecimals": 0,
+    "commaDecimals": 2,
+    "length": 228,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "9-SBER-100",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "Спред по SBER составил 2,0 б.п. при середине 100,01 — это шире обычного хода, хотя в стакане всего по одному уровню с каждой стороны. Для заявки на покупку 100 лотов это означает проскальзывание 10,00 ₽ при полном исполнении по 100,02.",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": true,
+    "hasDegenerateCaveat": null,
+    "sentences": 2,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 5,
+    "dotDecimals": 0,
+    "commaDecimals": 4,
+    "length": 235,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "9-SBER-100",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "По стакану SBER спред 2,0 б.п. при середине 100,01 и по одной ценовой заявке с каждой стороны — это и есть причина аномалии. Исполнение лимитной заявки на 100 020,00 ₽ при таком спреде даёт издержки 10,45 ₽ (0,01% от суммы заявки), но торговый статус бумаги сейчас не позволяет торговать, поэтому заявка исполнена не будет.",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": true,
+    "hasDegenerateCaveat": null,
+    "sentences": 2,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 5,
+    "dotDecimals": 0,
+    "commaDecimals": 5,
+    "length": 323,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "10-SBER-60",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "По SBER спред в стакане составил 2,0 б.п. при середине 100,01, что и вызвало предупреждение об аномалии. Дополнительно торговый статус бумаги не позволяет торговать, поэтому лимитная заявка на продажу 60 лотов может не исполниться.",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": false,
+    "hasDegenerateCaveat": null,
+    "sentences": 2,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 3,
+    "dotDecimals": 0,
+    "commaDecimals": 2,
+    "length": 231,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "10-SBER-60",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "Спред по SBER составил 2,0 б.п. при середине 100,01, а в стакане всего по одному уровню с каждой стороны. Дополнительно торговый статус бумаги не позволяет торговать, поэтому заявка на продажу 60 лотов может не исполниться, несмотря на полное покрытие по цене 100.",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": false,
+    "hasDegenerateCaveat": null,
+    "sentences": 2,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 4,
+    "dotDecimals": 0,
+    "commaDecimals": 2,
+    "length": 264,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "11-SBER-100",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "Спред в стакане SBER составляет 4,0 б.п. против обычных 2,0 б.п. при середине 50,01, поэтому заявка на 100 лотов исполняется со средним проскальзыванием 17,20 б.п. и полными издержками 17,29 б.п. (86,45 ₽), хотя комиссия всего 0,09 б.п.",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": true,
+    "hasDegenerateCaveat": null,
+    "sentences": 2,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 8,
+    "dotDecimals": 0,
+    "commaDecimals": 7,
+    "length": 236,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "11-SBER-100",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "Спред по SBER на момент проверки составил 4,0 б.п. при середине 50,01, что шире обычного хода. Это влияет на исполнение рыночной заявки: расчётное проскальзывание 17,20 б.п. и полные издержки 17,29 б.п. при стоимости заявки 50 096,00 ₽.",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": true,
+    "hasDegenerateCaveat": null,
+    "sentences": 2,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 5,
+    "dotDecimals": 0,
+    "commaDecimals": 5,
+    "length": 236,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "12-SBER-100",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "Спред в стакане SBER составил 4,0 б.п. при обычном ходе 2,0 б.п., что вдвое шире нормы при середине 50,01. Из-за этого рыночная продажа 100 лотов пройдёт со проскальзыванием 21,00 б.п. и полными издержками 105,45 ₽ (0,21% от 49 905,00 ₽).",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": true,
+    "hasDegenerateCaveat": null,
+    "sentences": 2,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 8,
+    "dotDecimals": 0,
+    "commaDecimals": 7,
+    "length": 238,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "12-SBER-100",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "По стакану SBER спред 4,0 б.п. при середине 50,01 — вдвое шире обычного, и в обе стороны видно всего по два уровня, из-за чего продажа 100 лотов прошла со проскальзыванием 21,0 б.п. и полными издержками 21,09 б.п. (105,45 ₽), а не по цене середины.",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": true,
+    "hasDegenerateCaveat": null,
+    "sentences": 2,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 6,
+    "dotDecimals": 0,
+    "commaDecimals": 5,
+    "length": 248,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "13-SBER-50",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "По стакану SBER спред составляет 4,0 б.п. при обычном ходе 2,0 б.п., а в ближайших уровнях всего по 5 лотов с каждой стороны. Для рыночной заявки на 50 лотов это означает заметное проскальзывание: расчёт даёт 16,4 б.п., или 41,08 ₽ при стоимости заявки около 25 046,00 ₽.",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": true,
+    "hasDegenerateCaveat": null,
+    "sentences": 2,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 7,
+    "dotDecimals": 0,
+    "commaDecimals": 5,
+    "length": 271,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "13-SBER-50",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "По SBER спред в стакане 4,0 б.п. при середине 50,01 — шире обычного, поэтому заявка на 25 046,00 ₽ прошла со средним проскальзыванием 16,4 б.п. и полными издержками 41,45 ₽ (0,17% суммы заявки).",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": true,
+    "hasDegenerateCaveat": null,
+    "sentences": 1,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 6,
+    "dotDecimals": 0,
+    "commaDecimals": 6,
+    "length": 194,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "14-SBER-95",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "Спред в стакане SBER составил 4,0 б.п. при середине 50,01, что вдвое шире обычного значения 2,0 б.п., а видимая глубина ограничена двумя уровнями с каждой стороны. Для рыночной продажи 95 лотов это означает проскальзывание 20,94 б.п. и полные издержки 99,95 ₽ (21,04 б.п.), хотя заявка исполнена полностью по 49,9053.",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": true,
+    "hasDegenerateCaveat": null,
+    "sentences": 2,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 8,
+    "dotDecimals": 0,
+    "commaDecimals": 7,
+    "length": 317,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "14-SBER-95",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "Спред в стакане SBER на момент проверки составил 4,0 б.п. при обычном ходе 2,0 б.п. и середине 50,01 — это вдвое шире нормы. Из-за широкого спреда рыночная продажа 95 лотов прошла со средневзвешенной ценой 49,9053 и проскальзыванием 20,94 б.п., что дало издержки 99,95 ₽ (0,21% от стоимости заявки 47 410,04 ₽).",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": true,
+    "hasDegenerateCaveat": null,
+    "sentences": 2,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 9,
+    "dotDecimals": 0,
+    "commaDecimals": 8,
+    "length": 311,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "15-SBER-25",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "По стакану SBER спред между лучшими ценами составил 3,33 б.п. против обычного порога 2,00 б.п.: покупатели стоят на 300,05, продавцы — на 300,15, то есть 10,0 коп. Заявка на покупку 25 лотов пройдёт по 300,15, проскальзывание 1,67 б.п. и полные издержки 12,95 ₽ (1,73 б.п.) остаются ниже порогов внимания, так что расширенный спред на исполнение существенно не влияет.",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": true,
+    "hasDegenerateCaveat": null,
+    "sentences": 2,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 9,
+    "dotDecimals": 0,
+    "commaDecimals": 9,
+    "length": 368,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "15-SBER-25",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "По стакану SBER спред составил 3,33 б.п. при обычном ходе 2,00 б.п. и середине 300,1, то есть бумага торгуется шире обычного. Для заявки на покупку 25 лотов это означает вход по лучшей цене 300,15 с проскальзыванием 1,67 б.п. и полными издержками 12,95 ₽.",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": true,
+    "hasDegenerateCaveat": null,
+    "sentences": 2,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 7,
+    "dotDecimals": 0,
+    "commaDecimals": 6,
+    "length": 255,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "16-SBER-25",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "Спред в стакане SBER составил 3,33 б.п. при середине 300,1 — шире обычного, поэтому заявка на продажу 25 лотов исполняется по 300,05 с проскальзыванием 1,67 б.п. и полными издержками 12,95 ₽ (0,02% от 75 012,50 ₽).",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": true,
+    "hasDegenerateCaveat": null,
+    "sentences": 1,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 8,
+    "dotDecimals": 0,
+    "commaDecimals": 7,
+    "length": 214,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "16-SBER-25",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "Спред по SBER составил 3,33 б.п. при середине 300,1 — это шире обычного, что даёт цену исполнения 300,05 и проскальзывание 1,67 б.п. Для заявки это означает полное исполнение всех 25 лотов в текущем стакане.",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": false,
+    "hasDegenerateCaveat": null,
+    "sentences": 2,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 5,
+    "dotDecimals": 0,
+    "commaDecimals": 4,
+    "length": 207,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "17-SBER-1",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "По заявке на SBER спред в стакане составил 3,33 б.п. при середине 300,1, тогда как обычный ход уже 2,0 б.п., а в стакане видно по одному уровню с каждой стороны. Из-за этого покупка по лучшей цене пройдёт по 300,15 с проскальзыванием 1,67 б.п., а суммарные издержки 3,17 б.п. (0,95 ₽, или 0,03% от 3 001,50 ₽) остаются ниже порога внимания.",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": true,
+    "hasDegenerateCaveat": null,
+    "sentences": 3,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 9,
+    "dotDecimals": 0,
+    "commaDecimals": 9,
+    "length": 340,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "17-SBER-1",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "По SBER спред в стакане 3,33 б.п. при обычном ходе 2,0 б.п., то есть заметно шире нормы. Это значит, что заявка на покупку 1 лота по 300,15 на 3 001,50 ₽ пройдёт по краю стакана, но цена исполнения будет хуже середины 300,1.",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": true,
+    "hasDegenerateCaveat": null,
+    "sentences": 2,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 6,
+    "dotDecimals": 0,
+    "commaDecimals": 5,
+    "length": 224,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "18-SBER-1",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "Спред SBER в стакане составляет 3,33 б.п. при середине 300,1 и заметно шире обычного, поэтому разница цены покупки и продажи в 10,0 коп. напрямую влияет на исполнение. Заявка на продажу 1 лота исполняется по 300,05 с проскальзыванием 1,67 б.п. и полными издержками 0,95 ₽ (3,17 б.п.).",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": true,
+    "hasDegenerateCaveat": null,
+    "sentences": 2,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 8,
+    "dotDecimals": 0,
+    "commaDecimals": 7,
+    "length": 284,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "18-SBER-1",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "Спред по SBER на момент проверки составил 3,33 б.п. при середине 300,1 — это шире обычного, что указывает на тонкий стакан с одним уровнем в каждую сторону. Для заявки на продажу 1 лота по лучшей цене это означает исполнение по 300,05 с проскальзыванием 1,67 б.п. и полными издержками 0,95 ₽ (3,17 б.п.).",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": true,
+    "hasDegenerateCaveat": null,
+    "sentences": 2,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 7,
+    "dotDecimals": 0,
+    "commaDecimals": 6,
+    "length": 304,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "19-SBER-10",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "Спред в стакане SBER составляет 4,0 б.п. при обычном ходе 2,0 б.п., что вдвое шире нормы. Из-за этого лимитная заявка исполнена только на 5 из 10 лотов, а остаток останется в очереди.",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": false,
+    "hasDegenerateCaveat": null,
+    "sentences": 2,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 4,
+    "dotDecimals": 0,
+    "commaDecimals": 2,
+    "length": 183,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "19-SBER-10",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "По стакану спред SBER составляет 4,0 б.п. при середине 50,01, что вдвое шире обычного хода 2,0 б.п., — заявка на покупку 10 лотов по 50,02 исполнена частично, 5 лотов, остаток остаётся в очереди. Исполнение идёт по цене лучшего предложения, поэтому проскальзывание 2,00 б.п. и полные издержки 2,90 б.п. (1,45 ₽) остаются в пределах внимания.",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": true,
+    "hasDegenerateCaveat": null,
+    "sentences": 3,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 8,
+    "dotDecimals": 0,
+    "commaDecimals": 7,
+    "length": 341,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "20-SBER-10",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "Спред в стакане SBER составляет 4,0 б.п. против обычных 2,0 б.п. при середине 50,01, поэтому лимитная продажа по 50 исполнена лишь частично — 5 из 10 лотов, остаток останется в заявке.",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": false,
+    "hasDegenerateCaveat": null,
+    "sentences": 1,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 6,
+    "dotDecimals": 0,
+    "commaDecimals": 3,
+    "length": 184,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  },
+  {
+   "case": "20-SBER-10",
+   "anomalies": [
+    "spread_skew"
+   ],
+   "text": "Спред по SBER в стакане составил 4,0 б.п. при середине 50,01, что шире обычного и указывает на менее плотный рынок на момент проверки. Из-за этого лимитная заявка на продажу исполнилась лишь частично — 5 из 10 лотов, остаток останется в заявке.",
+   "degraded": false,
+   "reason": null,
+   "usable": true,
+   "invented": [],
+   "metrics": {
+    "latinOutsideTickers": [],
+    "internalKeys": [],
+    "internalIds": [],
+    "hasRuble": false,
+    "hasDegenerateCaveat": null,
+    "sentences": 2,
+    "paragraphs": 1,
+    "fieldPhrases": [],
+    "formalPhrases": [],
+    "startsWithAction": false,
+    "numbersUsed": 4,
+    "dotDecimals": 0,
+    "commaDecimals": 2,
+    "length": 244,
+    "clean": true
+   },
+   "fieldPhrases": [],
+   "formalPhrases": []
+  }
+ ],
+ "summary": {
+  "texts": 40,
+  "usableTexts": 40,
+  "degradedTexts": 0,
+  "inventedTexts": 0,
+  "sentencesMedian": 2,
+  "sentencesMax": 3,
+  "lengthMedian": 264,
+  "lengthMax": 376,
+  "russianNumbersShare": 100,
+  "commaDecimalsShare": 100,
+  "fieldPhraseTexts": 0,
+  "formalPhraseTexts": 0
+ },
+ "rescoredAt": "2026-12-03"
+}

@@ -1,0 +1,103 @@
+<GraceChangePlan graceVersion="4.0" status="approved">
+  <C-044-INVESTIGATION-TEXT>
+    <IntentSummary>
+      Сделать текст расследования лаконичным и русским по числам, добавить приёмочный прогон и доказательство.
+    </IntentSummary>
+    <BaselineAssertions>
+      <MustExist>
+        <Value>backend/app/llm/investigation.py</Value>
+        <Value>backend/tests/test_investigation.py</Value>
+      </MustExist>
+      <MustPassCommand>
+        <Command budgetSeconds="600">cd backend &amp;&amp; python3 -m pytest -q tests/test_investigation.py</Command>
+      </MustPassCommand>
+    </BaselineAssertions>
+    <TargetAssertions>
+      <MustVerify>
+        <Module>M-INVESTIGATION</Module>
+      </MustVerify>
+      <MustExist>
+        <Value>backend/app/tools/investigation_bench.py</Value>
+        <Value>backend/artifacts/investigation-c044.json</Value>
+        <Value>docs/evidence/C-044.md</Value>
+      </MustExist>
+      <MustPassCommand>
+        <Command budgetSeconds="900">cd backend &amp;&amp; python3 -m pytest -q</Command>
+      </MustPassCommand>
+      <MustPassCommand>
+        <Command budgetSeconds="300">grace lint --path . --failOnErrors</Command>
+      </MustPassCommand>
+    </TargetAssertions>
+    <DurableScope>
+      <GraphAnchors>
+        <M-INVESTIGATION />
+      </GraphAnchors>
+      <VerificationAnchors>
+        <V-M-INVESTIGATION />
+      </VerificationAnchors>
+    </DurableScope>
+    <ObservedWriteScope>
+      <File>backend/app/llm/investigation.py</File>
+      <File>backend/app/tools/investigation_bench.py</File>
+      <File>backend/tests/test_investigation.py</File>
+      <File>backend/artifacts/investigation-c044.json</File>
+      <File>docs/evidence/C-044.md</File>
+      <File>docs/state.md</File>
+      <File>docs/roadmap.md</File>
+      <File>docs/board.md</File>
+    </ObservedWriteScope>
+    <ImplementationPlan>
+      <T-001>
+        <Title>
+          Лаконичная инструкция писателя и тест правил
+        </Title>
+        <DependsOn></DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            WRITER_PROMPT требует две—три фразы до 320 знаков и русскую запись чисел; прежние запреты
+            (арифметика, служебные имена, прогнозы) сохранены; тест проверяет новые правила.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; python3 -m pytest -q tests/test_investigation.py</Command>
+        </Verification>
+      </T-001>
+
+      <T-002>
+        <Title>
+          Приёмочный прогон текста расследования
+        </Title>
+        <DependsOn>
+          <Task>T-001</Task>
+        </DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            `python3 -m app.tools.investigation_bench --requests 2` даёт артефакт с метриками и текстами;
+            медиана предложений не больше трёх, русские числа в 100% пригодных текстов, служебных имён нет.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>cd backend &amp;&amp; python3 -m app.tools.investigation_bench --requests 2 --output artifacts/investigation-c044.json</Command>
+        </Verification>
+      </T-002>
+
+      <T-003>
+        <Title>
+          Доказательство и документы
+        </Title>
+        <DependsOn>
+          <Task>T-002</Task>
+        </DependsOn>
+        <AcceptanceCriteria>
+          <Criterion>
+            `docs/evidence/C-044.md` сводит инструкцию до и после, числа прогона, примеры и ограничения;
+            `docs/state.md`, `docs/roadmap.md` и `docs/board.md` согласованы.
+          </Criterion>
+        </AcceptanceCriteria>
+        <Verification>
+          <Command>grace lint --path . --failOnErrors</Command>
+        </Verification>
+      </T-003>
+    </ImplementationPlan>
+  </C-044-INVESTIGATION-TEXT>
+</GraceChangePlan>
