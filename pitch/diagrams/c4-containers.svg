@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1160" viewBox="0 0 1500 1160" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/>
+    </marker>
+  </defs>
+  <rect width="1500" height="1160" fill="#f8fafc"/>
+  <text x="50" y="50" font-size="25" font-weight="700" fill="#0f172a">C4, уровень 2: контейнеры — из чего состоит сервис</text>
+  <text x="50" y="78" font-size="14" fill="#64748b">Каждый прямоугольник — отдельная часть с одной ответственностью · 03.12.2026</text>
+
+  <!-- ============ ЦЕНТР ============ -->
+  <rect x="560" y="120" width="380" height="110" rx="12" fill="#bfdbfe" stroke="#1d4ed8" stroke-width="2"/>
+  <text x="750" y="152" font-size="15" font-weight="700" fill="#1e3a8a" text-anchor="middle">Веб-клиент</text>
+  <text x="750" y="172" font-size="12" fill="#1e40af" text-anchor="middle">React 19 + Vite 6, Tailwind 4</text>
+  <text x="580" y="198" font-size="12" fill="#1e3a8a">Экран заявки, живая строка, карточка последствий</text>
+  <text x="580" y="218" font-size="12" fill="#1e3a8a">Ссылочный клиент: контракт важнее интерфейса</text>
+
+  <rect x="560" y="300" width="380" height="100" rx="12" fill="#bfdbfe" stroke="#1d4ed8" stroke-width="2"/>
+  <text x="750" y="332" font-size="15" font-weight="700" fill="#1e3a8a" text-anchor="middle">API, префикс /v1</text>
+  <text x="750" y="352" font-size="12" fill="#1e40af" text-anchor="middle">Python 3.13 + FastAPI</text>
+  <text x="580" y="378" font-size="12" fill="#1e3a8a">Приём запросов, коды ошибок, проверка ответа схемой</text>
+
+  <rect x="560" y="450" width="380" height="110" rx="12" fill="#bfdbfe" stroke="#1d4ed8" stroke-width="2"/>
+  <text x="750" y="482" font-size="15" font-weight="700" fill="#1e3a8a" text-anchor="middle">Сервис проверки</text>
+  <text x="750" y="502" font-size="12" fill="#1e40af" text-anchor="middle">check_service.py — дирижёр</text>
+  <text x="580" y="528" font-size="12" fill="#1e3a8a">Квалификация первой, два снимка параллельно,</text>
+  <text x="580" y="548" font-size="12" fill="#1e3a8a">общий бюджет времени, сборка ответа</text>
+
+  <rect x="560" y="620" width="380" height="110" rx="12" fill="#fed7aa" stroke="#c2410c" stroke-width="2"/>
+  <text x="750" y="652" font-size="15" font-weight="700" fill="#7c2d12" text-anchor="middle">Расчётное ядро</text>
+  <text x="750" y="672" font-size="12" fill="#9a3412" text-anchor="middle">книга заявок, издержки, флаги</text>
+  <text x="580" y="698" font-size="12" fill="#7c2d12">Проход по стакану, разложение издержек,</text>
+  <text x="580" y="718" font-size="12" fill="#7c2d12">альтернативная цена, пять флагов — на Decimal</text>
+
+  <rect x="560" y="790" width="380" height="110" rx="12" fill="#bfdbfe" stroke="#1d4ed8" stroke-width="2"/>
+  <text x="750" y="822" font-size="15" font-weight="700" fill="#1e3a8a" text-anchor="middle">Клиент MCP</text>
+  <text x="750" y="842" font-size="12" fill="#1e40af" text-anchor="middle">одна сессия на процесс</text>
+  <text x="580" y="868" font-size="12" fill="#1e3a8a">Вызов инструментов, кэш по срокам годности,</text>
+  <text x="580" y="888" font-size="12" fill="#1e3a8a">таймауты, повторы, разбор JSON и SSE</text>
+
+  <rect x="560" y="990" width="380" height="110" rx="12" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"/>
+  <text x="750" y="1022" font-size="15" font-weight="700" fill="#1e293b" text-anchor="middle">T-Invest MCP (песочница)</text>
+  <text x="750" y="1042" font-size="12" fill="#334155" text-anchor="middle">внешняя система брокера</text>
+  <text x="580" y="1068" font-size="12" fill="#334155">Стакан, свечи, портфель, маржа, дивиденды,</text>
+  <text x="580" y="1088" font-size="12" fill="#334155">события, торговые статусы, приём заявки</text>
+
+  <!-- ============ СЛЕВА ============ -->
+  <rect x="60" y="450" width="360" height="110" rx="12" fill="#e0f2fe" stroke="#0369a1" stroke-width="1.5"/>
+  <text x="240" y="482" font-size="15" font-weight="700" fill="#0c4a6e" text-anchor="middle">Каталог инструментов</text>
+  <text x="80" y="512" font-size="12" fill="#0c4a6e">Поиск бумаг по запросу, избранное клиента,</text>
+  <text x="80" y="532" font-size="12" fill="#0c4a6e">карточка бумаги: лот, шаг цены, статус</text>
+
+  <rect x="60" y="620" width="360" height="110" rx="12" fill="#e0e7ff" stroke="#4338ca" stroke-width="1.5"/>
+  <text x="240" y="652" font-size="15" font-weight="700" fill="#312e81" text-anchor="middle">Журнал действий</text>
+  <text x="80" y="682" font-size="12" fill="#312e81">JSONL, только добавление, цепочка хешей,</text>
+  <text x="80" y="702" font-size="12" fill="#312e81">шаги сессии; персональных данных нет</text>
+
+  <rect x="60" y="790" width="360" height="110" rx="12" fill="#e0e7ff" stroke="#4338ca" stroke-width="1.5"/>
+  <text x="240" y="822" font-size="15" font-weight="700" fill="#312e81" text-anchor="middle">Бюджет запросов к брокеру</text>
+  <text x="80" y="852" font-size="12" fill="#312e81">Скользящее окно: 90 запросов в минуту,</text>
+  <text x="80" y="872" font-size="12" fill="#312e81">из них поиску бумаги — 30. Проверка в приоритете</text>
+
+  <rect x="60" y="990" width="360" height="110" rx="12" fill="#bbf7d0" stroke="#15803d" stroke-width="1.5"/>
+  <text x="240" y="1022" font-size="15" font-weight="700" fill="#14532d" text-anchor="middle">Сборщик стакана</text>
+  <text x="80" y="1052" font-size="12" fill="#14532d">Отдельный процесс: опрос каждые 5 с,</text>
+  <text x="80" y="1072" font-size="12" fill="#14532d">SQLite. В проверке не участвует</text>
+
+  <!-- ============ СПРАВА ============ -->
+  <rect x="1040" y="450" width="360" height="110" rx="12" fill="#bfdbfe" stroke="#1d4ed8" stroke-width="2"/>
+  <text x="1220" y="482" font-size="15" font-weight="700" fill="#1e3a8a" text-anchor="middle">Отправитель заявок</text>
+  <text x="1060" y="512" font-size="12" fill="#1e3a8a">Ключ идемпотентности, отпечаток заявки,</text>
+  <text x="1060" y="532" font-size="12" fill="#1e3a8a">повторная проверка цены и отправка</text>
+
+  <rect x="1040" y="620" width="360" height="110" rx="12" fill="#fbcfe8" stroke="#be185d" stroke-width="1.5"/>
+  <text x="1220" y="652" font-size="15" font-weight="700" fill="#831843" text-anchor="middle">AI-слой</text>
+  <text x="1060" y="682" font-size="12" fill="#831843">Оркестратор текста, белый список инструментов,</text>
+  <text x="1060" y="702" font-size="12" fill="#831843">проверка чисел, расследование аномалий</text>
+
+  <rect x="1040" y="790" width="310" height="110" rx="12" fill="#f1f5f9" stroke="#64748b" stroke-width="1.5"/>
+  <text x="1195" y="822" font-size="15" font-weight="700" fill="#334155" text-anchor="middle">Настройки и основа</text>
+  <text x="1060" y="852" font-size="11.5" fill="#475569">config: окружение без сети и секретов в лог;</text>
+  <text x="1060" y="872" font-size="11.5" fill="#475569">clock: время UTC; scalars: общие константы</text>
+
+  <rect x="1040" y="990" width="360" height="110" rx="12" fill="#fbcfe8" stroke="#be185d" stroke-width="1.5"/>
+  <text x="1220" y="1022" font-size="15" font-weight="700" fill="#831843" text-anchor="middle">Модель (внешняя)</text>
+  <text x="1060" y="1052" font-size="12" fill="#831843">OpenAI-совместимый API: адрес и модель из окружения.</text>
+  <text x="1060" y="1072" font-size="12" fill="#831843">Недоступна — карточка собирается шаблоном</text>
+
+  <!-- ============ СВЯЗИ ============ -->
+  <line x1="750" y1="230" x2="750" y2="296" stroke="#475569" stroke-width="2" marker-end="url(#b)"/>
+  <text x="762" y="268" font-size="12" fill="#334155">HTTP /v1</text>
+
+  <line x1="750" y1="400" x2="750" y2="446" stroke="#475569" stroke-width="2" marker-end="url(#b)"/>
+  <text x="762" y="428" font-size="12" fill="#334155">параметры заявки</text>
+
+  <line x1="750" y1="560" x2="750" y2="616" stroke="#475569" stroke-width="2" marker-end="url(#b)"/>
+  <text x="762" y="593" font-size="12" fill="#334155">снимки и параметры</text>
+
+  <line x1="750" y1="730" x2="750" y2="786" stroke="#475569" stroke-width="2" marker-end="url(#b)"/>
+  <text x="762" y="763" font-size="12" fill="#334155">запросы инструментов</text>
+
+  <line x1="750" y1="900" x2="750" y2="986" stroke="#475569" stroke-width="2" marker-end="url(#b)"/>
+  <text x="762" y="948" font-size="12" fill="#334155">JSON-RPC, одна сессия</text>
+
+  <line x1="556" y1="338" x2="424" y2="470" stroke="#0369a1" stroke-width="2" marker-end="url(#b)"/>
+  <text x="418" y="424" font-size="12" fill="#0c4a6e" text-anchor="end">поиск бумаги</text>
+
+  <line x1="944" y1="505" x2="1036" y2="505" stroke="#475569" stroke-width="2" marker-end="url(#b)"/>
+  <text x="990" y="492" font-size="12" fill="#334155" text-anchor="middle">отправка</text>
+
+  <line x1="584" y1="556" x2="428" y2="648" stroke="#4338ca" stroke-width="2" marker-end="url(#b)"/>
+  <text x="420" y="612" font-size="12" fill="#312e81" text-anchor="end">события журнала</text>
+
+  <line x1="944" y1="556" x2="1044" y2="648" stroke="#be185d" stroke-width="2" marker-end="url(#b)"/>
+  <text x="950" y="580" font-size="12" fill="#831843" text-anchor="end">текст карточки</text>
+
+  <line x1="1036" y1="690" x2="948" y2="690" stroke="#be185d" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#b)"/>
+  <text x="992" y="676" font-size="12" fill="#831843" text-anchor="middle">read-only</text>
+
+  <line x1="424" y1="845" x2="556" y2="845" stroke="#4338ca" stroke-width="2" marker-end="url(#b)"/>
+  <text x="490" y="832" font-size="12" fill="#312e81" text-anchor="middle">бюджет</text>
+
+  <line x1="1380" y1="730" x2="1380" y2="986" stroke="#be185d" stroke-width="2" marker-end="url(#b)"/>
+  <text x="1380" y="762" font-size="12" fill="#831843" text-anchor="middle">запрос текста</text>
+
+  <line x1="424" y1="1045" x2="556" y2="1045" stroke="#15803d" stroke-width="2" marker-end="url(#b)"/>
+  <text x="490" y="1032" font-size="12" fill="#14532d" text-anchor="middle">опрос</text>
+
+  <text x="50" y="1140" font-size="12" fill="#64748b">Голубые блоки — наш код, оранжевый — расчёты, розовые — модель, зелёный — сборщик, серые — внешние системы и основа.</text>
+</svg>

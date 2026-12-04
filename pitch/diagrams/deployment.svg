@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="790" viewBox="0 0 1500 790" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/>
+    </marker>
+  </defs>
+  <rect width="1500" height="790" fill="#f8fafc"/>
+  <text x="50" y="50" font-size="25" font-weight="700" fill="#0f172a">UML, развёртывание: два независимых процесса</text>
+  <text x="50" y="78" font-size="14" fill="#64748b">API и сборщик живут отдельно и не останавливают друг друга · 03.12.2026</text>
+
+  <!-- Машина приложения -->
+  <rect x="50" y="110" width="600" height="530" rx="16" fill="#eff6ff" stroke="#1d4ed8" stroke-width="2"/>
+  <text x="75" y="142" font-size="15" font-weight="700" fill="#1e3a8a">Машина приложения (ноутбук разработчика или сервер)</text>
+
+  <rect x="80" y="170" width="540" height="80" rx="10" fill="#fde68a" stroke="#d97706" stroke-width="1.5"/>
+  <text x="100" y="200" font-size="14" font-weight="700" fill="#78350f">Браузер: экран заявки</text>
+  <text x="100" y="224" font-size="12.5" fill="#78350f">React + Vite, дев-сервер на порту 5173, проксирует /v1 на API</text>
+
+  <rect x="80" y="280" width="540" height="110" rx="10" fill="#bfdbfe" stroke="#1d4ed8" stroke-width="2"/>
+  <text x="100" y="310" font-size="14" font-weight="700" fill="#1e3a8a">Процесс API: uvicorn app.main:app, порт 8000</text>
+  <text x="100" y="334" font-size="12.5" fill="#1e3a8a">Одна MCP-сессия на процесс, кэш и бюджет — в памяти,</text>
+  <text x="100" y="354" font-size="12.5" fill="#1e3a8a">ключи идемпотентности — тоже в памяти (перезапуск очищает)</text>
+  <text x="100" y="378" font-size="12.5" fill="#1e3a8a">Настройки, токен и адреса — из окружения и .env</text>
+
+  <rect x="80" y="420" width="540" height="80" rx="10" fill="#e2e8f0" stroke="#475569" stroke-width="1.5" stroke-dasharray="7 5"/>
+  <text x="100" y="450" font-size="14" font-weight="700" fill="#1e293b">Файлы процесса</text>
+  <text x="100" y="474" font-size="12.5" fill="#334155">.env (токен) · certs/ca-bundle.pem · backend/artifacts/journal.jsonl</text>
+
+  <rect x="80" y="530" width="540" height="90" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+  <text x="100" y="560" font-size="14" font-weight="700" fill="#334155">Запуск</text>
+  <text x="100" y="584" font-size="12.5" fill="#475569">cd backend и python3 -m uvicorn app.main:app --port 8000</text>
+  <text x="100" y="604" font-size="12.5" fill="#475569">cd frontend и npm run dev</text>
+
+  <!-- Сервер сборщика -->
+  <rect x="700" y="110" width="360" height="250" rx="16" fill="#f0fdf4" stroke="#15803d" stroke-width="2"/>
+  <text x="725" y="142" font-size="15" font-weight="700" fill="#14532d">Сервер команды (CentOS 7, без systemd)</text>
+
+  <rect x="730" y="165" width="300" height="70" rx="10" fill="#bbf7d0" stroke="#15803d" stroke-width="1.5"/>
+  <text x="750" y="193" font-size="13.5" font-weight="700" fill="#14532d">cron + keepalive.sh</text>
+  <text x="750" y="216" font-size="12" fill="#14532d">Пульс каждые 5 минут, перезапуск при простое</text>
+
+  <rect x="730" y="260" width="300" height="80" rx="10" fill="#bbf7d0" stroke="#15803d" stroke-width="1.5"/>
+  <text x="750" y="288" font-size="13.5" font-weight="700" fill="#14532d">python3 -m tools.collector</text>
+  <text x="750" y="310" font-size="12" fill="#14532d">Опрос стакана по трём бумагам каждые 5 секунд</text>
+  <text x="750" y="330" font-size="12" fill="#14532d">Одна MCP-сессия, свои настройки COLLECTOR_*</text>
+
+  <rect x="700" y="400" width="360" height="240" rx="16" fill="#faf5ff" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="725" y="432" font-size="15" font-weight="700" fill="#4c1d95">Данные сборщика</text>
+
+  <rect x="730" y="455" width="300" height="80" rx="10" fill="#ddd6fe" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="750" y="483" font-size="13.5" font-weight="700" fill="#4c1d95">orderbook.sqlite</text>
+  <text x="750" y="506" font-size="12" fill="#4c1d95">Снимки стакана и уровни, дедупликация</text>
+  <text x="750" y="525" font-size="12" fill="#4c1d95">Сервер держит буфер, архив — на рабочей машине</text>
+
+  <rect x="730" y="555" width="300" height="70" rx="10" fill="#ddd6fe" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="750" y="583" font-size="13.5" font-weight="700" fill="#4c1d95">logs/collector.log</text>
+  <text x="750" y="606" font-size="12" fill="#4c1d95">По нему keepalive понимает, что процесс жив</text>
+
+  <!-- Внешние -->
+  <rect x="1120" y="160" width="340" height="150" rx="12" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"/>
+  <text x="1145" y="192" font-size="14.5" font-weight="700" fill="#1e293b">T-Invest MCP (песочница)</text>
+  <text x="1145" y="218" font-size="12" fill="#334155">sandbox-invest-public-api.tbank.ru/mcp</text>
+  <text x="1145" y="242" font-size="12" fill="#334155">68 инструментов, JSON-RPC по HTTP</text>
+  <text x="1145" y="266" font-size="12" fill="#334155">Требует корневой сертификат Минцифры</text>
+  <text x="1145" y="292" font-size="12" fill="#334155">Prod отличается тремя инструментами</text>
+
+  <rect x="1120" y="380" width="340" height="130" rx="12" fill="#fbcfe8" stroke="#be185d" stroke-width="1.5"/>
+  <text x="1145" y="412" font-size="14.5" font-weight="700" fill="#831843">Модель (LLM)</text>
+  <text x="1145" y="438" font-size="12" fill="#831843">OpenAI-совместимый адрес из окружения</text>
+  <text x="1145" y="462" font-size="12" fill="#831843">Адрес и модель задаются .env, вендор не зашит</text>
+  <text x="1145" y="486" font-size="12" fill="#831843">Нет адреса — шаблонный текст, продукт работает</text>
+
+  <!-- Связи -->
+  <line x1="350" y1="250" x2="350" y2="276" stroke="#475569" stroke-width="2" marker-end="url(#d)"/>
+  <text x="364" y="270" font-size="12" fill="#334155">HTTP /v1</text>
+
+  <path d="M 620 320 H 665 V 95 H 1290 V 156" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#d)"/>
+  <text x="900" y="88" font-size="12" fill="#334155" text-anchor="middle">MCP: JSON-RPC, одна сессия на процесс</text>
+
+  <path d="M 620 400 H 665 V 690 H 1290 V 514" fill="none" stroke="#be185d" stroke-width="2" marker-end="url(#d)"/>
+  <text x="900" y="683" font-size="12" fill="#831843" text-anchor="middle">запрос текста карточки (отдельно от проверки)</text>
+
+  <line x1="1030" y1="235" x2="1116" y2="235" stroke="#475569" stroke-width="2" marker-end="url(#d)"/>
+  <text x="1072" y="212" font-size="12" fill="#14532d" text-anchor="middle">MCP</text>
+
+  <line x1="880" y1="235" x2="880" y2="256" stroke="#15803d" stroke-width="2" marker-end="url(#d)"/>
+  <text x="892" y="252" font-size="12" fill="#14532d">перезапуск</text>
+
+  <line x1="880" y1="340" x2="880" y2="451" stroke="#6d28d9" stroke-width="2" marker-end="url(#d)"/>
+  <text x="892" y="386" font-size="12" fill="#4c1d95">запись снимков</text>
+
+  <text x="50" y="762" font-size="12" fill="#64748b">Сборщик не запускается приложением и не останавливается вместе с ним: падение сбора не влияет на проверку заявки.</text>
+</svg>

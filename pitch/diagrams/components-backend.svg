@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1010" viewBox="0 0 1500 1010" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/>
+    </marker>
+  </defs>
+  <rect width="1500" height="1010" fill="#f8fafc"/>
+  <text x="50" y="50" font-size="25" font-weight="700" fill="#0f172a">UML, компоненты бэкенда: слои и связи</text>
+  <text x="50" y="78" font-size="14" fill="#64748b">Файлы и модули из `.grace/graph/main.xml` · 03.12.2026</text>
+
+  <!-- L1 -->
+  <rect x="120" y="110" width="880" height="120" rx="12" fill="#bfdbfe" stroke="#1d4ed8" stroke-width="2"/>
+  <text x="145" y="140" font-size="15" font-weight="700" fill="#1e3a8a">1. HTTP-слой и контракт</text>
+  <text x="145" y="166" font-size="12.5" fill="#1e3a8a">api/routes.py — маршруты, коды ошибок, отправка заявки</text>
+  <text x="560" y="166" font-size="12.5" fill="#1e3a8a">api/schemas.py — модели запроса и ответа</text>
+  <text x="145" y="190" font-size="12.5" fill="#1e3a8a">api/contract_schema.py — проверка ответа JSON-схемой</text>
+  <text x="560" y="190" font-size="12.5" fill="#1e3a8a">contract/*.schema.json — контракт наружу</text>
+  <text x="145" y="214" font-size="12" font-style="italic" fill="#1e40af">Расхождение ответа со схемой — это 500 INTERNAL, а не тихо неверное тело</text>
+
+  <!-- L2 -->
+  <rect x="120" y="280" width="880" height="110" rx="12" fill="#bfdbfe" stroke="#1d4ed8" stroke-width="2"/>
+  <text x="145" y="310" font-size="15" font-weight="700" fill="#1e3a8a">2. Оркестрация проверки</text>
+  <text x="145" y="338" font-size="12.5" fill="#1e3a8a">service/check_service.py — порядок вызовов, общий бюджет времени, сборка ответа и предупреждений</text>
+  <text x="145" y="362" font-size="12.5" fill="#1e3a8a">service/errors.py — единая лестница: исключение слоя превращается в код контракта</text>
+
+  <!-- L3a -->
+  <rect x="120" y="440" width="420" height="150" rx="12" fill="#e0f2fe" stroke="#0369a1" stroke-width="1.5"/>
+  <text x="145" y="470" font-size="15" font-weight="700" fill="#0c4a6e">3а. Сбор данных</text>
+  <text x="145" y="496" font-size="12.5" fill="#0c4a6e">mcp/client.py — вызовы, кэш, таймауты, повторы</text>
+  <text x="145" y="518" font-size="12.5" fill="#0c4a6e">mcp/budget.py — окно 90 запросов в минуту</text>
+  <text x="145" y="540" font-size="12.5" fill="#0c4a6e">market/snapshot.py — стакан, свечи, статус</text>
+  <text x="145" y="562" font-size="12.5" fill="#0c4a6e">account/snapshot.py — портфель, маржа, события</text>
+
+  <!-- L3b -->
+  <rect x="580" y="440" width="420" height="150" rx="12" fill="#fed7aa" stroke="#c2410c" stroke-width="1.5"/>
+  <text x="605" y="470" font-size="15" font-weight="700" fill="#7c2d12">3б. Расчёты</text>
+  <text x="605" y="496" font-size="12.5" fill="#7c2d12">execution/book.py — проход по стакану</text>
+  <text x="605" y="518" font-size="12.5" fill="#7c2d12">execution/is_cost.py — разложение издержек</text>
+  <text x="605" y="540" font-size="12.5" fill="#7c2d12">execution/alternatives.py — альтернативная цена</text>
+  <text x="605" y="562" font-size="12.5" fill="#7c2d12">execution/price.py — шаг тика и коридор</text>
+
+  <!-- L4 -->
+  <rect x="120" y="640" width="880" height="110" rx="12" fill="#a7f3d0" stroke="#047857" stroke-width="1.5"/>
+  <text x="145" y="670" font-size="15" font-weight="700" fill="#064e3b">4. Проверки</text>
+  <text x="145" y="698" font-size="12.5" fill="#064e3b">checks/flags.py — пять флагов и степени ok / info / warning</text>
+  <text x="580" y="698" font-size="12.5" fill="#064e3b">checks/thresholds.py — пороги из окружения</text>
+  <text x="145" y="722" font-size="12.5" fill="#064e3b">checks/anomalies.py — четыре вида аномалий: спред, движение, событие, порог концентрации</text>
+
+  <!-- L5 -->
+  <rect x="1080" y="280" width="370" height="310" rx="12" fill="#fbcfe8" stroke="#be185d" stroke-width="1.5" stroke-dasharray="8 5"/>
+  <text x="1105" y="312" font-size="15" font-weight="700" fill="#831843">5. AI-слой (по требованию)</text>
+  <text x="1105" y="342" font-size="12.5" fill="#831843">llm/orchestrator.py — цикл «план,</text>
+  <text x="1105" y="362" font-size="12.5" fill="#831843">инструменты, текст» и проверка чисел</text>
+  <text x="1105" y="390" font-size="12.5" fill="#831843">llm/catalog.py — белый список</text>
+  <text x="1105" y="410" font-size="12.5" fill="#831843">только для чтения, проверка аргументов</text>
+  <text x="1105" y="438" font-size="12.5" fill="#831843">llm/client.py — адаптер</text>
+  <text x="1105" y="458" font-size="12.5" fill="#831843">OpenAI-совместимого API, поток</text>
+  <text x="1105" y="486" font-size="12.5" fill="#831843">llm/investigation.py — расследование</text>
+  <text x="1105" y="506" font-size="12.5" fill="#831843">аномалии в две фазы</text>
+  <text x="1105" y="540" font-size="12" font-style="italic" fill="#9d174d">Не в критическом пути: сбой даёт</text>
+  <text x="1105" y="560" font-size="12" font-style="italic" fill="#9d174d">шаблонный текст, а не отказ проверки</text>
+
+  <!-- L6 -->
+  <rect x="120" y="810" width="880" height="110" rx="12" fill="#e2e8f0" stroke="#475569" stroke-width="1.5" stroke-dasharray="8 5"/>
+  <text x="145" y="840" font-size="15" font-weight="700" fill="#1e293b">6. Основа</text>
+  <text x="145" y="868" font-size="12.5" fill="#334155">config.py — настройки из окружения, без сети и без секретов в лог</text>
+  <text x="145" y="890" font-size="12.5" fill="#334155">clock.py — единое время UTC; scalars.py — общие константы</text>
+  <text x="600" y="868" font-size="12.5" fill="#334155">journal/store.py — журнал действий, append-only</text>
+  <text x="600" y="890" font-size="12.5" fill="#334155">journal/report.py — выгрузка CSV и сводка</text>
+
+  <!-- Связи -->
+  <line x1="560" y1="230" x2="560" y2="276" stroke="#475569" stroke-width="2" marker-end="url(#c)"/>
+  <text x="574" y="258" font-size="12" fill="#334155">вызов сервиса</text>
+
+  <line x1="330" y1="390" x2="330" y2="436" stroke="#0369a1" stroke-width="2" marker-end="url(#c)"/>
+  <text x="344" y="418" font-size="12" fill="#0c4a6e">снимки</text>
+  <line x1="790" y1="390" x2="790" y2="436" stroke="#c2410c" stroke-width="2" marker-end="url(#c)"/>
+  <text x="804" y="418" font-size="12" fill="#7c2d12">расчёты</text>
+
+  <line x1="330" y1="590" x2="330" y2="636" stroke="#047857" stroke-width="2" marker-end="url(#c)"/>
+  <text x="344" y="618" font-size="12" fill="#064e3b">данные снимка</text>
+  <line x1="790" y1="590" x2="790" y2="636" stroke="#047857" stroke-width="2" marker-end="url(#c)"/>
+  <text x="804" y="618" font-size="12" fill="#064e3b">числа</text>
+
+  <path d="M 120 695 H 70 V 335 H 116" fill="none" stroke="#047857" stroke-width="2" marker-end="url(#c)"/>
+  <text x="60" y="520" font-size="12" fill="#064e3b" text-anchor="middle" transform="rotate(-90 60 520)">пять флагов в ответ</text>
+
+  <line x1="1004" y1="330" x2="1076" y2="330" stroke="#be185d" stroke-width="2" marker-end="url(#c)"/>
+  <text x="1040" y="318" font-size="12" fill="#831843" text-anchor="middle">числа</text>
+  <line x1="1080" y1="380" x2="1008" y2="380" stroke="#be185d" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#c)"/>
+  <text x="1044" y="372" font-size="12" fill="#831843" text-anchor="middle">текст</text>
+
+  <line x1="560" y1="806" x2="560" y2="394" stroke="#64748b" stroke-width="2" stroke-dasharray="8 5" marker-end="url(#c)"/>
+  <text x="572" y="628" font-size="12" fill="#334155">настройки, время, журнал</text>
+
+  <text x="50" y="975" font-size="12" fill="#64748b">Сплошные стрелки — путь данных при проверке. Пунктир — вызов по требованию и сквозные зависимости.</text>
+</svg>

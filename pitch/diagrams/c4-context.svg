@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="790" viewBox="0 0 1400 790" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/>
+    </marker>
+  </defs>
+  <rect width="1400" height="790" fill="#f8fafc"/>
+
+  <text x="50" y="50" font-size="25" font-weight="700" fill="#0f172a">C4, уровень 1: контекст — кто с кем говорит</text>
+  <text x="50" y="78" font-size="14" fill="#64748b">Pre-trade guard: проверка заявки до отправки на биржу · схема на 03.12.2026</text>
+
+  <!-- Розничный инвестор -->
+  <rect x="60" y="250" width="230" height="130" rx="12" fill="#fde68a" stroke="#d97706" stroke-width="1.5"/>
+  <text x="175" y="284" font-size="15" font-weight="700" fill="#78350f" text-anchor="middle">Розничный инвестор</text>
+  <text x="78" y="312" font-size="12.5" fill="#78350f">Собирает заявку в приложении</text>
+  <text x="78" y="334" font-size="12.5" fill="#78350f">Смотрит последствия до сделки</text>
+  <text x="78" y="356" font-size="12.5" fill="#78350f">Нажимает «Купить»</text>
+
+  <!-- Pre-trade guard -->
+  <rect x="420" y="210" width="340" height="250" rx="14" fill="#bfdbfe" stroke="#1d4ed8" stroke-width="2"/>
+  <text x="590" y="246" font-size="17" font-weight="700" fill="#1e3a8a" text-anchor="middle">Pre-trade guard</text>
+  <text x="590" y="268" font-size="12" font-style="italic" fill="#1e40af" text-anchor="middle">наш сервис</text>
+  <text x="442" y="300" font-size="12.5" fill="#1e3a8a">• Считает последствия заявки кодом</text>
+  <text x="442" y="326" font-size="12.5" fill="#1e3a8a">• Пять флагов, издержки, альтернатива</text>
+  <text x="442" y="352" font-size="12.5" fill="#1e3a8a">• Отправляет заявку по команде клиента</text>
+  <text x="442" y="378" font-size="12.5" fill="#1e3a8a">• Ответ по JSON-схеме контракта</text>
+  <text x="442" y="404" font-size="12.5" fill="#1e3a8a">• Модель не считает числа</text>
+
+  <!-- T-Invest MCP -->
+  <rect x="900" y="180" width="340" height="160" rx="14" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"/>
+  <text x="1070" y="214" font-size="16" font-weight="700" fill="#1e293b" text-anchor="middle">T-Invest MCP (песочница)</text>
+  <text x="922" y="244" font-size="12.5" fill="#334155">Стакан, свечи, портфель, маржа,</text>
+  <text x="922" y="266" font-size="12.5" fill="#334155">риск-ставки, дивиденды, события</text>
+  <text x="922" y="288" font-size="12.5" fill="#334155">Торговые статусы и приём заявки</text>
+  <text x="922" y="314" font-size="12.5" fill="#334155">68 инструментов, JSON-RPC по HTTP</text>
+
+  <!-- Модель -->
+  <rect x="900" y="380" width="340" height="140" rx="14" fill="#fbcfe8" stroke="#be185d" stroke-width="1.5"/>
+  <text x="1070" y="414" font-size="16" font-weight="700" fill="#831843" text-anchor="middle">Модель (LLM)</text>
+  <text x="922" y="444" font-size="12.5" fill="#831843">Формулирует текст по готовым числам</text>
+  <text x="922" y="466" font-size="12.5" fill="#831843">Инструменты только для чтения</text>
+  <text x="922" y="488" font-size="12.5" fill="#831843">Вне критического пути проверки</text>
+  <text x="922" y="510" font-size="12.5" fill="#831843">Необязательна: есть шаблон</text>
+
+  <!-- Сборщик -->
+  <rect x="420" y="580" width="340" height="130" rx="14" fill="#bbf7d0" stroke="#15803d" stroke-width="1.5"/>
+  <text x="590" y="614" font-size="15" font-weight="700" fill="#14532d" text-anchor="middle">Сборщик стакана</text>
+  <text x="590" y="634" font-size="12" font-style="italic" fill="#166534" text-anchor="middle">отдельный процесс, не часть API</text>
+  <text x="442" y="660" font-size="12.5" fill="#14532d">Опрашивает стакан каждые 5 секунд</text>
+  <text x="442" y="682" font-size="12.5" fill="#14532d">Пишет снимки в SQLite</text>
+  <text x="442" y="704" font-size="12.5" fill="#14532d">На проверку заявки не влияет</text>
+
+  <!-- Файлы -->
+  <rect x="900" y="540" width="340" height="130" rx="14" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6 5"/>
+  <text x="1070" y="574" font-size="15" font-weight="700" fill="#334155" text-anchor="middle">Файлы и секреты</text>
+  <text x="922" y="604" font-size="12.5" fill="#475569">.env — токен песочницы</text>
+  <text x="922" y="628" font-size="12.5" fill="#475569">certs/ca-bundle.pem — цепочка сертификатов</text>
+  <text x="922" y="652" font-size="12.5" fill="#475569">journal.jsonl — журнал действий</text>
+
+  <!-- Связи -->
+  <line x1="290" y1="288" x2="416" y2="288" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+  <text x="353" y="272" font-size="11.5" fill="#334155" text-anchor="middle">параметры заявки</text>
+  <line x1="420" y1="330" x2="294" y2="330" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+  <text x="357" y="350" font-size="11.5" fill="#334155" text-anchor="middle">последствия и статус</text>
+
+  <line x1="760" y1="264" x2="896" y2="264" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+  <text x="828" y="240" font-size="11.5" fill="#334155" text-anchor="middle">снимки рынка</text>
+  <text x="828" y="254" font-size="11.5" fill="#334155" text-anchor="middle">и счёта</text>
+  <line x1="900" y1="316" x2="764" y2="316" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+  <text x="832" y="338" font-size="11.5" fill="#334155" text-anchor="middle">данные брокера,</text>
+  <text x="832" y="352" font-size="11.5" fill="#334155" text-anchor="middle">номер заявки</text>
+
+  <line x1="760" y1="410" x2="896" y2="410" stroke="#be185d" stroke-width="2" marker-end="url(#a)"/>
+  <text x="828" y="398" font-size="11.5" fill="#831843" text-anchor="middle">числа расчёта</text>
+  <line x1="900" y1="462" x2="764" y2="462" stroke="#be185d" stroke-width="2" marker-end="url(#a)"/>
+  <text x="832" y="484" font-size="11.5" fill="#831843" text-anchor="middle">текст карточки</text>
+
+  <path d="M 760 690 H 1330 V 250 H 1244" fill="none" stroke="#15803d" stroke-width="2" marker-end="url(#a)"/>
+  <text x="1040" y="713" font-size="11.5" fill="#14532d" text-anchor="middle">опрос стакана по расписанию</text>
+
+  <!-- Легенда -->
+  <rect x="60" y="740" width="16" height="16" rx="4" fill="#bfdbfe" stroke="#1d4ed8"/>
+  <text x="84" y="753" font-size="12" fill="#334155">наш сервис</text>
+  <rect x="180" y="740" width="16" height="16" rx="4" fill="#e2e8f0" stroke="#475569"/>
+  <text x="204" y="753" font-size="12" fill="#334155">внешняя система</text>
+  <rect x="330" y="740" width="16" height="16" rx="4" fill="#fbcfe8" stroke="#be185d"/>
+  <text x="354" y="753" font-size="12" fill="#334155">модель</text>
+  <rect x="430" y="740" width="16" height="16" rx="4" fill="#bbf7d0" stroke="#15803d"/>
+  <text x="454" y="753" font-size="12" fill="#334155">наш отдельный процесс</text>
+  <rect x="620" y="740" width="16" height="16" rx="4" fill="#fde68a" stroke="#d97706"/>
+  <text x="644" y="753" font-size="12" fill="#334155">пользователь</text>
+</svg>

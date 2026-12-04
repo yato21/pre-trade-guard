@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="900" viewBox="0 0 1500 900" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="j" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/>
+    </marker>
+  </defs>
+  <rect width="1500" height="900" fill="#f8fafc"/>
+  <text x="50" y="50" font-size="25" font-weight="700" fill="#0f172a">Инвариант: числа считает код, модель только объясняет</text>
+  <text x="50" y="78" font-size="14" fill="#64748b">Как устроена проверка текста модели на «выдуманные» числа · 03.12.2026</text>
+
+  <!-- A -->
+  <rect x="50" y="150" width="290" height="250" rx="12" fill="#e0f2fe" stroke="#0369a1" stroke-width="1.5"/>
+  <text x="70" y="182" font-size="15" font-weight="700" fill="#0c4a6e">1. Источники</text>
+  <text x="70" y="210" font-size="12.5" fill="#0c4a6e">• Стакан: до 50 уровней</text>
+  <text x="70" y="232" font-size="12.5" fill="#0c4a6e">• Минутные и дневные свечи</text>
+  <text x="70" y="254" font-size="12.5" fill="#0c4a6e">• Портфель и позиции</text>
+  <text x="70" y="276" font-size="12.5" fill="#0c4a6e">• Маржа и риск-ставки</text>
+  <text x="70" y="298" font-size="12.5" fill="#0c4a6e">• Стоимость заявки, комиссия</text>
+  <text x="70" y="320" font-size="12.5" fill="#0c4a6e">• Дивиденды и события</text>
+  <text x="70" y="348" font-size="12" font-style="italic" fill="#0c4a6e">Всё — от брокера, ничего «из памяти»</text>
+  <text x="70" y="372" font-size="12" font-style="italic" fill="#0c4a6e">модели</text>
+
+  <!-- B -->
+  <rect x="410" y="150" width="330" height="250" rx="12" fill="#fed7aa" stroke="#c2410c" stroke-width="2"/>
+  <text x="430" y="182" font-size="15" font-weight="700" fill="#7c2d12">2. Код считает</text>
+  <text x="430" y="210" font-size="12.5" fill="#7c2d12">• Проход по стакану: VWAP, покрытие,</text>
+  <text x="430" y="230" font-size="12.5" fill="#7c2d12">  проскальзывание, остаток</text>
+  <text x="430" y="254" font-size="12.5" fill="#7c2d12">• Издержки: задержка, влияние, неисполнение,</text>
+  <text x="430" y="274" font-size="12.5" fill="#7c2d12">  комиссия, тайминг</text>
+  <text x="430" y="298" font-size="12.5" fill="#7c2d12">• Альтернативная цена по сетке тиков</text>
+  <text x="430" y="322" font-size="12.5" fill="#7c2d12">• Пять флагов по порогам окружения</text>
+  <text x="430" y="352" font-size="12" font-style="italic" fill="#7c2d12">Деньги — в десятичной арифметике,</text>
+  <text x="430" y="372" font-size="12" font-style="italic" fill="#7c2d12">без двоичных дробей</text>
+
+  <!-- C -->
+  <rect x="810" y="150" width="340" height="250" rx="12" fill="#bfdbfe" stroke="#1d4ed8" stroke-width="2"/>
+  <text x="830" y="182" font-size="15" font-weight="700" fill="#1e3a8a">3. Набор разрешённых чисел</text>
+  <text x="830" y="210" font-size="12.5" fill="#1e3a8a">Все числа ответа расчёта плюс производные:</text>
+  <text x="830" y="236" font-size="12.5" fill="#1e3a8a">• сумма заявки в рублях</text>
+  <text x="830" y="258" font-size="12.5" fill="#1e3a8a">• издержки, комиссия, проскальзывание</text>
+  <text x="830" y="280" font-size="12.5" fill="#1e3a8a">• объёмы в тысячах и миллионах лотов</text>
+  <text x="830" y="310" font-size="12" font-style="italic" fill="#1e3a8a">Сюда не входят служебные поля</text>
+  <text x="830" y="330" font-size="12" font-style="italic" fill="#1e3a8a">и числа, добытые инструментами:</text>
+  <text x="830" y="350" font-size="12" font-style="italic" fill="#1e3a8a">иначе проверка разрешала бы «числа извне»</text>
+
+  <!-- D -->
+  <rect x="810" y="470" width="340" height="160" rx="12" fill="#fbcfe8" stroke="#be185d" stroke-width="1.5"/>
+  <text x="830" y="502" font-size="15" font-weight="700" fill="#831843">4. Модель пишет текст</text>
+  <text x="830" y="530" font-size="12.5" fill="#831843">Две фразы, до 320 знаков, без советов</text>
+  <text x="830" y="552" font-size="12.5" fill="#831843">и прогнозов; латиницей — только тикер</text>
+  <text x="830" y="580" font-size="12.5" fill="#831843">Пределы: до 3 обращений к модели,</text>
+  <text x="830" y="600" font-size="12.5" fill="#831843">таймаут 5 с, при сбое — шаблон</text>
+  <text x="830" y="620" font-size="12.5" fill="#831843">Инструменты — только для чтения</text>
+
+  <!-- E -->
+  <rect x="410" y="480" width="330" height="140" rx="12" fill="#fff7ed" stroke="#c2410c" stroke-width="2" stroke-dasharray="8 5"/>
+  <text x="430" y="512" font-size="15" font-weight="700" fill="#7c2d12">5. Валидатор чисел</text>
+  <text x="430" y="540" font-size="12.5" fill="#7c2d12">Каждое число текста ищется в наборе.</text>
+  <text x="430" y="562" font-size="12.5" fill="#7c2d12">Разрешены округления до 4 знаков и до 2–3</text>
+  <text x="430" y="582" font-size="12.5" fill="#7c2d12">значащих цифр; до одной значащей — нет:</text>
+  <text x="430" y="602" font-size="12.5" fill="#7c2d12">это уже подмена числа</text>
+
+  <!-- F -->
+  <rect x="50" y="700" width="330" height="150" rx="12" fill="#bbf7d0" stroke="#15803d" stroke-width="2"/>
+  <text x="70" y="732" font-size="15" font-weight="700" fill="#14532d">Карточка: текст модели</text>
+  <text x="70" y="760" font-size="12.5" fill="#14532d">Все числа текста найдены в расчёте —</text>
+  <text x="70" y="782" font-size="12.5" fill="#14532d">текст показывается как есть.</text>
+  <text x="70" y="810" font-size="12.5" fill="#14532d">Числа карточки всё равно берутся</text>
+  <text x="70" y="830" font-size="12.5" fill="#14532d">из блоков расчёта, а не из текста</text>
+
+  <!-- G -->
+  <rect x="420" y="700" width="330" height="150" rx="12" fill="#e2e8f0" stroke="#475569" stroke-width="2"/>
+  <text x="440" y="732" font-size="15" font-weight="700" fill="#1e293b">Карточка: шаблон</text>
+  <text x="440" y="760" font-size="12.5" fill="#334155">Хоть одно число вне расчёта —</text>
+  <text x="440" y="782" font-size="12.5" fill="#334155">весь текст отбрасывается целиком.</text>
+  <text x="440" y="804" font-size="12.5" fill="#334155">Показывается детерминированный шаблон</text>
+  <text x="440" y="824" font-size="12.5" fill="#334155">и пометка «текст собран кодом»</text>
+
+  <!-- Заметки -->
+  <rect x="1200" y="150" width="250" height="520" rx="12" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="7 5"/>
+  <text x="1220" y="182" font-size="14" font-weight="700" fill="#334155">Что это даёт</text>
+  <text x="1220" y="212" font-size="12.5" fill="#475569">• Любое число на экране</text>
+  <text x="1220" y="232" font-size="12.5" fill="#475569">  воспроизводимо из источника</text>
+  <text x="1220" y="252" font-size="12.5" fill="#475569">  и формулы</text>
+  <text x="1220" y="282" font-size="12.5" fill="#475569">• Модель не может «добавить»</text>
+  <text x="1220" y="302" font-size="12.5" fill="#475569">  цифру в карточку</text>
+  <text x="1220" y="332" font-size="12.5" fill="#475569">• При сбое модели продукт</text>
+  <text x="1220" y="352" font-size="12.5" fill="#475569">  работает на шаблоне</text>
+  <text x="1220" y="382" font-size="12.5" fill="#475569">• Проверка заявки не зависит</text>
+  <text x="1220" y="402" font-size="12.5" fill="#475569">  от провайдера модели</text>
+  <text x="1220" y="440" font-size="12.5" font-weight="700" fill="#334155">Замеры на 20 заявках</text>
+  <text x="1220" y="468" font-size="12.5" fill="#475569">• выбранная модель: 20 текстов,</text>
+  <text x="1220" y="488" font-size="12.5" fill="#475569">  0 отклонений по числам</text>
+  <text x="1220" y="514" font-size="12.5" fill="#475569">• быстрая модель: 16 текстов,</text>
+  <text x="1220" y="534" font-size="12.5" fill="#475569">  4 отклонения</text>
+  <text x="1220" y="570" font-size="12" font-style="italic" fill="#9d174d">Причины отказа видны в карточке:</text>
+  <text x="1220" y="590" font-size="12" font-style="italic" fill="#9d174d">модели нет, ответ пустой, число вне</text>
+  <text x="1220" y="610" font-size="12" font-style="italic" fill="#9d174d">расчёта, таймаут</text>
+
+  <!-- Стрелки -->
+  <line x1="340" y1="270" x2="406" y2="270" stroke="#475569" stroke-width="2" marker-end="url(#j)"/>
+  <text x="373" y="258" font-size="11.5" fill="#334155" text-anchor="middle">данные</text>
+  <line x1="740" y1="270" x2="806" y2="270" stroke="#475569" stroke-width="2" marker-end="url(#j)"/>
+  <text x="773" y="258" font-size="11.5" fill="#334155" text-anchor="middle">числа</text>
+  <line x1="980" y1="400" x2="980" y2="466" stroke="#475569" stroke-width="2" marker-end="url(#j)"/>
+  <text x="992" y="438" font-size="11.5" fill="#334155">проекция</text>
+  <line x1="806" y1="550" x2="744" y2="550" stroke="#475569" stroke-width="2" marker-end="url(#j)"/>
+  <text x="775" y="538" font-size="11.5" fill="#334155" text-anchor="middle">текст</text>
+  <path d="M 410 520 H 240 V 696" fill="none" stroke="#15803d" stroke-width="2" marker-end="url(#j)"/>
+  <text x="250" y="500" font-size="11.5" fill="#14532d">все числа на месте</text>
+  <line x1="575" y1="620" x2="575" y2="696" stroke="#475569" stroke-width="2" marker-end="url(#j)"/>
+  <text x="587" y="664" font-size="11.5" fill="#334155">есть чужое</text>
+</svg>

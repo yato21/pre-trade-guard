@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="1400" viewBox="0 0 1240 1400" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/>
+    </marker>
+  </defs>
+  <rect width="1240" height="1400" fill="#f8fafc"/>
+  <text x="50" y="50" font-size="25" font-weight="700" fill="#0f172a">User Flow: от открытия экрана до статуса заявки</text>
+  <text x="50" y="78" font-size="14" fill="#64748b">Один экран, живая проверка под полями, карточка по требованию · 03.12.2026</text>
+
+  <!-- 1 -->
+  <rect x="100" y="110" width="560" height="70" rx="35" fill="#fde68a" stroke="#d97706" stroke-width="1.5"/>
+  <text x="380" y="152" font-size="14.5" font-weight="700" fill="#78350f" text-anchor="middle">Клиент открыл экран заявки</text>
+  <text x="680" y="152" font-size="12" fill="#64748b">Счета загружены, первый подставлен</text>
+
+  <!-- 2 -->
+  <rect x="100" y="220" width="560" height="80" rx="12" fill="#bfdbfe" stroke="#1d4ed8" stroke-width="2"/>
+  <text x="120" y="250" font-size="14.5" font-weight="700" fill="#1e3a8a">Выбрал бумагу в шапке</text>
+  <text x="120" y="276" font-size="12.5" fill="#1e3a8a">Поиск: пустой запрос — избранное, от двух символов — поиск с паузой 350 мс</text>
+
+  <!-- 3 -->
+  <rect x="100" y="340" width="560" height="70" rx="12" fill="#bfdbfe" stroke="#1d4ed8" stroke-width="2"/>
+  <text x="120" y="370" font-size="14.5" font-weight="700" fill="#1e3a8a">Ввёл количество, цену, тип и направление</text>
+  <text x="120" y="394" font-size="12.5" fill="#1e3a8a">Количество — в лотах; сумма заявки считается рядом</text>
+
+  <!-- 4 решение -->
+  <rect x="100" y="450" width="560" height="70" rx="12" fill="#fff7ed" stroke="#c2410c" stroke-width="2" stroke-dasharray="8 5"/>
+  <text x="380" y="492" font-size="14.5" font-weight="700" fill="#7c2d12" text-anchor="middle">Форма заполнена верно?</text>
+  <line x1="660" y1="485" x2="756" y2="485" stroke="#c2410c" stroke-width="2" marker-end="url(#e)"/>
+  <text x="708" y="474" font-size="12" fill="#7c2d12" text-anchor="middle">нет</text>
+  <rect x="760" y="455" width="420" height="60" rx="10" fill="#ffedd5" stroke="#c2410c" stroke-width="1.5"/>
+  <text x="780" y="490" font-size="12.5" fill="#7c2d12">Подсказки полей; проверка не отправляется</text>
+
+  <!-- 5 -->
+  <rect x="100" y="560" width="560" height="80" rx="12" fill="#bfdbfe" stroke="#1d4ed8" stroke-width="2"/>
+  <text x="120" y="590" font-size="14.5" font-weight="700" fill="#1e3a8a">Живой пересчёт: пауза 400 мс, не чаще 1 раза в 2 с</text>
+  <text x="120" y="616" font-size="12.5" fill="#1e3a8a">Предыдущий запрос отменяется; отмена не показывается как ошибка</text>
+
+  <!-- 6 -->
+  <rect x="100" y="680" width="560" height="60" rx="12" fill="#e0f2fe" stroke="#0369a1" stroke-width="1.5"/>
+  <text x="380" y="716" font-size="14" font-weight="700" fill="#0c4a6e" text-anchor="middle">Строка подсказки: «Считаем по свежему стакану…»</text>
+
+  <!-- 7 -->
+  <rect x="100" y="780" width="560" height="80" rx="12" fill="#fff7ed" stroke="#c2410c" stroke-width="2" stroke-dasharray="8 5"/>
+  <text x="380" y="822" font-size="14.5" font-weight="700" fill="#7c2d12" text-anchor="middle">Что ответила проверка?</text>
+
+  <rect x="760" y="770" width="420" height="100" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+  <text x="780" y="798" font-size="12.5" font-weight="700" fill="#1e293b">Три исхода:</text>
+  <text x="780" y="820" font-size="12" fill="#334155">• ok / warn — итог и издержки, жёлтый фон при внимании</text>
+  <text x="780" y="840" font-size="12" fill="#334155">• отказ — нет квалификации или не получен профиль</text>
+  <text x="780" y="860" font-size="12" fill="#334155">• ошибка — сеть или песочница недоступна, «Повторить»</text>
+
+  <!-- 8 -->
+  <rect x="100" y="900" width="560" height="90" rx="12" fill="#bfdbfe" stroke="#1d4ed8" stroke-width="2"/>
+  <text x="120" y="930" font-size="14.5" font-weight="700" fill="#1e3a8a">Нажал «Разобрать ›» — открылась карточка</text>
+  <text x="120" y="956" font-size="12.5" fill="#1e3a8a">Числа из последнего ответа: исполнение, издержки, риски, альтернатива</text>
+  <text x="120" y="978" font-size="12.5" fill="#1e3a8a">Теперь догружаются текст модели (потоком) и расследование аномалии</text>
+  <text x="680" y="930" font-size="12" fill="#64748b">Пока лист закрыт, модель</text>
+  <text x="680" y="948" font-size="12" fill="#64748b">не вызывается вовсе</text>
+
+  <!-- 9 -->
+  <rect x="100" y="1020" width="560" height="70" rx="12" fill="#bfdbfe" stroke="#1d4ed8" stroke-width="2"/>
+  <text x="120" y="1050" font-size="14.5" font-weight="700" fill="#1e3a8a">Может применить альтернативную цену</text>
+  <text x="120" y="1074" font-size="12.5" fill="#1e3a8a">Цена подставляется в форму, пересчёт идёт сам — отдельной проверки нет</text>
+
+  <!-- 10 -->
+  <rect x="100" y="1130" width="560" height="80" rx="12" fill="#bfdbfe" stroke="#1d4ed8" stroke-width="2"/>
+  <text x="120" y="1160" font-size="14.5" font-weight="700" fill="#1e3a8a">Нажал «Купить»</text>
+  <text x="120" y="1186" font-size="12.5" fill="#1e3a8a">Отправка не ждёт проверку: если расчёт ещё идёт, он просто продолжается рядом</text>
+  <text x="680" y="1160" font-size="12" fill="#64748b">Повтор при сбое идёт</text>
+  <text x="680" y="1178" font-size="12" fill="#64748b">с тем же ключом</text>
+
+  <!-- 11 -->
+  <rect x="100" y="1240" width="560" height="80" rx="12" fill="#bbf7d0" stroke="#15803d" stroke-width="2"/>
+  <text x="120" y="1270" font-size="14.5" font-weight="700" fill="#14532d">Статус от брокера</text>
+  <text x="120" y="1296" font-size="12.5" fill="#14532d">Номер заявки и статус: «исполнена», «в очереди», «отклонена»; кнопка выключается</text>
+
+  <!-- Вертикальные стрелки -->
+  <line x1="380" y1="180" x2="380" y2="216" stroke="#475569" stroke-width="2" marker-end="url(#e)"/>
+  <line x1="380" y1="300" x2="380" y2="336" stroke="#475569" stroke-width="2" marker-end="url(#e)"/>
+  <line x1="380" y1="410" x2="380" y2="446" stroke="#475569" stroke-width="2" marker-end="url(#e)"/>
+  <line x1="380" y1="520" x2="380" y2="556" stroke="#475569" stroke-width="2" marker-end="url(#e)"/>
+  <text x="392" y="542" font-size="12" fill="#334155">да</text>
+  <line x1="380" y1="640" x2="380" y2="676" stroke="#475569" stroke-width="2" marker-end="url(#e)"/>
+  <line x1="380" y1="740" x2="380" y2="776" stroke="#475569" stroke-width="2" marker-end="url(#e)"/>
+  <line x1="380" y1="860" x2="380" y2="896" stroke="#475569" stroke-width="2" marker-end="url(#e)"/>
+  <line x1="380" y1="990" x2="380" y2="1016" stroke="#475569" stroke-width="2" marker-end="url(#e)"/>
+  <line x1="380" y1="1090" x2="380" y2="1126" stroke="#475569" stroke-width="2" marker-end="url(#e)"/>
+  <line x1="380" y1="1210" x2="380" y2="1236" stroke="#475569" stroke-width="2" marker-end="url(#e)"/>
+
+  <text x="50" y="1370" font-size="12" fill="#64748b">Проверка нигде не блокирует заявку: клиент может отправить её, даже если подсказка не пришла.</text>
+</svg>

@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1230" viewBox="0 0 1500 1230" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/>
+    </marker>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#94a3b8"/>
+    </marker>
+  </defs>
+  <rect width="1500" height="1230" fill="#f8fafc"/>
+  <text x="50" y="50" font-size="25" font-weight="700" fill="#0f172a">UML, последовательность: проверка заявки</text>
+  <text x="50" y="78" font-size="14" fill="#64748b">POST /v1/check: квалификация, два снимка параллельно, расчёты, ответ · 03.12.2026</text>
+
+  <!-- Заголовки участников -->
+  <rect x="50" y="95" width="200" height="54" rx="10" fill="#fde68a" stroke="#d97706" stroke-width="1.5"/>
+  <text x="150" y="128" font-size="14" font-weight="700" fill="#78350f" text-anchor="middle">Веб-клиент</text>
+  <rect x="320" y="95" width="200" height="54" rx="10" fill="#bfdbfe" stroke="#1d4ed8" stroke-width="1.5"/>
+  <text x="420" y="128" font-size="14" font-weight="700" fill="#1e3a8a" text-anchor="middle">API (FastAPI)</text>
+  <rect x="620" y="95" width="200" height="54" rx="10" fill="#bfdbfe" stroke="#1d4ed8" stroke-width="1.5"/>
+  <text x="720" y="128" font-size="14" font-weight="700" fill="#1e3a8a" text-anchor="middle">Сервис проверки</text>
+  <rect x="920" y="95" width="200" height="54" rx="10" fill="#e0f2fe" stroke="#0369a1" stroke-width="1.5"/>
+  <text x="1020" y="128" font-size="14" font-weight="700" fill="#0c4a6e" text-anchor="middle">Клиент MCP</text>
+  <rect x="1230" y="95" width="200" height="54" rx="10" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"/>
+  <text x="1330" y="128" font-size="14" font-weight="700" fill="#1e293b" text-anchor="middle">T-Invest MCP</text>
+
+  <!-- Линии жизни -->
+  <line x1="150" y1="149" x2="150" y2="820" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6 6"/>
+  <line x1="420" y1="149" x2="420" y2="820" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6 6"/>
+  <line x1="720" y1="149" x2="720" y2="820" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6 6"/>
+  <line x1="1020" y1="149" x2="1020" y2="820" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6 6"/>
+  <line x1="1330" y1="149" x2="1330" y2="820" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6 6"/>
+
+  <!-- Сообщения -->
+  <line x1="150" y1="200" x2="416" y2="200" stroke="#475569" stroke-width="2" marker-end="url(#f)"/>
+  <text x="283" y="192" font-size="12" fill="#334155" text-anchor="middle">POST /v1/check</text>
+
+  <line x1="420" y1="240" x2="716" y2="240" stroke="#475569" stroke-width="2" marker-end="url(#f)"/>
+  <text x="568" y="232" font-size="12" fill="#334155" text-anchor="middle">check(request): валидация тела</text>
+
+  <line x1="720" y1="285" x2="1016" y2="285" stroke="#475569" stroke-width="2" marker-end="url(#f)"/>
+  <text x="868" y="277" font-size="12" fill="#334155" text-anchor="middle">профиль клиента (лимит 3 с)</text>
+
+  <line x1="1020" y1="320" x2="1326" y2="320" stroke="#475569" stroke-width="2" marker-end="url(#f)"/>
+  <text x="1173" y="312" font-size="12" fill="#334155" text-anchor="middle">tools/call</text>
+
+  <line x1="1330" y1="355" x2="1024" y2="355" stroke="#94a3b8" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#g)"/>
+  <text x="1177" y="347" font-size="12" fill="#64748b" text-anchor="middle">профиль и категории допуска</text>
+
+  <line x1="1020" y1="390" x2="724" y2="390" stroke="#94a3b8" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#g)"/>
+  <text x="872" y="382" font-size="12" fill="#64748b" text-anchor="middle">профиль</text>
+
+  <rect x="380" y="405" width="320" height="58" rx="8" fill="#fff7ed" stroke="#c2410c" stroke-width="1.5"/>
+  <text x="396" y="428" font-size="12" fill="#7c2d12">Статика бумаги и проверка квалификации</text>
+  <text x="396" y="448" font-size="12" fill="#7c2d12">до любых рыночных данных</text>
+  <line x1="700" y1="434" x2="716" y2="434" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4 4"/>
+
+  <line x1="720" y1="500" x2="1016" y2="500" stroke="#475569" stroke-width="2" marker-end="url(#f)"/>
+  <text x="868" y="492" font-size="12" fill="#334155" text-anchor="middle">11 вызовов: стакан, свечи, портфель,</text>
+  <text x="868" y="520" font-size="12" fill="#334155" text-anchor="middle">маржа, риск-ставки, дивиденды, статус</text>
+
+  <line x1="1020" y1="550" x2="1326" y2="550" stroke="#475569" stroke-width="2" marker-end="url(#f)"/>
+  <text x="1173" y="542" font-size="12" fill="#334155" text-anchor="middle">tools/call</text>
+
+  <line x1="1330" y1="585" x2="1024" y2="585" stroke="#94a3b8" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#g)"/>
+  <text x="1177" y="577" font-size="12" fill="#64748b" text-anchor="middle">данные брокера</text>
+
+  <line x1="1020" y1="620" x2="724" y2="620" stroke="#94a3b8" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#g)"/>
+  <text x="872" y="612" font-size="12" fill="#64748b" text-anchor="middle">снимок рынка и снимок счёта</text>
+
+  <text x="740" y="672" font-size="12" font-style="italic" fill="#7c2d12">Расчёты по порядку: проход по стакану, издержки, альтернатива, концентрация и маржа, аномалии, пять флагов</text>
+  <path d="M 720 690 h 80 v 26 h -80" fill="none" stroke="#c2410c" stroke-width="2" marker-end="url(#f)"/>
+
+  <line x1="720" y1="760" x2="424" y2="760" stroke="#94a3b8" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#g)"/>
+  <text x="572" y="752" font-size="12" fill="#64748b" text-anchor="middle">CheckResponse: числа, флаги, альтернатива</text>
+
+  <text x="200" y="790" font-size="12" font-style="italic" fill="#334155">API проверяет ответ JSON-схемой и пишет событие журнала</text>
+
+  <line x1="420" y1="818" x2="154" y2="818" stroke="#94a3b8" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#g)"/>
+  <text x="287" y="810" font-size="12" fill="#64748b" text-anchor="middle">200 + X-Latency-Ms</text>
+
+  <!-- Панель текста -->
+  <rect x="60" y="865" width="1380" height="330" rx="14" fill="#ffffff" stroke="#be185d" stroke-width="1.5" stroke-dasharray="9 6"/>
+  <text x="85" y="898" font-size="15" font-weight="700" fill="#831843">Отдельный запрос: текст карточки — только когда клиент открыл лист</text>
+
+  <rect x="110" y="920" width="180" height="46" rx="10" fill="#fde68a" stroke="#d97706" stroke-width="1.5"/>
+  <text x="200" y="949" font-size="13" font-weight="700" fill="#78350f" text-anchor="middle">Веб-клиент</text>
+  <rect x="390" y="920" width="180" height="46" rx="10" fill="#bfdbfe" stroke="#1d4ed8" stroke-width="1.5"/>
+  <text x="480" y="949" font-size="13" font-weight="700" fill="#1e3a8a" text-anchor="middle">API</text>
+  <rect x="710" y="920" width="180" height="46" rx="10" fill="#bfdbfe" stroke="#1d4ed8" stroke-width="1.5"/>
+  <text x="800" y="949" font-size="13" font-weight="700" fill="#1e3a8a" text-anchor="middle">Сервис проверки</text>
+  <rect x="1100" y="920" width="240" height="46" rx="10" fill="#fbcfe8" stroke="#be185d" stroke-width="1.5"/>
+  <text x="1220" y="949" font-size="13" font-weight="700" fill="#831843" text-anchor="middle">Модель (LLM)</text>
+
+  <line x1="200" y1="966" x2="200" y2="1170" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6 6"/>
+  <line x1="480" y1="966" x2="480" y2="1170" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6 6"/>
+  <line x1="800" y1="966" x2="800" y2="1170" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6 6"/>
+  <line x1="1220" y1="966" x2="1220" y2="1170" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6 6"/>
+
+  <line x1="200" y1="995" x2="476" y2="995" stroke="#be185d" stroke-width="2" marker-end="url(#f)"/>
+  <text x="338" y="987" font-size="12" fill="#831843" text-anchor="middle">POST /check/narrative/stream</text>
+
+  <line x1="480" y1="1025" x2="796" y2="1025" stroke="#be185d" stroke-width="2" marker-end="url(#f)"/>
+  <text x="638" y="1017" font-size="12" fill="#831843" text-anchor="middle">narrative(requestId)</text>
+
+  <line x1="800" y1="1055" x2="1216" y2="1055" stroke="#be185d" stroke-width="2" marker-end="url(#f)"/>
+  <text x="1008" y="1047" font-size="12" fill="#831843" text-anchor="middle">chat/completions: до 3 обращений, таймаут 5 с</text>
+
+  <line x1="1220" y1="1085" x2="804" y2="1085" stroke="#94a3b8" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#g)"/>
+  <text x="1012" y="1077" font-size="12" fill="#64748b" text-anchor="middle">текст потоком</text>
+
+  <text x="620" y="1110" font-size="12" font-style="italic" fill="#831843">Сверка чисел: любое число вне расчёта — весь текст отбрасывается, карточка получает шаблон с пометкой</text>
+
+  <line x1="800" y1="1145" x2="484" y2="1145" stroke="#be185d" stroke-width="2" marker-end="url(#f)"/>
+  <text x="642" y="1137" font-size="12" fill="#831843" text-anchor="middle">SSE: delta и done</text>
+
+  <line x1="480" y1="1175" x2="204" y2="1175" stroke="#be185d" stroke-width="2" marker-end="url(#f)"/>
+  <text x="342" y="1167" font-size="12" fill="#831843" text-anchor="middle">текст появляется по мере генерации</text>
+</svg>

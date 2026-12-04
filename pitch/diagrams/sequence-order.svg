@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="800" viewBox="0 0 1400 800" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/>
+    </marker>
+    <marker id="i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#94a3b8"/>
+    </marker>
+  </defs>
+  <rect width="1400" height="800" fill="#f8fafc"/>
+  <text x="50" y="50" font-size="25" font-weight="700" fill="#0f172a">UML, последовательность: отправка заявки</text>
+  <text x="50" y="78" font-size="14" fill="#64748b">POST /v1/orders: идемпотентность, повторная проверка, брокер · 03.12.2026</text>
+
+  <rect x="45" y="95" width="190" height="54" rx="10" fill="#fde68a" stroke="#d97706" stroke-width="1.5"/>
+  <text x="140" y="128" font-size="14" font-weight="700" fill="#78350f" text-anchor="middle">Веб-клиент</text>
+  <rect x="305" y="95" width="190" height="54" rx="10" fill="#bfdbfe" stroke="#1d4ed8" stroke-width="1.5"/>
+  <text x="400" y="128" font-size="14" font-weight="700" fill="#1e3a8a" text-anchor="middle">API (FastAPI)</text>
+  <rect x="585" y="95" width="190" height="54" rx="10" fill="#bfdbfe" stroke="#1d4ed8" stroke-width="1.5"/>
+  <text x="680" y="128" font-size="14" font-weight="700" fill="#1e3a8a" text-anchor="middle">Отправитель заявок</text>
+  <rect x="865" y="95" width="190" height="54" rx="10" fill="#bfdbfe" stroke="#1d4ed8" stroke-width="1.5"/>
+  <text x="960" y="128" font-size="14" font-weight="700" fill="#1e3a8a" text-anchor="middle">Сервис проверки</text>
+  <rect x="1145" y="95" width="190" height="54" rx="10" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"/>
+  <text x="1240" y="128" font-size="14" font-weight="700" fill="#1e293b" text-anchor="middle">T-Invest MCP</text>
+
+  <line x1="140" y1="149" x2="140" y2="625" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6 6"/>
+  <line x1="400" y1="149" x2="400" y2="625" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6 6"/>
+  <line x1="680" y1="149" x2="680" y2="625" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6 6"/>
+  <line x1="960" y1="149" x2="960" y2="625" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6 6"/>
+  <line x1="1240" y1="149" x2="1240" y2="625" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6 6"/>
+
+  <line x1="140" y1="200" x2="396" y2="200" stroke="#475569" stroke-width="2" marker-end="url(#h)"/>
+  <text x="268" y="192" font-size="12" fill="#334155" text-anchor="middle">POST /v1/orders + ключ</text>
+
+  <line x1="400" y1="240" x2="676" y2="240" stroke="#475569" stroke-width="2" marker-end="url(#h)"/>
+  <text x="538" y="232" font-size="12" fill="#334155" text-anchor="middle">send(request)</text>
+
+  <path d="M 680 265 h 80 v 24 h -80" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#h)"/>
+  <text x="772" y="262" font-size="12" fill="#334155">блокировка по ключу, отпечаток заявки</text>
+
+  <line x1="680" y1="330" x2="956" y2="330" stroke="#475569" stroke-width="2" marker-end="url(#h)"/>
+  <text x="818" y="322" font-size="12" fill="#334155" text-anchor="middle">проверка заново: check(request)</text>
+
+  <line x1="960" y1="362" x2="1236" y2="362" stroke="#475569" stroke-width="2" marker-end="url(#h)"/>
+  <text x="1098" y="354" font-size="12" fill="#334155" text-anchor="middle">снимки рынка и счёта</text>
+
+  <line x1="1240" y1="392" x2="964" y2="392" stroke="#94a3b8" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#i)"/>
+  <text x="1102" y="384" font-size="12" fill="#64748b" text-anchor="middle">свежий стакан</text>
+
+  <line x1="960" y1="422" x2="684" y2="422" stroke="#94a3b8" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#i)"/>
+  <text x="822" y="414" font-size="12" fill="#64748b" text-anchor="middle">тик, коридор, риск</text>
+
+  <text x="430" y="462" font-size="12" font-style="italic" fill="#334155">Повторная валидация цены лимита той же функцией, что и в проверке</text>
+
+  <line x1="680" y1="495" x2="1236" y2="495" stroke="#475569" stroke-width="2" marker-end="url(#h)"/>
+  <text x="958" y="487" font-size="12" fill="#334155" text-anchor="middle">invest_create_order</text>
+
+  <line x1="1240" y1="530" x2="684" y2="530" stroke="#94a3b8" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#i)"/>
+  <text x="962" y="522" font-size="12" fill="#64748b" text-anchor="middle">orderId, статус, исполненные лоты, комиссия</text>
+
+  <line x1="680" y1="565" x2="404" y2="565" stroke="#94a3b8" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#i)"/>
+  <text x="542" y="557" font-size="12" fill="#64748b" text-anchor="middle">OrderResponse + проверка схемой</text>
+
+  <line x1="400" y1="600" x2="144" y2="600" stroke="#94a3b8" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#i)"/>
+  <text x="272" y="592" font-size="12" fill="#64748b" text-anchor="middle">номер заявки и статус</text>
+
+  <rect x="60" y="660" width="620" height="110" rx="12" fill="#fff7ed" stroke="#c2410c" stroke-width="1.5"/>
+  <text x="80" y="690" font-size="13.5" font-weight="700" fill="#7c2d12">Два правила, которые видны на схеме</text>
+  <text x="80" y="716" font-size="12.5" fill="#7c2d12">1. Клиенту не доверяем: заявка проверяется заново, цена — по свежему стакану.</text>
+  <text x="80" y="740" font-size="12.5" fill="#7c2d12">2. Повтор с тем же ключом и телом возвращает сохранённый ответ: второй заявки не возникает.</text>
+  <text x="80" y="762" font-size="12" font-style="italic" fill="#9a3412">Ключи живут в памяти процесса: перезапуск сервиса их очищает.</text>
+
+  <rect x="720" y="660" width="620" height="110" rx="12" fill="#f1f5f9" stroke="#64748b" stroke-width="1.5"/>
+  <text x="740" y="690" font-size="13.5" font-weight="700" fill="#334155">Ответ брокера — не наша имитация</text>
+  <text x="740" y="716" font-size="12.5" fill="#334155">Номер заявки, статус и исполненные лоты приходят из песочницы T-Invest.</text>
+  <text x="740" y="740" font-size="12.5" fill="#334155">Статус «отклонена» превращается в 409, а не в успешный ответ.</text>
+  <text x="740" y="762" font-size="12" font-style="italic" fill="#475569">Вне торговых часов песочница вернёт 503 — это ожидаемо, а не дефект.</text>
+</svg>
